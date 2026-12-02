@@ -8,6 +8,7 @@ type ChromeState = {
   minimised: string[];
   running: boolean;
   launchTitles: string[];
+  sameBounds: boolean;
 };
 
 const [stateFile = "", logFile = "", ...rest] = process.argv.slice(2);
@@ -27,6 +28,7 @@ const state: ChromeState = {
   minimised: strings(Reflect.get(Object(parsed), "minimised")) ?? [],
   running: Reflect.get(Object(parsed), "running") !== false,
   launchTitles: strings(Reflect.get(Object(parsed), "launchTitles")) ?? [],
+  sameBounds: Reflect.get(Object(parsed), "sameBounds") === true,
 };
 
 function save(after: string | null) {
@@ -40,16 +42,44 @@ if (script.includes("hyperflow-chrome-running")) {
   if (!state.running) {
     state.running = true;
     state.titles = [...state.launchTitles];
-    writeFileSync(stateFile, JSON.stringify(state));
-  }
+  } else if (state.titles.length === 0 && state.minimised.length === 0)
+    state.titles =
+      state.launchTitles.length > 0
+        ? [...state.launchTitles]
+        : [`New Tab - Google Chrome – ${state.profiles?.[0] ?? "Default"}`];
+  writeFileSync(stateFile, JSON.stringify(state));
 } else if (script.includes("hyperflow-chrome-read")) {
-  process.stdout.write(JSON.stringify(state));
+  const boundsOf = (title: string) =>
+    state.sameBounds
+      ? [0, 0, 100, 100]
+      : [
+          [...title].reduce((sum, letter) => sum + letter.charCodeAt(0), 0),
+          0,
+          100,
+          100,
+        ];
+  const all = [
+    ...state.titles.map((title) => ({ title, minimised: false })),
+    ...state.minimised.map((title) => ({ title, minimised: true })),
+  ];
+  process.stdout.write(
+    JSON.stringify({
+      version: state.version,
+      profiles: state.profiles,
+      windows: all.map(({ title, minimised }) => ({
+        id: title,
+        title: title.replace(/^@/, "").split(" - Google Chrome")[0] ?? "",
+        minimised,
+        bounds: boundsOf(title),
+      })),
+      seen: all
+        .filter(({ title }) => !title.startsWith("@"))
+        .map(({ title }) => ({ title, bounds: boundsOf(title) })),
+    }),
+  );
 } else if (script.includes("hyperflow-chrome-raise")) {
-  const [title = "", index = "0"] = argv;
-  const at =
-    state.titles[Number(index)] === title
-      ? Number(index)
-      : state.titles.lastIndexOf(title);
+  const [title = ""] = argv;
+  const at = state.titles.indexOf(title);
   appendFileSync(logFile, `chrome raise ${title}\n`);
   if (state.vanish !== null && state.vanish === title) {
     state.titles = state.titles.filter((item) => item !== title);
@@ -62,7 +92,7 @@ if (script.includes("hyperflow-chrome-running")) {
   else {
     const [moved = ""] = state.titles.splice(at, 1);
     state.titles.unshift(moved);
-    process.stdout.write(save(moved));
+    process.stdout.write(save(moved.replace(/^@/, "")));
   }
 } else if (script.includes("hyperflow-chrome-restore")) {
   const [title = ""] = argv;

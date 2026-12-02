@@ -24,7 +24,15 @@ export async function readProfileCycleState(
       typeof at !== "number"
     )
       return undefined;
-    return { profile, presses, at };
+    const windowProfiles: Record<string, string> = {};
+    const stored: unknown = Reflect.get(parsed, "windowProfiles");
+    const entries: [string, unknown][] =
+      typeof stored === "object" && stored !== null
+        ? Object.entries(stored)
+        : [];
+    for (const [id, owner] of entries)
+      if (typeof owner === "string") windowProfiles[id] = owner;
+    return { profile, presses, at, windowProfiles };
   } catch {
     return undefined;
   }
@@ -35,8 +43,13 @@ export async function recordProfileCycleState(
   slot: string,
   memory: ProfileCycleState,
 ): Promise<void> {
+  const earlier = await readProfileCycleState(folder, slot);
+  const kept = {
+    ...memory,
+    windowProfiles: memory.windowProfiles ?? earlier?.windowProfiles ?? {},
+  };
   await mkdir(folder, { recursive: true, mode: 0o700 });
-  await writeFile(fileOf(folder, slot), JSON.stringify(memory), {
+  await writeFile(fileOf(folder, slot), JSON.stringify(kept), {
     mode: 0o600,
   });
 }

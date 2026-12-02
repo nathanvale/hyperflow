@@ -349,3 +349,135 @@ test("Chrome quit, profile picker shown and no Profiles menu: the press fails wi
   });
   expect(recordText(fixture)).toContain('"action":"missed"');
 });
+
+function chromeAcrossSpaces(
+  titles: string[],
+  noWindowSeen: boolean,
+  known: Record<string, string> = {},
+) {
+  const fixture = makeSlotFixture({
+    config: JSON.stringify({
+      workspaces: { "3": { apps: ["Google Chrome"], profiles: true } },
+    }),
+    frontmost: "Google Chrome",
+    noWindow: noWindowSeen,
+    chrome: {
+      version: "158.0",
+      titles,
+      profiles: ["Monash", "Home"],
+    },
+  });
+  fixtures.push(fixture);
+  if (Object.keys(known).length > 0) {
+    const folder = join(fixture.stateHome, "hyperflow", "profile-cycle");
+    Bun.spawnSync(["mkdir", "-p", folder]);
+    writeFileSync(
+      join(folder, "3.json"),
+      JSON.stringify({
+        profile: null,
+        presses: 1,
+        at: 0,
+        windowProfiles: known,
+      }),
+    );
+  }
+  return fixture;
+}
+
+test("Chrome in front on a full-screen Space: the press toggles windows and never reopens or opens one", async () => {
+  const fixture = chromeAcrossSpaces(
+    [`@Full${suffix}Monash`, `Normal${suffix}Home`],
+    true,
+  );
+  expect(await fixture.run(["slot", "plan", "3"])).toMatchObject({
+    data: { steps: ["cycle-profiles"] },
+  });
+  const fronts: string[] = [];
+  for (let press = 0; press < 3; press += 1) {
+    expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
+      causeCode: "SUCCESS_COMPLETED",
+    });
+    fronts.push(fixture.chromeTitles()[0] ?? "");
+  }
+  expect(fronts).toEqual([
+    `Normal${suffix}Home`,
+    `@Full${suffix}Monash`,
+    `Normal${suffix}Home`,
+  ]);
+  expect(
+    fixture
+      .log()
+      .some((line) => line.includes("open-profile") || line.startsWith("open")),
+  ).toBe(false);
+  expect(recordText(fixture)).toContain('"windowsOnOtherSpaces":1');
+});
+
+test("a full-screen window on another Space is reached from a normal window", async () => {
+  const fixture = chromeAcrossSpaces(
+    [`Normal${suffix}Home`, `@Full${suffix}Monash`],
+    false,
+  );
+  await fixture.run(["slot", "focus", "3"]);
+  expect(fixture.chromeTitles()[0]).toBe(`@Full${suffix}Monash`);
+  expect(fixture.log().some((line) => line.includes("open-profile"))).toBe(
+    false,
+  );
+});
+
+test("a window seen before keeps its profile while it is on another Space", async () => {
+  const fixture = chromeAcrossSpaces(
+    [`Normal${suffix}Home`, `@Full${suffix}Monash`],
+    false,
+    { [`@Full${suffix}Monash`]: "Monash" },
+  );
+  await fixture.run(["slot", "focus", "3"]);
+  expect(recordText(fixture)).toContain("Slot 3: Chrome, Monash (1 windows)");
+});
+
+test("two windows with the same bounds and different profiles are not guessed: their profiles stay unknown", async () => {
+  const fixture = makeSlotFixture({
+    config: JSON.stringify({
+      workspaces: { "3": { apps: ["Google Chrome"], profiles: true } },
+    }),
+    frontmost: "Google Chrome",
+    chrome: {
+      version: "158.0",
+      titles: [`Same${suffix}Monash`, `Same${suffix}Home`],
+      profiles: ["Monash", "Home"],
+      sameBounds: true,
+    },
+  });
+  fixtures.push(fixture);
+  await fixture.run(["slot", "focus", "3"]);
+  const text = recordText(fixture);
+  expect(text).toContain('"ambiguousWindows":2');
+  const saved: unknown = JSON.parse(
+    readFileSync(
+      join(fixture.stateHome, "hyperflow", "profile-cycle", "3.json"),
+      "utf8",
+    ),
+  );
+  expect(saved).toMatchObject({ windowProfiles: {} });
+  expect(fixture.log().some((line) => line.includes("open-profile"))).toBe(
+    false,
+  );
+});
+
+test("same bounds but a distinct active tab title still learns each profile", async () => {
+  const fixture = makeSlotFixture({
+    config: JSON.stringify({
+      workspaces: { "3": { apps: ["Google Chrome"], profiles: true } },
+    }),
+    frontmost: "Google Chrome",
+    chrome: {
+      version: "158.0",
+      titles: [`Mail${suffix}Monash`, `Docs${suffix}Home`],
+      profiles: ["Monash", "Home"],
+      sameBounds: true,
+    },
+  });
+  fixtures.push(fixture);
+  await fixture.run(["slot", "focus", "3"]);
+  expect(recordText(fixture)).toContain('"ambiguousWindows":0');
+  expect(frontProfile(fixture)).toBe("Home");
+});

@@ -1,8 +1,8 @@
-import type {
-  ChromeController,
-  ChromeWindowsRead,
-} from "./chrome-controller.ts";
+import type { ChromeController } from "./chrome-controller.ts";
 import { titleProfile } from "./profile-cycle.ts";
+import type { ChromeWindows } from "./profile-cycle.ts";
+import { readChrome } from "./profile-cycle-run.ts";
+import type { ChromeRead } from "./profile-cycle-run.ts";
 import {
   readProfileCycleState,
   recordProfileCycleState,
@@ -23,11 +23,13 @@ export type ProfileLaunchOutcome =
 
 async function windowsAfterLaunch(
   chrome: ChromeController,
-): Promise<ChromeWindowsRead> {
+  stateFolder: string,
+  slot: string,
+): Promise<ChromeRead> {
   const began = Date.now();
   for (;;) {
-    const reading = await chrome.readWindows();
-    if (reading.readable && reading.titles.length > 0) return reading;
+    const reading = await readChrome(chrome, stateFolder, slot);
+    if (reading.readable && reading.windows.titles.length > 0) return reading;
     if (Date.now() - began >= launchWaitMilliseconds) return reading;
     await new Promise((resolve) => setTimeout(resolve, launchPollMilliseconds));
   }
@@ -37,7 +39,7 @@ type LaunchAction = "kept" | "raised" | "restored" | "opened" | "missed";
 
 async function bringForward(
   chrome: ChromeController,
-  reading: Extract<ChromeWindowsRead, { readonly readable: true }>,
+  reading: ChromeWindows,
   target: string | null,
 ): Promise<{ readonly action: LaunchAction; readonly after: string | null }> {
   const front = reading.titles[0] ?? null;
@@ -48,16 +50,16 @@ async function bringForward(
   const showing = owners.indexOf(target);
   if (showing >= 0) {
     const step = await chrome.raiseWindow(
+      reading.ids[showing] ?? "",
       reading.titles[showing] ?? "",
-      showing,
     );
     return step.done ? { action: "raised", after: step.after } : missed;
   }
   const hidden = reading.minimised.map(titleProfile).indexOf(target);
   if (hidden >= 0) {
     const step = await chrome.restoreWindow(
+      reading.minimisedIds[hidden] ?? "",
       reading.minimised[hidden] ?? "",
-      hidden,
     );
     return step.done ? { action: "restored", after: step.after } : missed;
   }
@@ -72,8 +74,9 @@ export async function profileLaunch(
   slot: string,
   record: PressRecord,
 ): Promise<ProfileLaunchOutcome> {
-  const reading = await windowsAfterLaunch(chrome);
-  if (!reading.readable) return { ok: false, message: reading.reason };
+  const read = await windowsAfterLaunch(chrome, stateFolder, slot);
+  if (!read.readable) return { ok: false, message: read.reason };
+  const reading = read.windows;
   if (reading.titles.length === 0)
     return { ok: false, message: "Chrome launched, but no window appeared" };
   const last =
@@ -98,6 +101,7 @@ export async function profileLaunch(
     profile: landed,
     presses: 1,
     at: Date.now(),
+    windowProfiles: read.known,
   });
   return {
     ok: true,

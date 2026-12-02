@@ -274,26 +274,26 @@ test("an activation names only the app when the app reports no window title", as
 
 test("a running app in front with no window is reopened, not cycled", async () => {
   const fixture = fixtureWith({
-    slots: { "3": ["Google Chrome"] },
-    frontmost: "Google Chrome",
+    slots: { "3": ["TextEdit"] },
+    frontmost: "TextEdit",
     noWindow: true,
   });
   expect(await fixture.run(["slot", "plan", "3"])).toMatchObject({
-    data: { steps: ["reopen Google Chrome"] },
+    data: { steps: ["reopen TextEdit"] },
   });
   expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
     causeCode: "SUCCESS_COMPLETED",
   });
-  expect(fixture.log()).toEqual(["open -a Google Chrome"]);
+  expect(fixture.log()).toEqual(["open -a TextEdit"]);
   expect(
     JSON.stringify(recordFiles(fixture).map((file) => eventsOf(file))),
-  ).toContain("Slot 3: Google Chrome reopened: Reopened window");
+  ).toContain("Slot 3: TextEdit reopened: Reopened window");
   expect(
     JSON.stringify(recordFiles(fixture).map((file) => eventsOf(file))),
   ).toContain('"windowAppeared":true');
 });
 
-test("a profile slot with no window is reopened, not profile-cycled", async () => {
+test("a profile slot with no Chrome window reopens Chrome inside the profile cycle", async () => {
   const fixture = fixtureWith({
     config: JSON.stringify({
       workspaces: { "3": { apps: ["Google Chrome"], profiles: true } },
@@ -302,17 +302,17 @@ test("a profile slot with no window is reopened, not profile-cycled", async () =
     noWindow: true,
   });
   expect(await fixture.run(["slot", "plan", "3"])).toMatchObject({
-    data: { steps: ["reopen Google Chrome"] },
+    data: { steps: ["cycle-profiles"] },
   });
   expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
     causeCode: "SUCCESS_COMPLETED",
   });
+  expect(fixture.log()).toContain("open -a Google Chrome");
 });
-
 test("a reopen that brings back no window fails with its own cause", async () => {
   const fixture = fixtureWith({
-    slots: { "3": ["Google Chrome"] },
-    frontmost: "Google Chrome",
+    slots: { "3": ["TextEdit"] },
+    frontmost: "TextEdit",
     noWindow: true,
     reopenMakesNoWindow: true,
   });
@@ -322,7 +322,7 @@ test("a reopen that brings back no window fails with its own cause", async () =>
   });
   expect(
     JSON.stringify(recordFiles(fixture).map((file) => eventsOf(file))),
-  ).toContain("Google Chrome was reopened, but no window appeared.");
+  ).toContain("TextEdit was reopened, but no window appeared.");
 });
 
 test("a reopen that brings back only a dialog is not counted as a window", async () => {
