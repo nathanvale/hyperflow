@@ -12,8 +12,8 @@ import { slotPlan } from "./slot-plan.ts";
 
 export type HyperflowFolders = SlotMapFolders & {
   readonly stateHome: string;
-  readonly osascript: string;
-  readonly open: string;
+  readonly osascript: string | undefined;
+  readonly open: string | undefined;
   readonly programTimeoutMilliseconds: number;
 };
 
@@ -22,7 +22,17 @@ export function hyperflowCli(folders: HyperflowFolders) {
     root: join(folders.stateHome, "hyperflow"),
     report: "hyperflow.slot-pending",
   });
-  const programs = (): ProgramSetup => programSetup;
+  const programs = (): ProgramSetup => {
+    if (folders.osascript === undefined || folders.open === undefined)
+      throw new Error("osascript and open must be on PATH.");
+    return {
+      paths: {
+        osascript: contract.boundary.path(folders.osascript),
+        open: contract.boundary.path(folders.open),
+      },
+      timeoutMilliseconds: folders.programTimeoutMilliseconds,
+    };
+  };
   const contract = contractFor({
     cli: "hyperflow",
     commands: [
@@ -35,13 +45,6 @@ export function hyperflowCli(folders: HyperflowFolders) {
     state: state.descriptor,
     installedAddons: ["state", "programs"],
   });
-  const programSetup: ProgramSetup = {
-    paths: {
-      osascript: contract.boundary.path(folders.osascript),
-      open: contract.boundary.path(folders.open),
-    },
-    timeoutMilliseconds: folders.programTimeoutMilliseconds,
-  };
   return {
     contract,
     setup: {

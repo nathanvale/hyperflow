@@ -6,14 +6,11 @@ const home = process.env.HOME;
 const configHome = xdgBaseFolder(process.env, "config");
 const stateHome = xdgBaseFolder(process.env, "state");
 
-const osascript = Bun.which("osascript");
-const open = Bun.which("open");
+const osascript = Bun.which("osascript") ?? undefined;
+const open = Bun.which("open") ?? undefined;
 
 if (home === undefined || configHome === undefined || stateHome === undefined)
   throw new Error("HOME must be an absolute path.");
-
-if (osascript === null || open === null)
-  throw new Error("osascript and open must be on PATH.");
 
 const { contract, setup } = hyperflowCli({
   home,

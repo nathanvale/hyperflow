@@ -10,7 +10,7 @@ setDefaultTimeout(30_000);
 function invoke(home: string, ...argv: string[]) {
   const ran = Bun.spawnSync([process.execPath, cli, ...argv], {
     timeout: 20_000,
-    env: { HOME: home, PATH: process.env.PATH ?? "" },
+    env: { HOME: home, PATH: home },
   });
   return {
     exitCode: ran.exitCode,
