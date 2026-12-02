@@ -98,9 +98,12 @@ group. The press record holds the Chrome version. Profile names are never
 stored in this repository.
 
 Counting which windows of a profile were visited needs a little state: one file
-per slot in `$XDG_STATE_HOME/hyperflow/profile-cycle/`, holding the profile, the
-presses made in it, and the time. A pause of more than 5 seconds between
-presses starts the count again in the current profile.
+per slot in `$XDG_STATE_HOME/hyperflow/profile-cycle/`, holding the profile and
+the presses made in it. There is no time limit: slow presses still move on. The
+count restarts when a press finds Chrome not in front (another app was used, or
+Chrome was hidden or had no window), from the window that press brings forward.
+Coming back to Chrome by clicking it, not by the slot, is not seen, so the next
+press continues the count.
 
 A press reads the windows, then raises one. If that window closes or changes its
 title in between, the press reads the windows again and picks once more instead

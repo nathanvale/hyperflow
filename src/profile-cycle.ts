@@ -35,7 +35,7 @@ export type ProfileMove =
 
 const titleSuffix = " - Google Chrome – ";
 
-function profileOfTitle(title: string): string | null {
+export function titleProfile(title: string): string | null {
   const at = title.lastIndexOf(titleSuffix);
   if (at < 0) return null;
   const profile = title.slice(at + titleSuffix.length).trim();
@@ -63,11 +63,10 @@ export function planProfileMove(
   windows: ChromeWindows,
   state: ProfileCycleState | undefined,
   now: number,
-  gapMilliseconds: number,
 ): ProfileMove | undefined {
   const { titles } = windows;
   if (titles.length === 0) return undefined;
-  const owners = titles.map(profileOfTitle);
+  const owners = titles.map(titleProfile);
   const move = (index: number, presses: number): ProfileMove => {
     const profile = owners[index] ?? null;
     return {
@@ -81,14 +80,11 @@ export function planProfileMove(
   };
   const current = owners[0] ?? null;
   const rearmost = owners.lastIndexOf(current);
-  const fresh =
-    state !== undefined &&
-    state.profile === current &&
-    now - state.at <= gapMilliseconds;
-  const counted = fresh ? state.presses : 1;
+  const counted =
+    state !== undefined && state.profile === current ? state.presses : 1;
   const windowsHere = owners.filter((owner) => owner === current).length;
   if (counted < windowsHere) return move(rearmost, counted + 1);
-  const hidden = windows.minimised.map(profileOfTitle);
+  const hidden = windows.minimised.map(titleProfile);
   const order = profileOrder([...owners, ...hidden], windows.profiles);
   const following = (order.indexOf(current) + 1) % order.length;
   const next = following < order.length ? order[following] : undefined;

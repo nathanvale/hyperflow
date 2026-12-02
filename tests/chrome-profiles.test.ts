@@ -85,16 +85,33 @@ test("when the Profiles menu cannot be read, only open windows are visited", asy
   expect(fixture.log().filter((line) => line.startsWith("open"))).toEqual([]);
 });
 
-test("a pause between presses starts counting again in the current profile", async () => {
+test("slow presses with long gaps still move on to the next profile", async () => {
   const fixture = chromeWith([
     `A${suffix}Work`,
     `B${suffix}Home`,
     `C${suffix}Work`,
   ]);
-  await fixture.run(["slot", "focus", "3"]);
   const file = join(fixture.stateHome, "hyperflow", "profile-cycle", "3.json");
-  const saved: unknown = JSON.parse(readFileSync(file, "utf8"));
-  writeFileSync(file, JSON.stringify({ ...Object(saved), at: 0 }));
+  const seen: string[] = [];
+  for (let press = 0; press < 3; press += 1) {
+    await fixture.run(["slot", "focus", "3"]);
+    seen.push(frontProfile(fixture));
+    const saved: unknown = JSON.parse(readFileSync(file, "utf8"));
+    writeFileSync(file, JSON.stringify({ ...Object(saved), at: 0 }));
+  }
+  expect(seen).toEqual(["Work", "Home", "Work"]);
+});
+
+test("leaving Chrome and coming back restarts the cycle in the window in front", async () => {
+  const fixture = chromeWith([
+    `A${suffix}Work`,
+    `B${suffix}Work`,
+    `C${suffix}Home`,
+  ]);
+  await fixture.run(["slot", "focus", "3"]);
+  fixture.setFrontmost("Ghostty");
+  await fixture.run(["slot", "focus", "3"]);
+  expect(recordText(fixture)).toContain('"move":"restart"');
   await fixture.run(["slot", "focus", "3"]);
   expect(frontProfile(fixture)).toBe("Work");
 });
