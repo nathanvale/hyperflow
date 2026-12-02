@@ -1,1 +1,128 @@
-{ "words": [] }
+{
+  "words": [
+    {
+      "word": "argument",
+      "reason": "A positional command input, the kernel's own word."
+    },
+    {
+      "word": "causes",
+      "reason": "The kernel's cause table."
+    },
+    {
+      "word": "changed",
+      "reason": "Part of the kernel's unchanged and changed effect words."
+    },
+    {
+      "word": "completed",
+      "reason": "The kernel's completed transaction state."
+    },
+    {
+      "word": "hyperflow",
+      "reason": "This repository's own name."
+    },
+    {
+      "word": "input",
+      "reason": "The kernel's command input declaration."
+    },
+    {
+      "word": "list",
+      "reason": "The slot list command and ordinary use."
+    },
+    {
+      "word": "load",
+      "reason": "Reading the slot map file."
+    },
+    {
+      "word": "loaded",
+      "reason": "The slot map after it was read."
+    },
+    {
+      "word": "lookup",
+      "reason": "Finding one slot in the slot map."
+    },
+    {
+      "word": "mac",
+      "reason": "The macOS adapter for the app controller."
+    },
+    {
+      "word": "no",
+      "reason": "Ordinary negation in names such as no input."
+    },
+    {
+      "word": "nothing",
+      "reason": "The kernel's nothing changed constant."
+    },
+    {
+      "word": "outcome",
+      "reason": "The kernel's transaction outcome and a program's outcome."
+    },
+    {
+      "word": "parse",
+      "reason": "Reading the slot map text."
+    },
+    {
+      "word": "parsed",
+      "reason": "The result of reading the slot map text."
+    },
+    {
+      "word": "pending",
+      "reason": "The report command for unfinished presses, the kernel's report word."
+    },
+    {
+      "word": "place",
+      "reason": "Where the config and state folders are."
+    },
+    {
+      "word": "profile",
+      "reason": "The work profile that selects a slot map overlay."
+    },
+    {
+      "word": "program",
+      "reason": "The kernel's programs add-on word for a started program."
+    },
+    {
+      "word": "setup",
+      "reason": "The kernel's run setup."
+    },
+    {
+      "word": "slug",
+      "reason": "The work profile selector's lowercase name."
+    },
+    {
+      "word": "station",
+      "reason": "The kernel's word for a declared result."
+    },
+    {
+      "word": "step",
+      "reason": "One action in a focus plan."
+    },
+    {
+      "word": "store",
+      "reason": "The file adapter that reads the slot map."
+    },
+    {
+      "word": "succeeded",
+      "reason": "The kernel's success cause constant."
+    },
+    {
+      "word": "through",
+      "reason": "Running a program through the programs add-on."
+    },
+    {
+      "word": "tool",
+      "reason": "A program the app controller starts, osascript or open."
+    },
+    {
+      "word": "unchanged",
+      "reason": "The kernel's unchanged result word."
+    },
+    {
+      "word": "work",
+      "reason": "The work profile."
+    },
+    {
+      "word": "world",
+      "reason": "The test fixture folder with fake programs."
+    }
+  ]
+}

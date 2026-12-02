@@ -1,0 +1,142 @@
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { runInProcess } from "agent-cli-kernel";
+import { hyperflowCli } from "../../src/commands.ts";
+import { testFolder } from "./test-folder.ts";
+
+export type WorldOptions = {
+  readonly slots?: Readonly<Record<string, readonly string[]>>;
+  readonly config?: string;
+  readonly frontmost?: string;
+  readonly openExit?: number;
+  readonly openSleepSeconds?: number;
+  readonly gated?: boolean;
+  readonly timeoutMilliseconds?: number;
+};
+
+export type World = {
+  readonly root: string;
+  readonly home: string;
+  readonly configHome: string;
+  readonly stateHome: string;
+  readonly run: (argv: readonly string[]) => Promise<ResultFields>;
+  readonly again: (
+    options?: Pick<WorldOptions, "openExit" | "openSleepSeconds">,
+  ) => World["run"];
+  readonly readyFifo: string;
+  readonly releaseFifo: string;
+  readonly setFrontmost: (name: string) => void;
+  readonly log: () => readonly string[];
+  readonly dispose: () => void;
+};
+
+type ResultFields = {
+  readonly exitCode: number;
+  readonly causeCode: string;
+  readonly data: unknown;
+  readonly superseded?: readonly string[];
+};
+
+function configText(options: WorldOptions): string {
+  if (options.config !== undefined) return options.config;
+  const workspaces: Record<string, unknown> = {};
+  for (const [slot, apps] of Object.entries(options.slots ?? {}))
+    workspaces[slot] = { apps, description: slot };
+  return JSON.stringify({ workspaces });
+}
+
+export function makeWorld(options: WorldOptions = {}): World {
+  const root = testFolder("hyperflow-");
+  const home = join(root, "home");
+  const configHome = join(home, ".config");
+  const stateHome = join(home, ".local", "state");
+  const bin = join(root, "bin");
+  const logFile = join(root, "log.txt");
+  const frontFile = join(root, "frontmost.txt");
+  mkdirSync(join(configHome, "hyperflow"), { recursive: true });
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(
+    join(configHome, "hyperflow", "workspaces.json"),
+    configText(options),
+  );
+  writeFileSync(frontFile, options.frontmost ?? "Finder");
+  writeFileSync(logFile, "");
+  const readyFifo = join(root, "ready");
+  const releaseFifo = join(root, "release");
+  if (options.gated === true)
+    for (const fifo of [readyFifo, releaseFifo])
+      Bun.spawnSync(["mkfifo", fifo]);
+  const gate =
+    options.gated === true
+      ? `printf started > '${readyFifo}'\ncat '${releaseFifo}' > /dev/null\n`
+      : "";
+  const osascript = join(bin, "osascript");
+  const open = join(bin, "open");
+  writeFileSync(
+    osascript,
+    `#!/bin/sh
+case "$*" in
+*"first process whose frontmost"*) cat '${frontFile}'; exit 0;;
+esac
+printf 'osascript %s\\n' "$(printf '%s' "$*" | tr '\\n' ' ')" >> '${logFile}'
+`,
+  );
+  const openScript = (exitCode: number, sleepSeconds: number) => `#!/bin/sh
+printf 'open %s\\n' "$*" >> '${logFile}'
+${gate}sleep ${String(sleepSeconds)}
+exit ${String(exitCode)}
+`;
+  writeFileSync(
+    open,
+    openScript(options.openExit ?? 0, options.openSleepSeconds ?? 0),
+  );
+  chmodSync(osascript, 0o755);
+  chmodSync(open, 0o755);
+
+  const runnerFor = () => {
+    const cli = hyperflowCli({
+      home,
+      configHome,
+      stateHome,
+      osascript,
+      open,
+      programTimeoutMilliseconds: options.timeoutMilliseconds ?? 5_000,
+    });
+    const run = runInProcess(cli.contract, cli.setup);
+    return async (argv: readonly string[]): Promise<ResultFields> => {
+      const ran = await run(argv);
+      if (ran.kind !== "envelope")
+        throw new Error(`Expected an envelope, got ${ran.kind}.`);
+      return ran.envelope.result;
+    };
+  };
+
+  return {
+    root,
+    readyFifo,
+    releaseFifo,
+    home,
+    configHome,
+    stateHome,
+    run: runnerFor(),
+    again: (next) => {
+      writeFileSync(
+        open,
+        openScript(next?.openExit ?? 0, next?.openSleepSeconds ?? 0),
+      );
+      return runnerFor();
+    },
+    setFrontmost: (name) => writeFileSync(frontFile, name),
+    log: () =>
+      readFileSync(logFile, "utf8")
+        .split("\n")
+        .filter((line) => line.length > 0),
+    dispose: () => rmSync(root, { recursive: true, force: true }),
+  };
+}

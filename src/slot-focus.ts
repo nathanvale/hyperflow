@@ -1,0 +1,312 @@
+import { changing, station } from "agent-cli-kernel";
+import type { stateAddon } from "agent-cli-kernel/addons/state";
+import { macAppController } from "./app-controller.ts";
+import {
+  causes,
+  noInput,
+  nothingChanged,
+  slotArgument,
+  stationWords,
+  succeededCompleted,
+} from "./causes.ts";
+import { runnerThrough } from "./program-runner.ts";
+import type { ProgramSetup } from "./program-runner.ts";
+import type { SlotConfigPlace } from "./slot-config-store.ts";
+import { planSlot } from "./slot-lookup.ts";
+
+const identity = "hyperflow.slot-focus" as const;
+
+const pendingStep = {
+  kind: "command",
+  command: "hyperflow.slot-pending",
+  args: [],
+} as const;
+
+const unresolvedRepair =
+  "Run slot pending to see the slot and operation id, then check that app by hand. That slot stays blocked until a qualified close exists.";
+
+export function slotFocus(
+  place: SlotConfigPlace,
+  programs: () => ProgramSetup,
+  state: ReturnType<typeof stateAddon>,
+) {
+  return changing({
+    identity,
+    route: ["slot", "focus"],
+    summary:
+      "Open the slot's app, or step to its next window when it is already in front.",
+    input: { ...noInput, arguments: [slotArgument] },
+    capabilities: { programs: true },
+    effectClass: "external",
+    effects: ["slot.focus"],
+    ifNoResult: state.descriptor.ifNoResult,
+    heldLockCause: "DOMAIN_HYPERFLOW_SLOT_HELD",
+    unresolvedCaseCause: "DOMAIN_HYPERFLOW_SLOT_UNRESOLVED",
+    stations: [
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: succeededCompleted,
+        trigger: "Every step of the slot's plan ran and exited 0.",
+        repairAction: null,
+        guidance: { next: { kind: "done" } },
+        independentObservable: "hyperflow.slot-focus:focused",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_HYPERFLOW_UNKNOWN_SLOT",
+        trigger: "The slot map has no slot with that name.",
+        repairAction: "Use a slot that slot list returns.",
+        guidance: {
+          next: { kind: "command", command: "hyperflow.slot-list", args: [] },
+        },
+        independentObservable: "hyperflow.slot-focus:unknown-slot",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_HYPERFLOW_CONFIG_UNUSABLE",
+        trigger: "The slot map file is missing or does not parse.",
+        repairAction:
+          "Create or repair workspaces.json under the hyperflow config folder.",
+        guidance: {
+          next: {
+            kind: "instruction",
+            text: "Repair the slot map file named in the message, then run this command again.",
+          },
+        },
+        independentObservable: "hyperflow.slot-focus:config-unusable",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_HYPERFLOW_SLOT_NOT_FOCUSED",
+        trigger: "A step of the plan exited non-zero.",
+        repairAction:
+          "Check that the app is installed and that this machine allows System Events control, then press the slot again.",
+        guidance: {
+          handoff: {
+            owner: "human",
+            reason: "A step of the plan exited non-zero.",
+            inspect: [
+              {
+                kind: "instruction",
+                text: "Check the app and the Automation and Accessibility permissions, then press the slot again.",
+              },
+            ],
+          },
+        },
+        independentObservable: "hyperflow.slot-focus:not-focused",
+      }),
+      station(causes, {
+        ...stationWords,
+        reachability: "declared-unreachable",
+        unreachableRationale:
+          "slot.focus is the only effect of a press, so a press cannot stop after one effect and before another.",
+        commandIdentity: identity,
+        causeCode: "DOMAIN_HYPERFLOW_SLOT_PARTIAL",
+        trigger: "The press stopped before its step started.",
+        repairAction: unresolvedRepair,
+        guidance: {
+          handoff: {
+            owner: "human",
+            reason: "The press stopped before its step started.",
+            inspect: [pendingStep],
+          },
+        },
+        independentObservable: "hyperflow.slot-focus:partial",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_HYPERFLOW_SLOT_UNCONFIRMED",
+        trigger: "A step started and was not confirmed to stop.",
+        repairAction: unresolvedRepair,
+        guidance: {
+          handoff: {
+            owner: "human",
+            reason: "A step started and was not confirmed to stop.",
+            inspect: [pendingStep],
+          },
+        },
+        independentObservable: "hyperflow.slot-focus:unconfirmed",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_HYPERFLOW_SLOT_HELD",
+        trigger: "Another press of this slot is running.",
+        repairAction: "Wait for that press to end, then press again.",
+        guidance: {
+          handoff: {
+            owner: "human",
+            reason: "Another press of this slot is running.",
+            inspect: [pendingStep],
+          },
+        },
+        independentObservable: "hyperflow.slot-focus:held",
+      }),
+      station(causes, {
+        ...stationWords,
+        reachability: "declared-unreachable",
+        unreachableRationale:
+          "The press supersedes an earlier unfinished press of the same slot before it runs, so an earlier case never blocks it.",
+        commandIdentity: identity,
+        causeCode: "DOMAIN_HYPERFLOW_SLOT_UNRESOLVED",
+        trigger: "An earlier press of this slot never finished.",
+        repairAction: unresolvedRepair,
+        guidance: {
+          handoff: {
+            owner: "human",
+            reason: "An earlier press of this slot never finished.",
+            inspect: [pendingStep],
+          },
+        },
+        independentObservable: "hyperflow.slot-focus:unresolved",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_HYPERFLOW_SLOT_UNAVAILABLE",
+        trigger: "The slot state cannot take a change.",
+        repairAction:
+          "Read the message, then repair the hyperflow state folder.",
+        guidance: {
+          handoff: {
+            owner: "human",
+            reason: "The slot state cannot take a change.",
+            inspect: [pendingStep],
+          },
+        },
+        independentObservable: "hyperflow.slot-focus:unavailable",
+      }),
+    ],
+    run: async (input, context) => {
+      const stopped = () => context.signal.aborted;
+      const planned = await planSlot(
+        place,
+        input.slot,
+        (request) => context.programs.inspect(request),
+        programs(),
+        stopped,
+      );
+      if (!planned.ok)
+        return context.result(
+          { commandIdentity: identity, causeCode: planned.causeCode },
+          { message: planned.message, data: null, effects: nothingChanged },
+        );
+      const steps = planned.steps;
+      let succeeded = false;
+      const outcome = await state.transaction(
+        context.state,
+        {
+          command: identity,
+          scope: { resources: [{ resource: "slot", key: input.slot }] },
+          facts: { slot: input.slot },
+          supersedeUnresolved: true,
+        },
+        async (transaction) => {
+          const ran = await transaction.record(
+            "slot.focus",
+            async (recorded) => {
+              const controller = macAppController(
+                runnerThrough(
+                  (request) => context.programs.domain(recorded).start(request),
+                  programs(),
+                  stopped,
+                ),
+              );
+              for (const step of steps) {
+                const stepOutcome = await controller.perform(step);
+                if (!stepOutcome.observed)
+                  return { observed: false, succeeded: false };
+                if (!stepOutcome.succeeded)
+                  return { observed: true, succeeded: false };
+              }
+              return { observed: true, succeeded: true };
+            },
+            (result) => Promise.resolve(result.observed),
+          );
+          succeeded = ran.succeeded;
+        },
+      );
+      if (outcome.kind !== "ran") {
+        const causeCode =
+          outcome.kind === "held-lock"
+            ? "DOMAIN_HYPERFLOW_SLOT_HELD"
+            : outcome.kind === "unresolved-case"
+              ? "DOMAIN_HYPERFLOW_SLOT_UNRESOLVED"
+              : "DOMAIN_HYPERFLOW_SLOT_UNAVAILABLE";
+        return context.result(
+          { commandIdentity: identity, causeCode },
+          {
+            message: `Slot ${input.slot} was not pressed: ${outcome.kind}.`,
+            data: null,
+            effects: nothingChanged,
+          },
+        );
+      }
+      if (outcome.proof.transactionState === "unchanged")
+        return context.result(
+          {
+            commandIdentity: identity,
+            causeCode: "DOMAIN_HYPERFLOW_SLOT_UNAVAILABLE",
+          },
+          {
+            message: `Nothing was done for slot ${input.slot}.`,
+            data: null,
+            effects: nothingChanged,
+          },
+        );
+      if (outcome.proof.transactionState === "partially-completed")
+        return context.result(
+          {
+            commandIdentity: identity,
+            causeCode: "DOMAIN_HYPERFLOW_SLOT_PARTIAL",
+          },
+          {
+            message: `Slot ${input.slot} stopped before its step started.`,
+            data: null,
+            transaction: outcome.proof,
+          },
+        );
+      if (outcome.proof.transactionState !== "completed")
+        return context.result(
+          {
+            commandIdentity: identity,
+            causeCode: "DOMAIN_HYPERFLOW_SLOT_UNCONFIRMED",
+          },
+          {
+            message: `Slot ${input.slot} is not confirmed.`,
+            data: null,
+            transaction: outcome.proof,
+          },
+        );
+      if (!succeeded)
+        return context.result(
+          {
+            commandIdentity: identity,
+            causeCode: "DOMAIN_HYPERFLOW_SLOT_NOT_FOCUSED",
+          },
+          {
+            message: `A step for slot ${input.slot} exited non-zero.`,
+            data: null,
+            transaction: outcome.proof,
+          },
+        );
+      return context.result(
+        { commandIdentity: identity, causeCode: succeededCompleted },
+        {
+          message: `Slot ${input.slot}: ${steps
+            .map((step) =>
+              step.kind === "activate" ? `activate ${step.app}` : step.kind,
+            )
+            .join(", ")}.`,
+          data: { slot: input.slot, steps: steps.length },
+          transaction: outcome.proof,
+        },
+      );
+    },
+  });
+}

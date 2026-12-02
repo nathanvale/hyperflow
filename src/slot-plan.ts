@@ -1,0 +1,90 @@
+import { command, station } from "agent-cli-kernel";
+import {
+  causes,
+  noInput,
+  nothingChanged,
+  slotArgument,
+  stationWords,
+  succeededUnchanged,
+} from "./causes.ts";
+import type { ProgramSetup } from "./program-runner.ts";
+import type { SlotConfigPlace } from "./slot-config-store.ts";
+import { planSlot } from "./slot-lookup.ts";
+
+const identity = "hyperflow.slot-plan" as const;
+
+export function slotPlan(place: SlotConfigPlace, programs: () => ProgramSetup) {
+  return command({
+    identity,
+    route: ["slot", "plan"],
+    summary: "Show what pressing a slot would do now, without doing it.",
+    input: { ...noInput, arguments: [slotArgument] },
+    capabilities: { programs: true },
+    stations: [
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: succeededUnchanged,
+        trigger: "The slot is in the slot map and the plan was worked out.",
+        repairAction: null,
+        guidance: { next: { kind: "done" } },
+        independentObservable: "hyperflow.slot-plan:planned",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_HYPERFLOW_UNKNOWN_SLOT",
+        trigger: "The slot map has no slot with that name.",
+        repairAction: "Use a slot that slot list returns.",
+        guidance: {
+          next: { kind: "command", command: "hyperflow.slot-list", args: [] },
+        },
+        independentObservable: "hyperflow.slot-plan:unknown-slot",
+      }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_HYPERFLOW_CONFIG_UNUSABLE",
+        trigger: "The slot map file is missing or does not parse.",
+        repairAction:
+          "Create or repair workspaces.json under the hyperflow config folder.",
+        guidance: {
+          next: {
+            kind: "instruction",
+            text: "Repair the slot map file named in the message, then run this command again.",
+          },
+        },
+        independentObservable: "hyperflow.slot-plan:config-unusable",
+      }),
+    ],
+    run: async (input, context) => {
+      const planned = await planSlot(
+        place,
+        input.slot,
+        (request) => context.programs.inspect(request),
+        programs(),
+        () => context.signal.aborted,
+      );
+      if (!planned.ok)
+        return context.result(
+          { commandIdentity: identity, causeCode: planned.causeCode },
+          { message: planned.message, data: null, effects: nothingChanged },
+        );
+      return context.result(
+        { commandIdentity: identity, causeCode: succeededUnchanged },
+        {
+          message: `Slot ${input.slot} would run ${String(planned.steps.length)} steps.`,
+          data: {
+            slot: input.slot,
+            apps: [...planned.slot.apps],
+            frontmost: planned.frontmost ?? null,
+            steps: planned.steps.map((step) =>
+              step.kind === "activate" ? `activate ${step.app}` : step.kind,
+            ),
+          },
+          effects: nothingChanged,
+        },
+      );
+    },
+  });
+}
