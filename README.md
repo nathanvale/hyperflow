@@ -212,7 +212,8 @@ was seen to answer.
 - The parity suite runs the same cases on a real Mac. It opens, minimises,
   full-screens, hides and closes TextEdit documents and new Chrome windows on
   your screen, so it runs only when Nathan asks for it, never in `bun run test`
-  or CI:
+  or CI. It refuses to start while TextEdit has a document open, needs Chrome
+  already running, and closes only the documents and Chrome windows it opened:
 
   ```bash
   HYPERFLOW_REAL_WINDOWS=1 bun test tests/window-system-parity.test.ts
