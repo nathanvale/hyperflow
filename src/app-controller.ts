@@ -37,6 +37,7 @@ export type FrontmostApp =
       readonly readable: true;
       readonly name: string;
       readonly window: string | null;
+      readonly windowSubrole: string | null;
       readonly modifiers: readonly string[];
     }
   | { readonly readable: false; readonly reason: string };
@@ -64,14 +65,16 @@ function modifierNames() {
 function frontWindow() {
   const front = Application("System Events").processes.whose({ frontmost: true })[0];
   let window = null;
+  let subrole = null;
   try { window = front.windows[0].name(); } catch (error) {}
-  return { name: front.name(), window: window };
+  try { subrole = front.windows[0].subrole(); } catch (error) {}
+  return { name: front.name(), window: window, subrole: subrole };
 }
 `;
 
 const frontmostScript = `ObjC.import("AppKit");${modifierNames}
 const front = frontWindow();
-JSON.stringify({ name: front.name, window: front.window, modifiers: modifierNames() });`;
+JSON.stringify({ name: front.name, window: front.window, subrole: front.subrole, modifiers: modifierNames() });`;
 
 const cycleWindowsScript = `ObjC.import("AppKit");${modifierNames}
 const front = Application("System Events").processes.whose({ frontmost: true })[0];
@@ -191,6 +194,10 @@ export function appController(run: ProgramRun): AppController {
             readable: true,
             name: reading.name,
             window: reading.window,
+            windowSubrole:
+              typeof field(parsed, "subrole") === "string"
+                ? String(field(parsed, "subrole"))
+                : null,
             modifiers: names(field(parsed, "modifiers")),
           };
     },
