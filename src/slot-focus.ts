@@ -12,7 +12,7 @@ import {
 import { runProgramWith } from "./program-runner.ts";
 import type { ProgramSetup } from "./program-runner.ts";
 import type { SlotMapFolders } from "./slot-map-file.ts";
-import { readSlot, planSlot } from "./plan-slot.ts";
+import { openPress, planSlot } from "./plan-slot.ts";
 import type { FocusStep } from "./rules.ts";
 
 const identity = "hyperflow.slot-focus" as const;
@@ -37,7 +37,7 @@ export function slotFocus(
     summary:
       "Open the slot's app, or step to its next window when it is already in front.",
     input: { ...noInput, arguments: [slotArgument] },
-    capabilities: { programs: true },
+    capabilities: { programs: true, diagnostics: true },
     effectClass: "external",
     effects: ["slot.focus"],
     ifNoResult: state.descriptor.ifNoResult,
@@ -200,15 +200,25 @@ export function slotFocus(
     ],
     run: async (input, context) => {
       const stopped = () => context.signal.aborted;
-      const found = await readSlot(folders, input.slot);
+      const { record, found } = await openPress(
+        folders,
+        input.slot,
+        context.diagnostics,
+        identity,
+      );
+      const answer: typeof context.result = (selected, facts) => {
+        record.result(selected.causeCode, facts.message);
+        return context.result(selected, facts);
+      };
       if (!found.ok)
-        return context.result(
+        return answer(
           { commandIdentity: identity, causeCode: found.causeCode },
           { message: found.message, data: null, effects: nothingChanged },
         );
       let unreadable: string | undefined;
       let steps: readonly FocusStep[] = [];
       let succeeded = false;
+      let failure: string | undefined;
       const outcome = await state.transaction(
         context.state,
         {
@@ -223,12 +233,21 @@ export function slotFocus(
             (request) => context.programs.inspect(request),
             programs,
             stopped,
+            record,
           );
           if (!planned.ok) {
             unreadable = planned.message;
             return;
           }
           steps = planned.steps;
+          record.event("press.plan", {
+            slot: input.slot,
+            apps: [...found.slot.apps],
+            frontmost: planned.frontmost,
+            steps: steps.map((step) =>
+              step.kind === "activate" ? `activate ${step.app}` : step.kind,
+            ),
+          });
           const ran = await transaction.record(
             "slot.focus",
             async (recorded) => {
@@ -237,14 +256,15 @@ export function slotFocus(
                   (request) => context.programs.domain(recorded).start(request),
                   programs(),
                   stopped,
+                  record,
                 ),
               );
               for (const step of steps) {
                 const stepOutcome = await controller.perform(step);
-                if (!stepOutcome.observed)
-                  return { observed: false, succeeded: false };
-                if (!stepOutcome.succeeded)
-                  return { observed: true, succeeded: false };
+                if (!stepOutcome.succeeded) {
+                  failure = stepOutcome.failure;
+                  return { observed: stepOutcome.observed, succeeded: false };
+                }
               }
               return { observed: true, succeeded: true };
             },
@@ -260,7 +280,7 @@ export function slotFocus(
             : outcome.kind === "unresolved-case"
               ? "DOMAIN_HYPERFLOW_SLOT_UNRESOLVED"
               : "DOMAIN_HYPERFLOW_SLOT_UNAVAILABLE";
-        return context.result(
+        return answer(
           { commandIdentity: identity, causeCode },
           {
             message: `Slot ${input.slot} was not pressed: ${outcome.kind}.`,
@@ -270,7 +290,7 @@ export function slotFocus(
         );
       }
       if (unreadable !== undefined)
-        return context.result(
+        return answer(
           {
             commandIdentity: identity,
             causeCode: "DOMAIN_HYPERFLOW_FRONTMOST_UNREADABLE",
@@ -278,7 +298,7 @@ export function slotFocus(
           { message: unreadable, data: null, effects: nothingChanged },
         );
       if (outcome.proof.transactionState === "unchanged")
-        return context.result(
+        return answer(
           {
             commandIdentity: identity,
             causeCode: "DOMAIN_HYPERFLOW_SLOT_UNAVAILABLE",
@@ -290,7 +310,7 @@ export function slotFocus(
           },
         );
       if (outcome.proof.transactionState === "partially-completed")
-        return context.result(
+        return answer(
           {
             commandIdentity: identity,
             causeCode: "DOMAIN_HYPERFLOW_SLOT_PARTIAL",
@@ -302,7 +322,7 @@ export function slotFocus(
           },
         );
       if (outcome.proof.transactionState !== "completed")
-        return context.result(
+        return answer(
           {
             commandIdentity: identity,
             causeCode: "DOMAIN_HYPERFLOW_SLOT_UNCONFIRMED",
@@ -314,18 +334,18 @@ export function slotFocus(
           },
         );
       if (!succeeded)
-        return context.result(
+        return answer(
           {
             commandIdentity: identity,
             causeCode: "DOMAIN_HYPERFLOW_SLOT_NOT_FOCUSED",
           },
           {
-            message: `A step for slot ${input.slot} exited non-zero.`,
+            message: `A step for slot ${input.slot} failed: ${failure ?? "unknown"}.`,
             data: null,
             transaction: outcome.proof,
           },
         );
-      return context.result(
+      return answer(
         { commandIdentity: identity, causeCode: succeededCompleted },
         {
           message: `Slot ${input.slot}: ${steps

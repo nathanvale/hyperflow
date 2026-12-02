@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { contractFor } from "agent-cli-kernel";
+import { diagnosticsAddon } from "agent-cli-kernel/addons/diagnostics";
 import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { stateAddon } from "agent-cli-kernel/addons/state";
 import { causes } from "./causes.ts";
@@ -8,6 +9,7 @@ import type { SlotMapFolders } from "./slot-map-file.ts";
 import { slotFocus } from "./slot-focus.ts";
 import { slotList } from "./slot-list.ts";
 import { slotPending } from "./slot-pending.ts";
+import { pressList } from "./press-list.ts";
 import { slotPlan } from "./slot-plan.ts";
 
 export type HyperflowFolders = SlotMapFolders & {
@@ -15,6 +17,7 @@ export type HyperflowFolders = SlotMapFolders & {
   readonly osascript: string | undefined;
   readonly open: string | undefined;
   readonly programTimeoutMilliseconds: number;
+  readonly environment: Readonly<Record<string, string | undefined>>;
 };
 
 export function hyperflowCli(folders: HyperflowFolders) {
@@ -40,15 +43,22 @@ export function hyperflowCli(folders: HyperflowFolders) {
       slotPlan(folders, programs),
       slotList(folders),
       slotPending(state),
+      pressList(folders.stateHome),
     ],
     causes,
     state: state.descriptor,
-    installedAddons: ["state", "programs"],
+    installedAddons: ["state", "programs", "diagnostics"],
   });
   return {
     contract,
     setup: {
-      addons: { programs: programsAddon() },
+      addons: {
+        programs: programsAddon(),
+        diagnostics: diagnosticsAddon({
+          cli: "hyperflow",
+          environment: folders.environment,
+        }),
+      },
       emergencyRecord: state.emergencyRecord,
     },
   };

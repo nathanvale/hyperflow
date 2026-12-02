@@ -1,6 +1,9 @@
+import type { DiagnosticsCapability } from "agent-cli-kernel";
 import { appController } from "./app-controller.ts";
 import { runProgramWith } from "./program-runner.ts";
 import type { ProgramSetup, StartProgram } from "./program-runner.ts";
+import { pressRecord } from "./press-record.ts";
+import type { PressRecord } from "./press-record.ts";
 import { planFocus } from "./rules.ts";
 import type { FocusStep, Slot, SlotMap } from "./rules.ts";
 import { readSlotMap } from "./slot-map-file.ts";
@@ -21,7 +24,7 @@ export type SlotFound =
       readonly message: string;
     };
 
-export async function readSlot(
+async function readSlot(
   folders: SlotMapFolders,
   id: string,
 ): Promise<SlotFound> {
@@ -42,6 +45,17 @@ export async function readSlot(
   return { ok: true, slot, map: loaded.map, source: loaded.source };
 }
 
+export async function openPress(
+  folders: SlotMapFolders,
+  id: string,
+  diagnostics: DiagnosticsCapability,
+  identity: string,
+) {
+  const record = pressRecord(diagnostics);
+  record.start(identity, id);
+  return { record, found: await readSlot(folders, id) };
+}
+
 export type SlotPlan =
   | {
       readonly ok: true;
@@ -51,30 +65,34 @@ export type SlotPlan =
     }
   | {
       readonly ok: false;
-      readonly causeCode: "DOMAIN_HYPERFLOW_FRONTMOST_UNREADABLE";
+      readonly causeCode:
+        | "DOMAIN_HYPERFLOW_CONFIG_UNUSABLE"
+        | "DOMAIN_HYPERFLOW_UNKNOWN_SLOT"
+        | "DOMAIN_HYPERFLOW_FRONTMOST_UNREADABLE";
       readonly message: string;
     };
 
 export async function planSlot(
-  found: Extract<SlotFound, { readonly ok: true }>,
+  found: SlotFound,
   inspect: StartProgram,
   setup: () => ProgramSetup,
   stopped: () => boolean,
+  record: PressRecord,
 ): Promise<SlotPlan> {
-  const frontmost = await appController(
-    runProgramWith(inspect, setup(), stopped),
+  if (!found.ok) return found;
+  const reading = await appController(
+    runProgramWith(inspect, setup(), stopped, record),
   ).frontmostProcess();
-  if (frontmost === undefined)
+  if (!reading.readable)
     return {
       ok: false,
       causeCode: "DOMAIN_HYPERFLOW_FRONTMOST_UNREADABLE",
-      message:
-        "The frontmost app could not be read. Allow Automation for System Events.",
+      message: `The frontmost app could not be read (${reading.reason}). Allow Automation for System Events to the app that runs HyperFlow.`,
     };
   return {
     ok: true,
     slot: found.slot,
-    frontmost,
-    steps: planFocus(found.slot.apps, frontmost, found.map.processNames),
+    frontmost: reading.name,
+    steps: planFocus(found.slot.apps, reading.name, found.map.processNames),
   };
 }

@@ -24,7 +24,8 @@ const { contract, setup } = hyperflowCli({
   stateHome,
   osascript,
   open,
-  programTimeoutMilliseconds: 5_000,
+  programTimeoutMilliseconds: 3_000,
+  environment: process.env,
 });
 
 await runProcess(contract, setup)(process.argv.slice(2));

@@ -194,7 +194,7 @@ test("a step that outlasts its time limit is not confirmed, and the next press c
     slots: { "3": ["Google Chrome"] },
     frontmost: "Ghostty",
     openSleepSeconds: 30,
-    timeoutMilliseconds: 300,
+    timeoutMilliseconds: 800,
   });
   expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
     exitCode: 3,

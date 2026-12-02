@@ -196,7 +196,11 @@ test("a press creates its state folder private and namespaced, leaving an existi
       created,
     ])
       expect(modeOf(folder)).toBe(0o700);
-    expect(readdirSync(join(base, "nested", "state"))).toEqual(["hyperflow"]);
+    expect(readdirSync(join(base, "nested", "state")).sort()).toEqual([
+      "hyperflow",
+      "my-agent-dojo",
+    ]);
+    expect(modeOf(join(base, "nested", "state", "my-agent-dojo"))).toBe(0o700);
   });
 });
 
@@ -235,8 +239,9 @@ test("a press writes nothing outside the state folder, and never to the shared t
     expect(ran.exitCode).toBe(0);
     expect(readdirSync(root).sort()).toEqual(before);
     expect(readdirSync(join(root, "home", ".local"))).toEqual(["state"]);
-    expect(readdirSync(join(root, "home", ".local", "state"))).toEqual([
+    expect(readdirSync(join(root, "home", ".local", "state")).sort()).toEqual([
       "hyperflow",
+      "my-agent-dojo",
     ]);
   });
 });

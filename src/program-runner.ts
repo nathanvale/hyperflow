@@ -4,7 +4,12 @@ import type {
   ProgramRequest,
   ProgramResult,
 } from "agent-cli-kernel";
-import type { ProgramRun, ProgramName } from "./app-controller.ts";
+import type {
+  ProgramName,
+  ProgramOutcome,
+  ProgramRun,
+} from "./app-controller.ts";
+import type { PressRecord } from "./press-record.ts";
 
 export type ProgramSetup = {
   readonly paths: Readonly<Record<ProgramName, ParsedPath>>;
@@ -20,8 +25,10 @@ export function runProgramWith(
   start: StartProgram,
   setup: ProgramSetup,
   stopped: () => boolean,
+  record: PressRecord,
 ): ProgramRun {
   return async (tool, args) => {
+    const began = Date.now();
     const result = await start({
       executable: setup.paths[tool],
       args,
@@ -30,15 +37,21 @@ export function runProgramWith(
       shutdownMilliseconds,
     });
     const details = programDetails(result);
-    return {
+    const timedOut = details?.timedOut === true;
+    const outcome: ProgramOutcome = {
       observed:
         !stopped() &&
         result.exitCode !== null &&
         result.terminationConfirmed &&
         details !== undefined &&
-        !details.timedOut,
+        !timedOut,
       exitCode: result.exitCode,
       stdout: result.stdout,
+      stderr: result.stderr,
+      timedOut,
+      durationMilliseconds: Date.now() - began,
     };
+    record.program(tool, args, outcome);
+    return outcome;
   };
 }

@@ -1,0 +1,49 @@
+import type { DiagnosticsCapability, JsonValue } from "agent-cli-kernel";
+import { problemWith } from "./app-controller.ts";
+import type { ProgramName, ProgramOutcome } from "./app-controller.ts";
+
+export type PressRecord = {
+  readonly event: (name: string, facts: JsonValue) => void;
+  readonly start: (command: string, slot: string) => void;
+  readonly result: (causeCode: string, message: string) => void;
+  readonly program: (
+    tool: ProgramName,
+    args: readonly string[],
+    outcome: ProgramOutcome,
+  ) => void;
+};
+
+const argumentCharacters = 120;
+const stderrCharacters = 1_000;
+
+export function pressRecord(diagnostics: DiagnosticsCapability): PressRecord {
+  const began = Date.now();
+  return {
+    event: (name, facts) => diagnostics.record(name, facts),
+    start: (command, slot) =>
+      diagnostics.record("press.start", { command, slot }),
+    result: (causeCode, message) =>
+      diagnostics.record("press.result", {
+        causeCode,
+        message,
+        durationMilliseconds: Date.now() - began,
+      }),
+    program: (tool, args, outcome) => {
+      const failure = problemWith(outcome);
+      diagnostics.record(
+        "press.program",
+        {
+          program: tool,
+          arguments: args.map((item) => item.slice(0, argumentCharacters)),
+          exitCode: outcome.exitCode,
+          timedOut: outcome.timedOut,
+          observed: outcome.observed,
+          durationMilliseconds: outcome.durationMilliseconds,
+          stderr: outcome.stderr.trim().slice(0, stderrCharacters),
+          failure: failure ?? null,
+        },
+        failure === undefined ? "info" : "warning",
+      );
+    },
+  };
+}

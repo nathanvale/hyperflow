@@ -18,6 +18,8 @@ export type WorldOptions = {
   readonly openSleepSeconds?: number;
   readonly gated?: boolean;
   readonly frontmostGated?: boolean;
+  readonly frontmostSleepSeconds?: number;
+  readonly keystrokeFailure?: string;
   readonly timeoutMilliseconds?: number;
 };
 
@@ -76,13 +78,18 @@ export function makeSlotFixture(options: WorldOptions = {}): SlotFixture {
   const gateText = `printf started > '${readyFifo}'\ncat '${releaseFifo}' > /dev/null\n`;
   const gate = options.gated === true ? gateText : "";
   const frontmostGate = options.frontmostGated === true ? gateText : "";
+  const keystrokeFailure =
+    options.keystrokeFailure === undefined
+      ? "true"
+      : `echo '${options.keystrokeFailure}' >&2; exit 1`;
   const osascript = join(bin, "osascript");
   const open = join(bin, "open");
   writeFileSync(
     osascript,
     `#!/bin/sh
 case "$*" in
-*"first process whose frontmost"*) ${frontmostGate}cat '${frontFile}'; exit 0;;
+*"first process whose frontmost"*) ${frontmostGate}sleep ${String(options.frontmostSleepSeconds ?? 0)}; cat '${frontFile}'; exit 0;;
+*keystroke*) ${keystrokeFailure} ;;
 esac
 printf 'osascript %s\\n' "$(printf '%s' "$*" | tr '\\n' ' ')" >> '${logFile}'
 `,
@@ -107,6 +114,7 @@ exit ${String(exitCode)}
       osascript,
       open,
       programTimeoutMilliseconds: options.timeoutMilliseconds ?? 5_000,
+      environment: { HOME: home },
     });
     const run = runInProcess(cli.contract, cli.setup);
     return async (argv: readonly string[]): Promise<ResultFields> => {

@@ -1,0 +1,156 @@
+import { afterAll, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { makeSlotFixture } from "./support/slot-fixture.ts";
+import type { SlotFixture } from "./support/slot-fixture.ts";
+
+const fixtures: SlotFixture[] = [];
+
+afterAll(() => {
+  for (const fixture of fixtures) fixture.dispose();
+});
+
+function fixtureWith(options: Parameters<typeof makeSlotFixture>[0]) {
+  const fixture = makeSlotFixture(options);
+  fixtures.push(fixture);
+  return fixture;
+}
+
+function recordFiles(fixture: SlotFixture) {
+  const folder = join(
+    fixture.stateHome,
+    "my-agent-dojo",
+    "hyperflow",
+    "diagnostics",
+  );
+  return readdirSync(folder)
+    .filter((name) => name.endsWith(".jsonl"))
+    .map((name) => join(folder, name));
+}
+
+function eventsOf(path: string) {
+  return readFileSync(path, "utf8")
+    .split("\n")
+    .filter((line) => line.length > 0)
+    .map((line): unknown => JSON.parse(line));
+}
+
+test("a press writes one record file with its plan, each program and its result", async () => {
+  const fixture = fixtureWith({
+    slots: { "3": ["Google Chrome"] },
+    frontmost: "Ghostty",
+  });
+  await fixture.run(["slot", "focus", "3"]);
+  const files = recordFiles(fixture);
+  expect(files).toHaveLength(1);
+  const events = eventsOf(files[0] ?? "");
+  expect(events).toMatchObject([
+    { event: "press.start", facts: { slot: "3" } },
+    { event: "press.program", facts: { program: "osascript", exitCode: 0 } },
+    {
+      event: "press.plan",
+      facts: { frontmost: "Ghostty", steps: ["activate Google Chrome"] },
+    },
+    {
+      event: "press.program",
+      facts: {
+        program: "open",
+        arguments: ["-a", "Google Chrome"],
+        exitCode: 0,
+        timedOut: false,
+      },
+    },
+    { event: "press.result", facts: { causeCode: "SUCCESS_COMPLETED" } },
+  ]);
+});
+
+test("a window cycle refused by macOS keeps its stderr in the record and in the failure", async () => {
+  const fixture = fixtureWith({
+    slots: { "3": ["Google Chrome"] },
+    frontmost: "Google Chrome",
+    keystrokeFailure: "osascript is not allowed to send keystrokes. (1002)",
+  });
+  expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
+    exitCode: 3,
+    causeCode: "DOMAIN_HYPERFLOW_SLOT_NOT_FOCUSED",
+  });
+  const presses = await fixture.run(["slot", "presses"]);
+  expect(JSON.stringify(presses.data)).toContain(
+    "not allowed to send keystrokes",
+  );
+  expect(presses).toMatchObject({
+    data: {
+      presses: [
+        {
+          slot: "3",
+          causeCode: "DOMAIN_HYPERFLOW_SLOT_NOT_FOCUSED",
+          programs: [
+            { program: "osascript", exitCode: 0 },
+            {
+              program: "osascript",
+              exitCode: 1,
+              stderr: "osascript is not allowed to send keystrokes. (1002)",
+            },
+          ],
+        },
+      ],
+    },
+  });
+});
+
+test("a frontmost read that hangs fails fast with a named cause and leaves the slot free", async () => {
+  const fixture = fixtureWith({
+    slots: { "3": ["Google Chrome"] },
+    frontmost: "Ghostty",
+    frontmostSleepSeconds: 30,
+    timeoutMilliseconds: 800,
+  });
+  const began = Date.now();
+  expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
+    exitCode: 3,
+    causeCode: "DOMAIN_HYPERFLOW_FRONTMOST_UNREADABLE",
+  });
+  expect(Date.now() - began).toBeLessThan(5_000);
+  const presses = await fixture.run(["slot", "presses"]);
+  expect(JSON.stringify(presses.data)).toContain("no answer within");
+  expect(presses).toMatchObject({
+    data: {
+      presses: [
+        {
+          causeCode: "DOMAIN_HYPERFLOW_FRONTMOST_UNREADABLE",
+          programs: [{ program: "osascript", timedOut: true }],
+        },
+      ],
+    },
+  });
+  expect(await fixture.run(["slot", "pending"])).toMatchObject({
+    data: { unfinished: [] },
+  });
+});
+
+test("slot presses lists the latest first and honours --last", async () => {
+  const fixture = fixtureWith({
+    slots: { "3": ["Google Chrome"], "4": ["Claude"] },
+    frontmost: "Ghostty",
+  });
+  await fixture.run(["slot", "focus", "3"]);
+  await fixture.run(["slot", "focus", "4"]);
+  const both = await fixture.run(["slot", "presses"]);
+  expect(both).toMatchObject({
+    data: { presses: [{ slot: "4" }, { slot: "3" }] },
+  });
+  expect(await fixture.run(["slot", "presses", "--last", "1"])).toMatchObject({
+    data: { presses: [{ slot: "4" }] },
+  });
+});
+
+test("slot presses is empty before any press and ignores files that are not press records", async () => {
+  const fixture = fixtureWith({ slots: { "3": ["Google Chrome"] } });
+  expect(await fixture.run(["slot", "presses"])).toMatchObject({
+    data: { presses: [] },
+  });
+  await fixture.run(["slot", "list"]);
+  expect(await fixture.run(["slot", "presses"])).toMatchObject({
+    data: { presses: [] },
+  });
+});

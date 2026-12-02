@@ -55,6 +55,10 @@ _Avoid_: window switch, window rotation
 A press whose program was never confirmed to have stopped. The next press of the same slot supersedes it, because bringing an app forward or cycling a window is safe to repeat.
 _Avoid_: stuck press
 
+**Press record**:
+The diagnostic file one press writes, one line for each event from the start of the press to its result, including each program the press ran with its exit code, stderr and time.
+_Avoid_: log, trace
+
 ### Roles in the code
 
 **App controller**:
