@@ -278,6 +278,7 @@ export async function recordChromeSlotWindow(
   last: LastChromeWindow,
   profileMemoryFolder: string,
   memoryFolder: string,
+  record: PressRecord,
 ): Promise<void> {
   if (frontmost !== chromeApp) return;
   const leavesChrome = steps.some(
@@ -288,11 +289,18 @@ export async function recordChromeSlotWindow(
   if (!leavesChrome) return;
   for (const [slotId, slot] of map.slots)
     if (slot.apps.includes(chromeApp))
-      await recordLastChromeWindow(
-        slot.profiles ? profileMemoryFolder : memoryFolder,
-        slotId,
-        last,
-      );
+      try {
+        await recordLastChromeWindow(
+          slot.profiles ? profileMemoryFolder : memoryFolder,
+          slotId,
+          last,
+        );
+      } catch (error) {
+        record.event("press.return-record-failed", {
+          slot: slotId,
+          reason: error instanceof Error ? error.message : String(error),
+        });
+      }
 }
 
 function pickReturnWindow(

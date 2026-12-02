@@ -16,22 +16,32 @@ function fileOf(folder: string, slot: string): string {
   return join(folder, `${slot}.json`);
 }
 
-export async function readCycleMemory(
+export async function readSlotMemory(
   folder: string,
   slot: string,
-): Promise<string | undefined> {
+): Promise<Record<string, unknown> | undefined> {
   try {
     const parsed: unknown = JSON.parse(
       await readFile(fileOf(folder, slot), "utf8"),
     );
-    const window: unknown =
-      typeof parsed === "object" && parsed !== null
-        ? Reflect.get(parsed, "window")
-        : undefined;
-    return typeof window === "string" ? window : undefined;
+    return typeof parsed === "object" &&
+      parsed !== null &&
+      !Array.isArray(parsed)
+      ? Object.fromEntries(Object.entries(parsed))
+      : undefined;
   } catch {
     return undefined;
   }
+}
+
+export async function readCycleMemory(
+  folder: string,
+  slot: string,
+): Promise<string | undefined> {
+  const parsed = await readSlotMemory(folder, slot);
+  const window: unknown =
+    parsed === undefined ? undefined : Reflect.get(parsed, "window");
+  return typeof window === "string" ? window : undefined;
 }
 
 export async function recordSlotFile(
@@ -56,9 +66,10 @@ export async function recordCycleMemory(
   slot: string,
   window: string,
 ): Promise<void> {
+  const earlier = (await readSlotMemory(folder, slot)) ?? {};
   await recordSlotFile(
     folder,
     slot,
-    JSON.stringify({ window, at: Date.now() }),
+    JSON.stringify({ ...earlier, window, at: Date.now() }),
   );
 }

@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { chmodSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
 import fc from "fast-check";
 import { fakeDesk } from "./support/fake-press.ts";
 import type { FakeDesk } from "./support/fake-press.ts";
@@ -314,6 +316,59 @@ test("coming back to Chrome falls back to the remaining normal window when the f
     await desk.press("3");
     expect(chromeLanded(desk)).toEqual(setup.normal);
   } finally {
+    desk.dispose();
+  }
+});
+
+test("leaving full-screen Chrome via a shared non-profile slot still returns to the full-screen window", async () => {
+  const setup = chromeWithFullScreen();
+  const desk = fakeDesk(setup.world, {
+    "3": {
+      apps: ["Google Chrome", "Claude"],
+      description: "Chrome and Claude",
+    },
+  });
+  try {
+    userBringsForward(desk.world, setup.fullScreen.id);
+    const leave = await desk.press("3");
+    const back = await desk.press("3");
+    expect({
+      leave: leave.causeCode,
+      back: back.causeCode,
+      landed: chromeLanded(desk),
+    }).toEqual({
+      leave: "SUCCESS_COMPLETED",
+      back: "SUCCESS_COMPLETED",
+      landed: setup.fullScreen,
+    });
+  } finally {
+    desk.dispose();
+  }
+});
+
+test("pressing another slot still activates it and records a diagnostic when the Chrome slot folder is unwritable", async () => {
+  const setup = chromeWithFullScreen();
+  const desk = fakeDesk(setup.world, fullScreenSlots);
+  const profileFolder = join(desk.stateHome, "hyperflow", "profile-cycle");
+  mkdirSync(profileFolder, { recursive: true });
+  chmodSync(profileFolder, 0o500);
+  try {
+    userBringsForward(desk.world, setup.fullScreen.id);
+    const pressed = await desk.press("4");
+    const failureEvents = desk
+      .events()
+      .filter((line) => line.includes('"press.return-record-failed"'));
+    expect({
+      causeCode: pressed.causeCode,
+      front: desk.world.front,
+      recordedFailure: failureEvents.length > 0,
+    }).toEqual({
+      causeCode: "SUCCESS_COMPLETED",
+      front: "Claude",
+      recordedFailure: true,
+    });
+  } finally {
+    chmodSync(profileFolder, 0o700);
     desk.dispose();
   }
 });

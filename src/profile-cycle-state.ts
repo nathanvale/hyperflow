@@ -1,11 +1,5 @@
-import { readFile } from "node:fs/promises";
-import { recordSlotFile } from "./cycle-memory.ts";
-import { join } from "node:path";
+import { readSlotMemory, recordSlotFile } from "./cycle-memory.ts";
 import type { LastChromeWindow, ProfileCycleState } from "./profile-cycle.ts";
-
-function fileOf(folder: string, slot: string): string {
-  return join(folder, `${slot}.json`);
-}
 
 function textOrNull(value: unknown): string | null | undefined {
   return typeof value === "string" || value === null ? value : undefined;
@@ -21,24 +15,6 @@ function lastChromeWindowOf(value: unknown): LastChromeWindow | undefined {
     : { number, bounds, title };
 }
 
-async function readSlotJson(
-  folder: string,
-  slot: string,
-): Promise<Record<string, unknown> | undefined> {
-  try {
-    const parsed: unknown = JSON.parse(
-      await readFile(fileOf(folder, slot), "utf8"),
-    );
-    return typeof parsed === "object" &&
-      parsed !== null &&
-      !Array.isArray(parsed)
-      ? Object.fromEntries(Object.entries(parsed))
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 function stringMapOf(value: unknown): Record<string, string> {
   const result: Record<string, string> = {};
   const entries: [string, unknown][] =
@@ -52,7 +28,7 @@ export async function readProfileCycleState(
   folder: string,
   slot: string,
 ): Promise<ProfileCycleState | undefined> {
-  const parsed = await readSlotJson(folder, slot);
+  const parsed = await readSlotMemory(folder, slot);
   if (parsed === undefined) return undefined;
   const profile: unknown = Reflect.get(parsed, "profile");
   const presses: unknown = Reflect.get(parsed, "presses");
@@ -83,7 +59,7 @@ export async function readLastChromeWindow(
   folder: string,
   slot: string,
 ): Promise<LastChromeWindow | undefined> {
-  const parsed = await readSlotJson(folder, slot);
+  const parsed = await readSlotMemory(folder, slot);
   return parsed === undefined
     ? undefined
     : lastChromeWindowOf(Reflect.get(parsed, "lastWindow"));
@@ -94,7 +70,7 @@ export async function recordLastChromeWindow(
   slot: string,
   lastWindow: LastChromeWindow,
 ): Promise<void> {
-  const earlier = (await readSlotJson(folder, slot)) ?? {};
+  const earlier = (await readSlotMemory(folder, slot)) ?? {};
   await recordSlotFile(
     folder,
     slot,

@@ -20,6 +20,7 @@ export type FakePressResult = {
 
 export type FakeDesk = {
   readonly world: FakeWorld;
+  readonly stateHome: string;
   readonly press: (slot: string) => Promise<FakePressResult>;
   readonly events: () => readonly string[];
   readonly dispose: () => void;
@@ -58,6 +59,7 @@ export function fakeDesk(
   const run = runInProcess(cli.contract, cli.setup);
   return {
     world,
+    stateHome,
     press: async (slot) => {
       const ran = await run(["slot", "focus", slot]);
       if (ran.kind !== "envelope")

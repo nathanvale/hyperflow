@@ -312,6 +312,7 @@ export function slotFocus(
             },
             profileMemoryFolder,
             memoryFolder,
+            record,
           );
           await transaction.record(
             "slot.focus",
