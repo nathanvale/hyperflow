@@ -324,3 +324,20 @@ test("a reopen that brings back no window fails with its own cause", async () =>
     JSON.stringify(recordFiles(fixture).map((file) => eventsOf(file))),
   ).toContain("Google Chrome was reopened, but no window appeared.");
 });
+
+test("a reopen that brings back only a dialog is not counted as a window", async () => {
+  const fixture = fixtureWith({
+    slots: { "3": ["TextEdit"] },
+    frontmost: "TextEdit",
+    noWindow: true,
+    reopenSubrole: "AXDialog",
+  });
+  expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
+    causeCode: "DOMAIN_HYPERFLOW_APP_NO_WINDOWS",
+  });
+  const text = JSON.stringify(
+    recordFiles(fixture).map((file) => eventsOf(file)),
+  );
+  expect(text).toContain('"windowAppeared":false');
+  expect(text).toContain('"windowSubrole":"AXDialog"');
+});

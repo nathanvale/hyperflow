@@ -102,7 +102,7 @@ export async function planSlot(
       reading.name,
       found.map.processNames,
       found.slot.profiles,
-      reading.window !== null,
+      reading.window !== null && reading.windowSubrole === "AXStandardWindow",
     ),
   };
 }

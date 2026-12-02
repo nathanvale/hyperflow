@@ -25,6 +25,7 @@ export type WorldOptions = {
   readonly windowBefore?: string;
   readonly noWindow?: boolean;
   readonly reopenMakesNoWindow?: boolean;
+  readonly reopenSubrole?: string;
   readonly windowAfter?: string;
   readonly modifiers?: readonly string[];
   readonly windowCount?: number;
@@ -95,7 +96,7 @@ case "$*" in
   ${frontmostGate}sleep ${String(options.frontmostSleepSeconds ?? 0)}
   window=$(cat '${files.windowFile}')
   if [ -z "$window" ]; then window=null; else window="\\"$window\\""; fi
-  printf '{"name":"%s","window":%s,"modifiers":[${modifierList}]}\\n' "$(cat '${frontFile}')" "$window"
+  printf '{"name":"%s","window":%s,"subrole":"%s","modifiers":[${modifierList}]}\\n' "$(cat '${frontFile}')" "$window" "$(cat '${files.windowFile}.subrole' 2>/dev/null || printf AXStandardWindow)"
   exit 0;;
 esac
 printf 'osascript %s\\n' "$(printf '%s' "$*" | tr '\\n' ' ')" >> '${logFile}'
@@ -160,7 +161,7 @@ export function makeSlotFixture(options: WorldOptions = {}): SlotFixture {
   const openScript = (exitCode: number, sleepSeconds: number) => `#!/bin/sh
 printf 'open %s\\n' "$*" >> '${logFile}'
 if [ "$1" = "-a" ] && [ "${String(exitCode)}" = "0" ]; then printf '%s' "$2" > '${frontFile}'; fi
-if [ "$1" = "-a" ] && [ "${String(exitCode)}" = "0" ] && [ ! -s '${windowFile}' ] && [ "${String(options.reopenMakesNoWindow === true)}" = "false" ]; then printf 'Reopened window' > '${windowFile}'; fi
+if [ "$1" = "-a" ] && [ "${String(exitCode)}" = "0" ] && [ ! -s '${windowFile}' ] && [ "${String(options.reopenMakesNoWindow === true)}" = "false" ]; then printf 'Reopened window' > '${windowFile}'; printf '${options.reopenSubrole ?? "AXStandardWindow"}' > '${windowFile}.subrole'; fi
 ${gate}sleep ${String(sleepSeconds)}
 exit ${String(exitCode)}
 `;

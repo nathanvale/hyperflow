@@ -18,17 +18,33 @@ export type FocusStepsOutcome = {
 };
 
 const reopenWaitMilliseconds = 1_500;
+const standardWindow = "AXStandardWindow";
 const reopenPollMilliseconds = 250;
+
+type WindowSeen = FrontmostAfterPress & { readonly subrole: string | null };
 
 async function windowAfterReopen(
   controller: ReturnType<typeof appController>,
-): Promise<FrontmostAfterPress | undefined> {
+): Promise<{
+  readonly standard: WindowSeen | undefined;
+  readonly other: WindowSeen | undefined;
+}> {
   const began = Date.now();
+  let other: WindowSeen | undefined;
   for (;;) {
     const reading = await controller.frontmostProcess();
-    if (reading.readable && reading.window !== null)
-      return { name: reading.name, window: reading.window };
-    if (Date.now() - began >= reopenWaitMilliseconds) return undefined;
+    if (reading.readable && reading.window !== null) {
+      const seen = {
+        name: reading.name,
+        window: reading.window,
+        subrole: reading.windowSubrole,
+      };
+      if (reading.windowSubrole === standardWindow)
+        return { standard: seen, other: undefined };
+      other = seen;
+    }
+    if (Date.now() - began >= reopenWaitMilliseconds)
+      return { standard: undefined, other };
     await new Promise((resolve) => setTimeout(resolve, reopenPollMilliseconds));
   }
 }
@@ -76,10 +92,12 @@ async function reopened(
   record: PressRecord,
 ): Promise<FocusStepsOutcome> {
   const began = Date.now();
-  const front = await windowAfterReopen(controller);
+  const seen = await windowAfterReopen(controller);
+  const front = seen.standard;
   record.event("press.reopen", {
     app,
     windowAppeared: front !== undefined,
+    windowSubrole: (front ?? seen.other)?.subrole ?? null,
     waitedMilliseconds: Date.now() - began,
   });
   return front === undefined
@@ -89,7 +107,11 @@ async function reopened(
         failure: "no window appeared after reopening",
         reopenedWithoutWindow: true,
       }
-    : { observed: true, succeeded: true, front };
+    : {
+        observed: true,
+        succeeded: true,
+        front: { name: front.name, window: front.window },
+      };
 }
 
 export async function runFocusSteps(
