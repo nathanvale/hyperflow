@@ -1,13 +1,10 @@
 import type { DiagnosticsCapability } from "agent-cli-kernel";
-import { appController } from "./app-controller.ts";
-import { runProgramWith } from "./program-runner.ts";
-import type { ProgramSetup, StartProgram } from "./program-runner.ts";
 import { pressRecord } from "./press-record.ts";
-import type { PressRecord } from "./press-record.ts";
 import { planFocus } from "./rules.ts";
 import type { FocusStep, Slot, SlotMap } from "./rules.ts";
 import { readSlotMap } from "./slot-map-file.ts";
 import type { SlotMapFolders } from "./slot-map-file.ts";
+import type { WindowSystem } from "./window-system.ts";
 
 export type SlotFound =
   | {
@@ -76,15 +73,10 @@ export type SlotPlan =
 
 export async function planSlot(
   found: SlotFound,
-  inspect: StartProgram,
-  setup: () => ProgramSetup,
-  stopped: () => boolean,
-  record: PressRecord,
+  windows: WindowSystem,
 ): Promise<SlotPlan> {
   if (!found.ok) return found;
-  const reading = await appController(
-    runProgramWith(inspect, setup(), stopped, record),
-  ).frontmostProcess();
+  const reading = await windows.frontmost();
   if (!reading.readable)
     return {
       ok: false,

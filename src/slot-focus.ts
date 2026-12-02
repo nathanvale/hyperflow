@@ -8,8 +8,7 @@ import {
   stationWords,
   succeededCompleted,
 } from "./causes.ts";
-import { runProgramWith } from "./program-runner.ts";
-import type { ProgramSetup } from "./program-runner.ts";
+import type { PressWindowSystem } from "./window-system.ts";
 import type { SlotMapFolders } from "./slot-map-file.ts";
 import { openPress, planSlot } from "./plan-slot.ts";
 import { pressProblem, pressMessage, runFocusSteps } from "./focus-steps.ts";
@@ -29,7 +28,7 @@ const unresolvedRepair =
 
 export function slotFocus(
   folders: SlotMapFolders,
-  programs: () => ProgramSetup,
+  windowSystem: PressWindowSystem,
   state: ReturnType<typeof stateAddon>,
   profileMemoryFolder: string,
 ) {
@@ -274,10 +273,11 @@ export function slotFocus(
         async (transaction) => {
           const planned = await planSlot(
             found,
-            (request) => context.programs.inspect(request),
-            programs,
-            stopped,
-            record,
+            windowSystem(
+              (request) => context.programs.inspect(request),
+              stopped,
+              record,
+            ),
           );
           if (!planned.ok) {
             unreadable = planned.message;
@@ -302,9 +302,8 @@ export function slotFocus(
             async (recorded) => {
               done = await runFocusSteps(
                 steps,
-                runProgramWith(
+                windowSystem(
                   (request) => context.programs.domain(recorded).start(request),
-                  programs(),
                   stopped,
                   record,
                 ),

@@ -72,7 +72,18 @@ function run() {
 const runningScript = `
 function run() {
   const purpose = "hyperflow-chrome-running";
-  return JSON.stringify({ purpose, running: Application("Google Chrome").running() });
+  const chrome = Application("Google Chrome");
+  const running = chrome.running();
+  let showing = null;
+  let minimised = null;
+  if (running) {
+    try {
+      const flags = chrome.windows.minimized();
+      minimised = flags.filter((flag) => flag === true).length;
+      showing = flags.length - minimised;
+    } catch (error) {}
+  }
+  return JSON.stringify({ purpose, running, showing, minimised });
 }`;
 
 const restoreScript = `
@@ -88,19 +99,26 @@ function run(argv) {
 }`;
 
 const openProfileScript = `ObjC.import("Foundation");${chromeWindows}
+function windowIds() {
+  try { return Application("Google Chrome").windows.id().map(String); } catch (error) { return null; }
+}
 function run(argv) {
   const purpose = "hyperflow-chrome-open-profile";
   const process = chromeProcess();
-  const before = standardWindows(process).length;
+  const shown = standardWindows(process).length;
+  const before = windowIds();
   process.menuBars[0].menuBarItems.byName("Profiles").menus[0].menuItems.byName(argv[0]).click();
   const began = Date.now();
   let windows = standardWindows(process);
-  while (windows.length <= before && Date.now() - began < 1500) {
+  let now = windowIds();
+  const grew = () => windows.length > shown && (before === null || now === null || now.length > before.length);
+  while (!grew() && Date.now() - began < 1500) {
     $.NSThread.sleepForTimeInterval(0.1);
     windows = standardWindows(process);
+    now = windowIds();
   }
-  if (windows.length <= before) return JSON.stringify({ purpose, done: false });
-  return JSON.stringify({ purpose, done: true, after: windows[0].title });
+  if (windows.length <= shown) return JSON.stringify({ purpose, done: false });
+  return JSON.stringify({ purpose, done: true, after: windows[0].title, before, now });
 }`;
 
 const raiseScript = `
@@ -129,6 +147,8 @@ export type ChromeStep =
       readonly observed: boolean;
       readonly done: true;
       readonly after: string | null;
+      readonly opened?: string;
+      readonly unrecorded?: string;
     }
   | {
       readonly observed: boolean;
@@ -137,11 +157,17 @@ export type ChromeStep =
       readonly failure: string;
     };
 
+export type ShowingWindows = {
+  readonly running: boolean;
+  readonly showing: number | null;
+  readonly minimised: number | null;
+};
+
 export type ChromeController = {
   readonly readWindows: () => Promise<ChromeWindowsRead>;
   readonly raiseWindow: (id: string, title: string) => Promise<ChromeStep>;
   readonly openProfile: (profile: string) => Promise<ChromeStep>;
-  readonly isRunning: () => Promise<boolean | undefined>;
+  readonly showing: () => Promise<ShowingWindows | undefined>;
   readonly restoreWindow: (id: string, title: string) => Promise<ChromeStep>;
 };
 
@@ -221,6 +247,16 @@ function windowsOf(
   });
 }
 
+export function chromeWindowsRead(value: unknown): ChromeWindowsRead {
+  const version = field(value, "version");
+  return {
+    readable: true,
+    version: typeof version === "string" ? version : null,
+    profiles: texts(field(value, "profiles")),
+    windows: windowsOf(field(value, "windows"), field(value, "seen")),
+  };
+}
+
 function stepOf(outcome: ProgramOutcome, action: string): ChromeStep {
   const failure = problemWith(outcome);
   if (failure !== undefined)
@@ -246,6 +282,22 @@ function stepOf(outcome: ProgramOutcome, action: string): ChromeStep {
       };
 }
 
+function openedWindow(
+  value: unknown,
+): { readonly opened: string } | { readonly unrecorded: string } {
+  const before = texts(field(value, "before"));
+  const now = texts(field(value, "now"));
+  if (before === null || now === null)
+    return { unrecorded: "Chrome's window ids could not be read" };
+  const created = now.filter((id) => !before.includes(id));
+  const [only] = created;
+  return created.length === 1 && only !== undefined
+    ? { opened: only }
+    : {
+        unrecorded: `${String(created.length)} new windows appeared after the profile click`,
+      };
+}
+
 export function chromeController(run: ProgramRun): ChromeController {
   const script = (text: string, args: readonly string[]) =>
     run("osascript", ["-l", "JavaScript", "-e", text, ...args]);
@@ -255,26 +307,25 @@ export function chromeController(run: ProgramRun): ChromeController {
       const failure = problemWith(outcome);
       if (failure !== undefined)
         return { readable: false, reason: `System Events: ${failure}` };
-      const value = parsed(outcome);
-      const version = field(value, "version");
-      return {
-        readable: true,
-        version: typeof version === "string" ? version : null,
-        profiles: texts(field(value, "profiles")),
-        windows: windowsOf(field(value, "windows"), field(value, "seen")),
-      };
+      return chromeWindowsRead(parsed(outcome));
     },
     async openProfile(profile) {
-      return stepOf(
-        await script(openProfileScript, [profile]),
-        "open a window for that profile",
-      );
+      const outcome = await script(openProfileScript, [profile]);
+      const step = stepOf(outcome, "open a window for that profile");
+      return step.done ? { ...step, ...openedWindow(parsed(outcome)) } : step;
     },
-    async isRunning() {
+    async showing() {
       const outcome = await script(runningScript, []);
       if (problemWith(outcome) !== undefined) return undefined;
-      const running = field(parsed(outcome), "running");
-      return typeof running === "boolean" ? running : undefined;
+      const value = parsed(outcome);
+      const running = field(value, "running");
+      const count = (key: string) => {
+        const found = field(value, key);
+        return typeof found === "number" ? found : null;
+      };
+      return typeof running === "boolean"
+        ? { running, showing: count("showing"), minimised: count("minimised") }
+        : undefined;
     },
     async restoreWindow(id, title) {
       return stepOf(

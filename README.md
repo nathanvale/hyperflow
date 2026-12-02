@@ -104,14 +104,13 @@ A window never seen there has an unknown profile: it is still cycled, in the las
 group, and while one exists the press does not open a new window for a profile
 that seems empty. The press record counts `windowsOnOtherSpaces`.
 
-- Chrome quit: the press launches Chrome, waits up to 3 s for its first window,
-  then makes sure a window in the last profile HyperFlow landed on is in front
-  (kept in the slot's state file, so it survives Chrome quitting). If Chrome's
-  own launch already shows that profile, nothing more happens; otherwise the
-  press raises, restores or opens a window for it. With no remembered profile it
-  uses the first profile in the Profiles menu.
-  If Chrome comes up behind its profile picker, the press opens the last
-  profile's window from the Profiles menu; if it cannot, the press fails with
+- Chrome quit: the press launches Chrome and waits up to 3 s for its first
+  window. Chrome reopens in the profile you last used, including windows you
+  opened or clicked yourself, so the press keeps that window in front.
+  If Chrome comes up behind its profile picker, the press opens a window for
+  the profile a press last landed on (kept in the slot's state file, so it
+  survives Chrome quitting), or the first profile in the Profiles menu when
+  there is none; if it cannot, the press fails with
   `DOMAIN_HYPERFLOW_PROFILE_LAUNCH_MISSED`.
 
 The profile is read from the end of each window title
@@ -189,13 +188,46 @@ cli.ts ── commands.ts ──┬─ slot-focus / slot-plan / slot-list / slot
 rules.ts (pure)         │   parse the slot map, pick the work-profile slug,
                         │   plan the steps for a press
 slot-map-file.ts        │   config store: XDG folder, overlay, file read
-app-controller.ts       │   app controller: frontmost app, one step at a time
+window-system.ts        │   window system: every question and step a press puts to macOS
+app-controller.ts       │   real window system: frontmost app, one step at a time
+chrome-controller.ts    │   real window system: Chrome windows across Spaces
 program-runner.ts       │   runs osascript and open through the kernel's programs add-on
 ```
 
 `planFocus` is a pure function from the slot's apps and the frontmost process
-to a list of steps, so the press rules are tested without a Mac. The app
-controller is the only code that knows about `open` and `osascript`.
+to a list of steps, so the press rules are tested without a Mac. A press talks
+to macOS only through the window system; the real window system is the only
+code that knows about `open` and `osascript`.
+
+### Testing presses without a Mac
+
+Tests swap in a fake window system (`tests/support/fake-window-system.ts`)
+that keeps its own apps, windows and Spaces and answers the way a real Mac
+was seen to answer.
+
+- `bun run test` runs the press rules as fast-check properties after every
+  press, and checks the fake against the window snapshots in
+  `tests/window-snapshots.json`.
+- The parity suite runs the same cases on a real Mac. It opens, minimises,
+  full-screens, hides and closes TextEdit documents and new Chrome windows on
+  your screen, so it runs only when Nathan asks for it, never in `bun run test`
+  or CI. It refuses to start while TextEdit has a document open, needs Chrome
+  already running, and closes only the documents and Chrome windows it opened:
+
+  ```bash
+  HYPERFLOW_REAL_WINDOWS=1 bun test tests/window-system-parity.test.ts
+  ```
+
+  Add `HYPERFLOW_CAPTURE=1` to rewrite the window snapshots from what the Mac
+  shows. While capturing, the checks against recorded snapshots are skipped,
+  so a new case can be captured; the Mac is still compared with the fake.
+- Model path replay compares where each press lands with the press model in
+  `press-model/`. It runs on demand and needs Java and `tla2tools.jar`:
+
+  ```bash
+  TLA2TOOLS_JAR=<path to tla2tools.jar> bun run model-paths <paths.json>
+  HYPERFLOW_MODEL_PATHS=<paths.json> bun test tests/model-paths.test.ts
+  ```
 
 ### Why window cycling raises the rearmost window
 

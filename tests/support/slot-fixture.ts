@@ -38,6 +38,7 @@ export type WorldOptions = {
     readonly running?: boolean;
     readonly launchTitles?: readonly string[];
     readonly sameBounds?: boolean;
+    readonly openAlso?: string;
   };
   readonly timeoutMilliseconds?: number;
 };

@@ -1,7 +1,11 @@
-import type { ChromeController } from "./chrome-controller.ts";
+import type { ChromeController, ChromeStep } from "./chrome-controller.ts";
 import { titleProfile } from "./profile-cycle.ts";
 import type { ChromeWindows } from "./profile-cycle.ts";
-import { readChrome } from "./profile-cycle-run.ts";
+import {
+  readChrome,
+  recordProfileWindow,
+  withWindowProfile,
+} from "./profile-cycle-run.ts";
 import type { ChromeRead } from "./profile-cycle-run.ts";
 import {
   readProfileCycleState,
@@ -37,11 +41,29 @@ async function windowsAfterLaunch(
 
 type LaunchAction = "kept" | "raised" | "restored" | "opened" | "missed";
 
+type BroughtForward = {
+  readonly action: LaunchAction;
+  readonly after: string | null;
+  readonly opened?: string;
+};
+
+function broughtBy(
+  action: LaunchAction,
+  step: ChromeStep,
+  missed: BroughtForward,
+): BroughtForward {
+  if (!step.done) return missed;
+  return step.opened === undefined
+    ? { action, after: step.after }
+    : { action, after: step.after, opened: step.opened };
+}
+
 async function bringForward(
   chrome: ChromeController,
   reading: ChromeWindows,
   target: string | null,
-): Promise<{ readonly action: LaunchAction; readonly after: string | null }> {
+  record: PressRecord,
+): Promise<BroughtForward> {
   const front = reading.titles[0] ?? null;
   const owners = reading.titles.map(titleProfile);
   if (target === null || owners[0] === target)
@@ -53,7 +75,7 @@ async function bringForward(
       reading.ids[showing] ?? "",
       reading.titles[showing] ?? "",
     );
-    return step.done ? { action: "raised", after: step.after } : missed;
+    return broughtBy("raised", step, missed);
   }
   const hidden = reading.minimised.map(titleProfile).indexOf(target);
   if (hidden >= 0) {
@@ -61,11 +83,12 @@ async function bringForward(
       reading.minimisedIds[hidden] ?? "",
       reading.minimised[hidden] ?? "",
     );
-    return step.done ? { action: "restored", after: step.after } : missed;
+    return broughtBy("restored", step, missed);
   }
   if (reading.profiles?.includes(target) !== true) return missed;
-  const step = await chrome.openProfile(target);
-  return step.done ? { action: "opened", after: step.after } : missed;
+  const opened = await chrome.openProfile(target);
+  recordProfileWindow(record, opened);
+  return broughtBy("opened", opened, missed);
 }
 
 export async function profileLaunch(
@@ -81,9 +104,9 @@ export async function profileLaunch(
     return { ok: false, message: "Chrome launched, but no window appeared" };
   const last =
     (await readProfileCycleState(stateFolder, slot))?.profile ?? null;
-  const target = last ?? reading.profiles?.[0] ?? null;
   const launchedProfile = titleProfile(reading.titles[0] ?? "");
-  const moved = await bringForward(chrome, reading, target);
+  const target = launchedProfile ?? last ?? reading.profiles?.[0] ?? null;
+  const moved = await bringForward(chrome, reading, target, record);
   record.event("press.launch", {
     lastProfile: last,
     target,
@@ -101,7 +124,7 @@ export async function profileLaunch(
     profile: landed,
     presses: 1,
     at: Date.now(),
-    windowProfiles: read.known,
+    windowProfiles: withWindowProfile(read.known, moved.opened, target),
   });
   return {
     ok: true,

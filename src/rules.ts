@@ -20,6 +20,8 @@ export type FocusStep =
   | { readonly kind: "cycle-profiles" }
   | { readonly kind: "restore-finder" };
 
+export type WindowSystemStep = Exclude<FocusStep, { kind: "cycle-profiles" }>;
+
 const profilesApp = "Google Chrome";
 
 const builtInProcessNames: ReadonlyMap<string, string> = new Map([

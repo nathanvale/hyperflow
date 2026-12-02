@@ -71,8 +71,16 @@ _Avoid_: profile switch
 A press on the Chrome profile slot after Chrome was quit, which starts Chrome and brings a window in the last profile to the front. See also profile cycle.
 _Avoid_: cold start
 
+**Showing window**:
+A window that is open and not minimised, on any Space. A profile cycle visits every showing window of a profile before it moves on.
+_Avoid_: visible window (a window on another Space is showing but not visible)
+
+**Cycle memory**:
+What a profile cycle keeps between presses: the profile it is in, the windows it has visited there, and the profile of each window it has seen. It lives in the slot's state.
+_Avoid_: press count
+
 **Last profile**:
-The Chrome profile a press of the profile slot last landed on, kept in the slot's state so it survives Chrome quitting.
+The Chrome profile you last used, whether a press landed on its window or you opened or brought forward one yourself. Chrome reopens in it after quitting; when Chrome opens its profile picker instead, the profile a press last landed on, kept in the slot's state, stands in for it.
 
 **Press line**:
 The one human line a press prints last, naming the slot, the app and the window it brought to the front. See also press record.
@@ -80,6 +88,30 @@ _Avoid_: toast, banner
 
 ### Roles in the code
 
-**App controller**:
-The part of HyperFlow that reads the frontmost app and carries out one focus step on the machine.
-_Avoid_: window manager
+**Window system**:
+Everything HyperFlow asks of macOS during a press: read the frontmost app, carry out a focus step, and read, raise, restore or open Chrome windows. Every press talks to the machine through it and nothing else.
+_Avoid_: window manager, app controller
+
+**Real window system**:
+The window system that runs `osascript` and `open` on a Mac. It is a kind of window system.
+
+**Fake window system**:
+A window system for tests that keeps its own apps, windows and Spaces, and answers the way macOS was seen to answer. It is a kind of window system.
+_Avoid_: mock, stub
+
+**Parity suite**:
+One set of test cases that runs against the fake window system in every test run and against the real window system on demand on a Mac, and expects both to answer the same.
+_Avoid_: contract test (the kernel glossary already uses "contract")
+
+**Window snapshot**:
+What one parity suite case saw on a real Mac, with window titles and profile names redacted, kept in `tests/window-snapshots.json`. The fake window system must answer each case as its window snapshot says.
+_Avoid_: recording, fixture
+
+**Press rule**:
+One promise a press keeps whatever came before it, such as "a one-window profile moves on". The press model states each press rule, and property tests check each one after every press against the fake window system.
+
+**Press model**:
+The TLA+ model of presses and of what a person does between them, in `press-model/`. TLC checks every press rule on every state it reaches.
+
+**Model path**:
+One run through the press model, exported from TLC, that tests replay against the fake window system to compare where each press lands.

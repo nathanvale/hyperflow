@@ -6,6 +6,8 @@ import { stateAddon } from "agent-cli-kernel/addons/state";
 import { causes } from "./causes.ts";
 import type { ProgramSetup } from "./program-runner.ts";
 import type { SlotMapFolders } from "./slot-map-file.ts";
+import { realPressWindowSystem } from "./window-system.ts";
+import type { PressWindowSystem } from "./window-system.ts";
 import { slotFocus } from "./slot-focus.ts";
 import { slotList } from "./slot-list.ts";
 import { slotPending } from "./slot-pending.ts";
@@ -20,7 +22,10 @@ export type HyperflowFolders = SlotMapFolders & {
   readonly environment: Readonly<Record<string, string | undefined>>;
 };
 
-export function hyperflowCli(folders: HyperflowFolders) {
+export function hyperflowCli(
+  folders: HyperflowFolders,
+  windowSystemFor?: PressWindowSystem,
+) {
   const state = stateAddon({
     root: join(folders.stateHome, "hyperflow"),
     report: "hyperflow.slot-pending",
@@ -36,16 +41,17 @@ export function hyperflowCli(folders: HyperflowFolders) {
       timeoutMilliseconds: folders.programTimeoutMilliseconds,
     };
   };
+  const windowSystem = windowSystemFor ?? realPressWindowSystem(programs);
   const contract = contractFor({
     cli: "hyperflow",
     commands: [
       slotFocus(
         folders,
-        programs,
+        windowSystem,
         state,
         join(folders.stateHome, "hyperflow", "profile-cycle"),
       ),
-      slotPlan(folders, programs),
+      slotPlan(folders, windowSystem),
       slotList(folders),
       slotPending(state),
       pressList(folders.stateHome),
