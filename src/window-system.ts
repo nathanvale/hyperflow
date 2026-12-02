@@ -23,7 +23,7 @@ export type PressWindowSystem = (
   record: PressRecord,
 ) => WindowSystem;
 
-function realWindowSystem(run: ProgramRun): WindowSystem {
+export function realWindowSystem(run: ProgramRun): WindowSystem {
   const app = realAppWindows(run);
   return {
     frontmost: () => app.frontmostProcess(),

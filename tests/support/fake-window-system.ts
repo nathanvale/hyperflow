@@ -366,25 +366,47 @@ export function fakeWindowSystem(world: FakeWorld): WindowSystem {
 }
 
 export function userOpensWindow(world: FakeWorld, profile: string): FakeWindow {
-  const window = addWindow(world, chrome, {
-    tab: `Tab ${String(world.nextId + 1)}`,
+  return userOpensDocument(
+    world,
+    chrome,
+    `Tab ${String(world.nextId + 1)}`,
     profile,
-  });
-  bringForward(world, chrome, window);
+  );
+}
+
+export function userOpensDocument(
+  world: FakeWorld,
+  app: string,
+  tab: string,
+  profile?: string,
+): FakeWindow {
+  const window = addWindow(
+    world,
+    app,
+    profile === undefined ? { tab } : { tab, profile },
+  );
+  bringForward(world, app, window);
   return window;
 }
 
-export function userClosesWindow(world: FakeWorld, id: string): void {
-  const owner = appOf(world, chrome);
-  const closing = owner.windows.find((window) => window.id === id);
-  owner.windows = owner.windows.filter((window) => window.id !== id);
-  if (closing !== undefined && closing.space >= fullScreenSpaces)
-    world.space = desktopSpace;
-  nextKeyWindow(world);
+function ownerOfWindow(world: FakeWorld, id: string) {
+  for (const [name, app] of world.apps) {
+    const window = app.windows.find((item) => item.id === id);
+    if (window !== undefined) return { name, app, window };
+  }
+  return undefined;
 }
 
-function nextKeyWindow(world: FakeWorld): void {
-  const owner = appOf(world, chrome);
+export function userClosesWindow(world: FakeWorld, id: string): void {
+  const found = ownerOfWindow(world, id);
+  if (found === undefined) return;
+  found.app.windows = found.app.windows.filter((window) => window.id !== id);
+  if (found.window.space >= fullScreenSpaces) world.space = desktopSpace;
+  nextKeyWindow(world, found.name);
+}
+
+function nextKeyWindow(world: FakeWorld, app: string): void {
+  const owner = appOf(world, app);
   const key = owner.windows.find(
     (window) => !window.minimised && window.space === world.space,
   );
@@ -393,18 +415,18 @@ function nextKeyWindow(world: FakeWorld): void {
 }
 
 export function userMinimisesWindow(world: FakeWorld, id: string): void {
-  const window = appOf(world, chrome).windows.find((item) => item.id === id);
-  if (window !== undefined && window.space < fullScreenSpaces)
-    window.minimised = true;
-  nextKeyWindow(world);
+  const found = ownerOfWindow(world, id);
+  if (found === undefined) return;
+  if (found.window.space < fullScreenSpaces) found.window.minimised = true;
+  nextKeyWindow(world, found.name);
 }
 
 export function userMakesFullScreen(world: FakeWorld, id: string): void {
-  const window = appOf(world, chrome).windows.find((item) => item.id === id);
-  if (window === undefined || window.minimised) return;
+  const found = ownerOfWindow(world, id);
+  if (found === undefined || found.window.minimised) return;
   world.nextSpace += 1;
-  window.space = world.nextSpace;
-  bringForward(world, chrome, window);
+  found.window.space = world.nextSpace;
+  bringForward(world, found.name, found.window);
 }
 
 export function userSwitchesAway(world: FakeWorld): void {
@@ -412,19 +434,27 @@ export function userSwitchesAway(world: FakeWorld): void {
   world.space = desktopSpace;
 }
 
-export function userHidesChrome(world: FakeWorld): void {
-  appOf(world, chrome).hidden = true;
-  if (world.front === chrome) world.front = "Finder";
+export function userHides(world: FakeWorld, app: string): void {
+  appOf(world, app).hidden = true;
+  if (world.front === app) world.front = "Finder";
   world.space = desktopSpace;
 }
 
-export function userQuitsChrome(world: FakeWorld): void {
-  const owner = appOf(world, chrome);
+export function userHidesChrome(world: FakeWorld): void {
+  userHides(world, chrome);
+}
+
+export function userQuits(world: FakeWorld, app: string): void {
+  const owner = appOf(world, app);
   owner.lastProfile =
     owner.windows.find((window) => !window.minimised)?.profile ??
     owner.lastProfile;
   owner.running = false;
   owner.hidden = false;
   owner.windows = [];
-  if (world.front === chrome) world.front = "Finder";
+  if (world.front === app) world.front = "Finder";
+}
+
+export function userQuitsChrome(world: FakeWorld): void {
+  userQuits(world, chrome);
 }

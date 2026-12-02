@@ -99,6 +99,14 @@ The window system that runs `osascript` and `open` on a Mac. It is a kind of win
 A window system for tests that keeps its own apps, windows and Spaces, and answers the way macOS was seen to answer. It is a kind of window system.
 _Avoid_: mock, stub
 
+**Parity suite**:
+One set of test cases that runs against the fake window system in every test run and against the real window system on demand on a Mac, and expects both to answer the same.
+_Avoid_: contract test (the kernel glossary already uses "contract")
+
+**Window snapshot**:
+What one parity suite case saw on a real Mac, with window titles and profile names redacted, kept in `tests/window-snapshots/`. The fake window system must answer each case as its window snapshot says.
+_Avoid_: recording, fixture
+
 **Press rule**:
 One promise a press keeps whatever came before it, such as "a one-window profile moves on". The press model states each press rule, and property tests check each one after every press against the fake window system.
 
