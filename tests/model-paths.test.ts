@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { modelPaths, replayPath } from "./support/model-paths.ts";
-import type { Divergence } from "./support/model-paths.ts";
+import { groupOf, modelPaths, replayPath } from "./support/model-paths.ts";
+import type { Divergence, ModelState } from "./support/model-paths.ts";
 
 const pathsFile = process.env.HYPERFLOW_MODEL_PATHS;
 
@@ -26,3 +26,43 @@ test.skipIf(pathsFile === undefined)(
   },
   600_000,
 );
+
+const chromeWithNoWindow: ModelState = {
+  running: true,
+  hidden: false,
+  open: [],
+  mini: [],
+  front: "none",
+  lastProf: "A",
+};
+const history = { pressProfile: "A", focusLost: false };
+
+test("a failed press after Chrome's last window closed stays unexplained", () => {
+  expect(groupOf(history, chromeWithNoWindow, "a1", { kind: "failed" })).toBe(
+    "unexplained",
+  );
+});
+
+test("a press that opens the wrong number of windows is not put down to Chrome's own last profile", () => {
+  expect(
+    groupOf(history, chromeWithNoWindow, "a1", { kind: "window count" }),
+  ).toBe("unexplained");
+});
+
+test("a press that reopens Chrome in another profile is put down to Chrome's own last profile", () => {
+  expect(
+    groupOf(history, chromeWithNoWindow, "a1", {
+      kind: "landed",
+      profile: "B",
+    }),
+  ).toBe("Chrome reopens in its own last profile");
+});
+
+test("a press that reopens Chrome in the expected profile on another window is not put down to Chrome's own last profile", () => {
+  expect(
+    groupOf(history, chromeWithNoWindow, "a1", {
+      kind: "landed",
+      profile: "A",
+    }),
+  ).toBe("unexplained");
+});

@@ -98,19 +98,36 @@ function link(replay: Replay, model: string, fake: string) {
   replay.modelOf.set(fake, model);
 }
 
-function groupOf(
-  replay: Replay,
+export type PressHistory = {
+  readonly pressProfile: string;
+  readonly focusLost: boolean;
+};
+
+export type PressFound =
+  | { readonly kind: "failed" }
+  | { readonly kind: "window count" }
+  | { readonly kind: "landed"; readonly profile: string };
+
+export function groupOf(
+  history: PressHistory,
   before: ModelState,
   expected: string,
+  found: PressFound,
 ): DivergenceGroup {
-  if (before.running && before.open.length === 0)
+  if (found.kind === "failed") return "unexplained";
+  if (
+    found.kind === "landed" &&
+    before.running &&
+    before.open.length === 0 &&
+    found.profile !== ownerOf(expected)
+  )
     return "Chrome reopens in its own last profile";
   if (
-    before.lastProf !== replay.pressProfile &&
+    before.lastProf !== history.pressProfile &&
     ownerOf(expected) === before.lastProf
   )
     return "last profile counts windows you open";
-  if (replay.focusLost) return "front window lost to a close or minimise";
+  if (history.focusLost) return "front window lost to a close or minimise";
   return "unexplained";
 }
 
@@ -126,21 +143,26 @@ async function press(
   if (action === "YouLaunchChrome")
     appOf(world, chrome).lastProfile = ownerOf(after.front);
   const result = await desk.press("3");
-  const diverged = (expected: string, found: string): Divergence => ({
+  const diverged = (
+    expected: string,
+    found: string,
+    seen: PressFound,
+  ): Divergence => ({
     step: at,
     action,
     expected,
     found,
-    group: groupOf(replay, before, after.front),
+    group: groupOf(replay, before, after.front, seen),
   });
   if (result.causeCode !== "SUCCESS_COMPLETED")
-    return diverged("success", result.message);
+    return diverged("success", result.message, { kind: "failed" });
   const opened = added(after.open, before.open);
   const fresh = appOf(world, chrome).windows.filter((w) => !known.has(w.id));
   if (fresh.length !== opened.length)
     return diverged(
       `opens ${opened.join(",") || "nothing"}`,
       `opened ${String(fresh.length)}`,
+      { kind: "window count" },
     );
   const [model] = opened;
   const [fake] = fresh;
@@ -149,6 +171,7 @@ async function press(
       return diverged(
         `opens ${model}`,
         `opened one in ${String(fake.profile)}`,
+        { kind: "landed", profile: String(fake.profile) },
       );
     link(replay, model, fake.id);
   }
@@ -164,7 +187,11 @@ async function press(
     const expectedFake = replay.fakeOf.get(after.front) ?? "";
     link(replay, after.front, foundFake);
     link(replay, found, expectedFake);
-  } else if (found !== after.front) return diverged(after.front, found);
+  } else if (found !== after.front)
+    return diverged(after.front, found, {
+      kind: "landed",
+      profile: landed?.profile ?? "none",
+    });
   replay.pressProfile = ownerOf(after.front);
   replay.focusLost = false;
   return undefined;
