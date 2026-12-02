@@ -188,7 +188,7 @@ export function slotFocus(
         folders,
         input.slot,
         (request) => context.programs.inspect(request),
-        programs(),
+        programs,
         stopped,
       );
       if (!planned.ok)

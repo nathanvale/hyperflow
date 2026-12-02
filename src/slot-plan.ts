@@ -65,7 +65,7 @@ export function slotPlan(
         folders,
         input.slot,
         (request) => context.programs.inspect(request),
-        programs(),
+        programs,
         () => context.signal.aborted,
       );
       if (!planned.ok)

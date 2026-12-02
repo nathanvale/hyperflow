@@ -55,13 +55,13 @@ export async function planSlot(
   folders: SlotMapFolders,
   id: string,
   inspect: StartProgram,
-  setup: ProgramSetup,
+  setup: () => ProgramSetup,
   stopped: () => boolean,
 ): Promise<SlotPlan> {
   const found = await findSlot(folders, id);
   if (!found.ok) return found;
   const frontmost = await appController(
-    runProgramWith(inspect, setup, stopped),
+    runProgramWith(inspect, setup(), stopped),
   ).frontmostProcess();
   return {
     ok: true,
