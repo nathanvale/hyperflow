@@ -143,14 +143,17 @@ async function planAndRaise(
       message: "Google Chrome has no standard window to cycle",
     };
   const step = await takeMove(chrome, reading, move, record);
-  if (step.done)
+  if (step.done) {
+    const visited = landedOn(move, reading, step.opened);
+    const landed = visited.at(-1);
     return {
       kind: "raised",
       move: {
         ...move,
         state: {
           ...move.state,
-          visited: landedOn(move, reading, step.opened),
+          visited,
+          ...(landed === undefined ? {} : { landed }),
           windowProfiles: withWindowProfile(
             read.known,
             step.opened,
@@ -160,6 +163,7 @@ async function planAndRaise(
       },
       step,
     };
+  }
   return move.kind !== "open-profile" && step.observed && step.vanished
     ? { kind: "vanished" }
     : { kind: "failed", observed: step.observed, message: step.failure };
@@ -210,14 +214,30 @@ export async function startProfileCycle(
       ? titleProfile(read.windows.titles[0] ?? "")
       : ((await readProfileCycleState(stateFolder, slot))?.profile ?? null);
   record.event("press.profile", { move: "restart", profile: front });
+  const landed = read.readable ? read.windows.ids[0] : undefined;
   await recordProfileCycleState(stateFolder, slot, {
     profile: front,
     presses: 1,
     at: Date.now(),
-    visited:
-      read.readable && read.windows.ids[0] !== undefined
-        ? [read.windows.ids[0]]
-        : [],
+    visited: landed === undefined ? [] : [landed],
+    ...(landed === undefined ? {} : { landed }),
     ...(read.readable ? { windowProfiles: read.known } : {}),
   });
+}
+
+export async function raiseLastWindow(
+  chrome: ChromeController,
+  record: PressRecord,
+): Promise<boolean> {
+  const reading = await chrome.readWindows();
+  const window = reading.readable
+    ? reading.windows.find((entry) => !entry.minimised)
+    : undefined;
+  if (window === undefined) return false;
+  const step = await chrome.raiseWindow(window.id, window.title);
+  record.event("press.return", {
+    raised: step.done,
+    onOtherSpace: window.seenTitle === null,
+  });
+  return step.done;
 }

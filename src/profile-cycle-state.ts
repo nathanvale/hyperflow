@@ -36,7 +36,15 @@ export async function readProfileCycleState(
     const visited = Array.isArray(listed)
       ? listed.flatMap((id: unknown) => (typeof id === "string" ? [id] : []))
       : [];
-    return { profile, presses, at, visited, windowProfiles };
+    const landed: unknown = Reflect.get(parsed, "landed");
+    return {
+      profile,
+      presses,
+      at,
+      visited,
+      windowProfiles,
+      ...(typeof landed === "string" ? { landed } : {}),
+    };
   } catch {
     return undefined;
   }

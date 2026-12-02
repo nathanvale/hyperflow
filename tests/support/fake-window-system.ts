@@ -232,7 +232,10 @@ function openApp(world: FakeWorld, app: string) {
   const owner = appOf(world, app);
   if (!owner.running) launch(world, app);
   else if (showingWindows(world, app).length === 0) reopen(world, app);
-  bringForward(world, app);
+  const here = showingWindows(world, app).find(
+    (window) => window.space === world.space,
+  );
+  bringForward(world, app, here);
 }
 
 const done: FocusStepResult = {
@@ -482,4 +485,10 @@ export function userQuits(world: FakeWorld, app: string): void {
 
 export function userQuitsChrome(world: FakeWorld): void {
   userQuits(world, chrome);
+}
+
+export function userBringsForward(world: FakeWorld, id: string): void {
+  const found = ownerOfWindow(world, id);
+  if (found === undefined || found.window.minimised) return;
+  bringForward(world, found.name, found.window);
 }

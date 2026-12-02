@@ -76,7 +76,7 @@ A window that is open and not minimised, on any Space. A profile cycle visits ev
 _Avoid_: visible window (a window on another Space is showing but not visible)
 
 **Cycle memory**:
-What a profile cycle keeps between presses: the profile it is in, the windows it has visited there, and the profile of each window it has seen. It lives in the slot's state.
+What a profile cycle keeps between presses: the profile it is in, the windows it has visited there, the window a press last landed on and when, and the profile of each window it has seen. It lives in the slot's state. A press switches window or profile only from the window a press last landed on; any other front Chrome window becomes that window instead. Coming back from another app lands on the Chrome window you left. It restarts when Chrome leaves the front, never on a timer.
 _Avoid_: press count
 
 **Last profile**:

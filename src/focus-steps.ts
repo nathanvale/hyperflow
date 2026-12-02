@@ -3,7 +3,11 @@ import { pressLine } from "./press-line.ts";
 import type { FrontmostAfterPress } from "./press-line.ts";
 import type { PressRecord } from "./press-record.ts";
 import { profileLaunch } from "./profile-launch.ts";
-import { cycleProfiles, startProfileCycle } from "./profile-cycle-run.ts";
+import {
+  cycleProfiles,
+  raiseLastWindow,
+  startProfileCycle,
+} from "./profile-cycle-run.ts";
 import type { FocusStep, WindowSystemStep } from "./rules.ts";
 import type { WindowSystem } from "./window-system.ts";
 
@@ -180,6 +184,10 @@ async function chromeLaunch(
     (counted.minimised ?? 0) > 0
   )
     return profileStep(windows, record, place);
+  if (counted?.running === true && (counted.showing ?? 0) > 0)
+    return (await raiseLastWindow(chrome, record))
+      ? { observed: true, succeeded: true }
+      : undefined;
   if (counted?.running !== false) return undefined;
   const opened = await windows.perform(step);
   if (!opened.succeeded)
