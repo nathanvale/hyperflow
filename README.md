@@ -65,6 +65,36 @@ An unset, empty or relative `$XDG_CONFIG_HOME` or `$XDG_STATE_HOME` is ignored
 and the default under `$HOME` is used. If neither is usable, the command stops
 and says to set `$HOME` or both variables to absolute paths.
 
+### Chrome profiles
+
+A slot that holds only Google Chrome can opt in to a profile cycle:
+
+```json
+{ "workspaces": { "3": { "apps": ["Google Chrome"], "profiles": true } } }
+```
+
+Repeated presses then visit every open window of the current profile, then the
+open windows of the next profile (profiles in name order), and round again. Only
+windows that already exist are visited: a profile with no open window is
+skipped, and no window is ever opened. Windows whose title names no profile
+(Incognito, Guest, DevTools, or every window when only one profile exists) form
+one last group.
+
+The profile is read from the end of each window title
+(`... - Google Chrome – <profile>`). That is observed Chrome behaviour, not a
+documented contract; when it is missing, windows simply fall into the last
+group. The press record holds the Chrome version. Profile names are never
+stored in this repository.
+
+Counting which windows of a profile were visited needs a little state: one file
+per slot in `$XDG_STATE_HOME/hyperflow/profile-cycle/`, holding the profile, the
+presses made in it, and the time. A pause of more than 5 seconds between
+presses starts the count again in the current profile.
+
+A press reads the windows, then raises one. If that window closes or changes its
+title in between, the press reads the windows again and picks once more instead
+of failing; only a second miss in a row fails the press.
+
 ## State
 
 Runtime state lives in `$XDG_STATE_HOME/hyperflow` (default

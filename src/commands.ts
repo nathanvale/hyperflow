@@ -39,7 +39,12 @@ export function hyperflowCli(folders: HyperflowFolders) {
   const contract = contractFor({
     cli: "hyperflow",
     commands: [
-      slotFocus(folders, programs, state),
+      slotFocus(
+        folders,
+        programs,
+        state,
+        join(folders.stateHome, "hyperflow", "profile-cycle"),
+      ),
       slotPlan(folders, programs),
       slotList(folders),
       slotPending(state),

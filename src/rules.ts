@@ -1,6 +1,7 @@
 export type Slot = {
   readonly apps: readonly string[];
   readonly description: string;
+  readonly profiles: boolean;
 };
 
 export type SlotMap = {
@@ -15,7 +16,10 @@ export type SlotMapFromText =
 export type FocusStep =
   | { readonly kind: "activate"; readonly app: string }
   | { readonly kind: "cycle-windows" }
+  | { readonly kind: "cycle-profiles" }
   | { readonly kind: "restore-finder" };
+
+const profilesApp = "Google Chrome";
 
 const builtInProcessNames: ReadonlyMap<string, string> = new Map([
   ["Visual Studio Code", "Code"],
@@ -84,9 +88,16 @@ export function slotMapFromText(text: string): SlotMapFromText {
         problem: `Slot ${id} needs a non-empty "apps" list of names.`,
       };
     const description = field(raw, "description");
+    const profiles = field(raw, "profiles") === true;
+    if (profiles && (apps.length !== 1 || apps[0] !== profilesApp))
+      return {
+        ok: false,
+        problem: `Slot ${id} sets "profiles", which only works for a slot holding just ${profilesApp}.`,
+      };
     slots.set(id, {
       apps,
       description: typeof description === "string" ? description : id,
+      profiles,
     });
   }
   return {
@@ -108,6 +119,7 @@ export function planFocus(
   apps: readonly string[],
   frontmost: string | undefined,
   processNames: ReadonlyMap<string, string>,
+  profiles = false,
 ): readonly FocusStep[] {
   const processOf = (app: string) => processNames.get(app) ?? app;
   const current = apps.findIndex((app) => processOf(app) === frontmost);
@@ -115,8 +127,10 @@ export function planFocus(
   if (first === undefined) return [];
   if (apps.length === 1) {
     if (current < 0) return [activation(first)];
-    return first === "Finder"
-      ? [activation(first), { kind: "cycle-windows" }]
+    if (first === "Finder")
+      return [activation(first), { kind: "cycle-windows" }];
+    return profiles
+      ? [{ kind: "cycle-profiles" }]
       : [{ kind: "cycle-windows" }];
   }
   if (current >= 0) {

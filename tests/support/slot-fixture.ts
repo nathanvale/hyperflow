@@ -10,6 +10,8 @@ import { runInProcess } from "agent-cli-kernel";
 import { hyperflowCli } from "../../src/commands.ts";
 import { testFolder } from "./test-folder.ts";
 
+const chromeFixture = join(import.meta.dir, "chrome-fixture.ts");
+
 export type WorldOptions = {
   readonly slots?: Readonly<Record<string, readonly string[]>>;
   readonly config?: string;
@@ -24,6 +26,11 @@ export type WorldOptions = {
   readonly windowAfter?: string;
   readonly modifiers?: readonly string[];
   readonly windowCount?: number;
+  readonly chrome?: {
+    readonly version: string;
+    readonly titles: readonly string[];
+    readonly vanish?: string;
+  };
   readonly timeoutMilliseconds?: number;
 };
 
@@ -39,6 +46,7 @@ export type SlotFixture = {
   readonly readyFifo: string;
   readonly releaseFifo: string;
   readonly setFrontmost: (name: string) => void;
+  readonly chromeTitles: () => readonly string[];
   readonly log: () => readonly string[];
   readonly dispose: () => void;
 };
@@ -65,6 +73,7 @@ function osascriptScript(
     readonly logFile: string;
     readonly frontmostGate: string;
     readonly cycleFailure: string;
+    readonly chromeFile: string;
   },
 ): string {
   const { frontFile, logFile, frontmostGate, cycleFailure } = files;
@@ -73,6 +82,7 @@ function osascriptScript(
     .join(",");
   return `#!/bin/sh
 case "$*" in
+*hyperflow-chrome-*) exec "${process.execPath}" "${chromeFixture}" '${files.chromeFile}' '${files.logFile}' "$@";;
 *AXRaise*)
   ${cycleFailure}
   printf 'osascript %s\\n' "$(printf '%s' "$*" | tr '\\n' ' ')" >> '${logFile}'
@@ -95,6 +105,11 @@ export function makeSlotFixture(options: WorldOptions = {}): SlotFixture {
   const bin = join(root, "bin");
   const logFile = join(root, "log.txt");
   const frontFile = join(root, "frontmost.txt");
+  const chromeFile = join(root, "chrome.json");
+  writeFileSync(
+    chromeFile,
+    JSON.stringify(options.chrome ?? { version: "1", titles: [] }),
+  );
   mkdirSync(join(configHome, "hyperflow"), { recursive: true });
   mkdirSync(bin, { recursive: true });
   writeFileSync(
@@ -128,6 +143,7 @@ export function makeSlotFixture(options: WorldOptions = {}): SlotFixture {
       logFile,
       frontmostGate,
       cycleFailure,
+      chromeFile,
     }),
   );
   const openScript = (exitCode: number, sleepSeconds: number) => `#!/bin/sh
@@ -178,6 +194,11 @@ exit ${String(exitCode)}
       return runnerFor();
     },
     setFrontmost: (name) => writeFileSync(frontFile, name),
+    chromeTitles: () => {
+      const parsed: unknown = JSON.parse(readFileSync(chromeFile, "utf8"));
+      const titles: unknown = Reflect.get(Object(parsed), "titles");
+      return Array.isArray(titles) ? titles.map(String) : [];
+    },
     log: () =>
       readFileSync(logFile, "utf8")
         .split("\n")

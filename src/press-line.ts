@@ -8,7 +8,7 @@ export type FrontmostAfterPress = {
   readonly window: string | null;
 };
 
-function titleText(title: string | null): string {
+export function titleText(title: string | null): string {
   const trimmed = title?.trim() ?? "";
   if (trimmed.length === 0) return "window title not readable";
   return trimmed.length > titleLimit
