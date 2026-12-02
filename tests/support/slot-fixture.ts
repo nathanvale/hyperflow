@@ -110,7 +110,11 @@ export function makeSlotFixture(options: WorldOptions = {}): SlotFixture {
       Bun.spawnSync(["mkfifo", fifo]);
   const gateText = `printf started > '${readyFifo}'\ncat '${releaseFifo}' > /dev/null\n`;
   const gate = options.gated === true ? gateText : "";
-  const frontmostGate = options.frontmostGated === true ? gateText : "";
+  const gateOnce = join(root, "gated-once");
+  const frontmostGate =
+    options.frontmostGated === true
+      ? `if [ ! -e '${gateOnce}' ]; then touch '${gateOnce}'\n${gateText}fi\n`
+      : "";
   const cycleFailure =
     options.cycleFailure === undefined
       ? "true"
@@ -128,6 +132,7 @@ export function makeSlotFixture(options: WorldOptions = {}): SlotFixture {
   );
   const openScript = (exitCode: number, sleepSeconds: number) => `#!/bin/sh
 printf 'open %s\\n' "$*" >> '${logFile}'
+if [ "$1" = "-a" ] && [ "${String(exitCode)}" = "0" ]; then printf '%s' "$2" > '${frontFile}'; fi
 ${gate}sleep ${String(sleepSeconds)}
 exit ${String(exitCode)}
 `;

@@ -103,7 +103,7 @@ The kernel prints a success message, then its data as JSON, then a
 `Diagnostics: <file>` trailer, all to stdout. A script runner that shows the
 last output line would show `}` or the trailer. So `bin/hyperflow slot focus`,
 without `--json`, prints only the human line on success, such as
-`Slot 3: cycle-windows (Google Chrome).`, and on failure prints the record line
+`Slot 4: Claude (2 windows): Super Cooridnator`. A window cycle names the window now in front; one window names that window; an activation names the window that came forward when the app reports one. Titles are cut to 60 characters, and an unreadable title is shown as `window title not readable`, and on failure prints the record line
 and then the cause line last, both to stderr, with the same exit code. Run
 `bun run start -- slot focus 3`, or add `--json`, for the full kernel output.
 

@@ -60,7 +60,14 @@ test("a press writes one record file with its plan, each program and its result"
         timedOut: false,
       },
     },
-    { event: "press.result", facts: { causeCode: "SUCCESS_COMPLETED" } },
+    { event: "press.program", facts: { program: "osascript", exitCode: 0 } },
+    {
+      event: "press.result",
+      facts: {
+        causeCode: "SUCCESS_COMPLETED",
+        message: "Slot 3: Google Chrome: Window A",
+      },
+    },
   ]);
 });
 
@@ -174,7 +181,7 @@ test("a window cycle records the front window before and after, and the modifier
     '"modifiers":["control"]',
   ])
     expect(text).toContain(fragment);
-  expect(text).toContain("Slot 3: cycle-windows (Google Chrome).");
+  expect(text).toContain("Slot 3: Google Chrome (2 windows): Tab B");
 });
 
 test("a window cycle that leaves the window unchanged says so in the record", async () => {
@@ -199,7 +206,7 @@ test("an app with one window is left alone and the press says so", async () => {
     causeCode: "SUCCESS_COMPLETED",
   });
   const text = JSON.stringify(eventsOf(recordFiles(fixture)[0] ?? ""));
-  expect(text).toContain("Slot 4: Claude has one window.");
+  expect(text).toContain("Slot 4: Claude has one window: Window A");
   expect(text).toContain('"windowChanged":false');
 });
 
@@ -219,4 +226,47 @@ test("an app with no standard window fails with its own cause and a record", asy
   expect(await fixture.run(["slot", "pending"])).toMatchObject({
     data: { unfinished: [] },
   });
+});
+
+function lastMessage(fixture: SlotFixture): string {
+  const files = recordFiles(fixture);
+  const text = JSON.stringify(eventsOf(files[files.length - 1] ?? ""));
+  const found = /"message":"(Slot [^"]*)"/.exec(text);
+  return found?.[1] ?? "";
+}
+
+test("a long window title is cut to 60 characters with an ellipsis", async () => {
+  const fixture = fixtureWith({
+    slots: { "3": ["Google Chrome"] },
+    frontmost: "Google Chrome",
+    windowBefore: "Tab A",
+    windowAfter: "x".repeat(80),
+  });
+  await fixture.run(["slot", "focus", "3"]);
+  expect(lastMessage(fixture)).toBe(
+    `Slot 3: Google Chrome (2 windows): ${"x".repeat(59)}…`,
+  );
+});
+
+test("an unreadable window title is named as unreadable, not left blank", async () => {
+  const fixture = fixtureWith({
+    slots: { "3": ["Google Chrome"] },
+    frontmost: "Google Chrome",
+    windowBefore: "Tab A",
+    windowAfter: "",
+  });
+  await fixture.run(["slot", "focus", "3"]);
+  expect(lastMessage(fixture)).toBe(
+    "Slot 3: Google Chrome (2 windows): window title not readable",
+  );
+});
+
+test("an activation names only the app when the app reports no window title", async () => {
+  const fixture = fixtureWith({
+    slots: { "3": ["Google Chrome"] },
+    frontmost: "Ghostty",
+    windowBefore: "",
+  });
+  await fixture.run(["slot", "focus", "3"]);
+  expect(lastMessage(fixture)).toBe("Slot 3: Google Chrome");
 });

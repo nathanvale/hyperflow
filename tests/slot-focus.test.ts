@@ -158,10 +158,13 @@ test("the work profile selects its own slot map, and a bad selector is ignored",
   });
   expect(fixture.log()).toEqual(["open -a Work App"]);
   writeFileSync(join(state, "work-profile"), "acme\nextra\n");
+  fixture.setFrontmost("Finder");
   await fixture.run(["slot", "focus", "1"]);
   writeFileSync(join(state, "work-profile"), "../acme");
+  fixture.setFrontmost("Finder");
   await fixture.run(["slot", "focus", "1"]);
   writeFileSync(join(state, "work-profile"), "other");
+  fixture.setFrontmost("Finder");
   await fixture.run(["slot", "focus", "1"]);
   expect(fixture.log().slice(1)).toEqual([
     "open -a Base App",

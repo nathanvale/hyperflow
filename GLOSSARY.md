@@ -59,6 +59,10 @@ _Avoid_: stuck press
 The diagnostic file one press writes, one line for each event from the start of the press to its result, including each program the press ran with its exit code, stderr and time.
 _Avoid_: log, trace
 
+**Press line**:
+The one human line a press prints last, naming the slot, the app and the window it brought to the front. See also press record.
+_Avoid_: toast, banner
+
 ### Roles in the code
 
 **App controller**:
