@@ -80,8 +80,11 @@ menu; profiles Chrome does not list there follow in name order, and windows whos
 title names no profile (Incognito, Guest, DevTools) form one last group.
 
 - A profile with one window: the next press moves straight on to the next profile.
-- A profile with no window: the press opens a new window for it by choosing it
-  in the Profiles menu, so two profiles with one window each ping-pong.
+- A profile with no window showing but some minimised: the press restores one
+  of its minimised windows instead of opening a new one.
+- A profile with no window at all: the press opens a new window for it by
+  choosing it in the Profiles menu, so two profiles with one window each
+  ping-pong.
 - No Chrome window at all: the press reopens Chrome, which opens a window in the
   profile Chrome itself picks (usually the last one used).
 

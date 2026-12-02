@@ -213,3 +213,48 @@ test("no Chrome window at all: the press reopens Chrome instead of failing", asy
   });
   expect(fixture.log()).toEqual(["open -a Google Chrome"]);
 });
+
+test("a profile whose windows are all minimised gets one restored, not a new window", async () => {
+  const fixture = makeSlotFixture({
+    config: JSON.stringify({
+      workspaces: { "3": { apps: ["Google Chrome"], profiles: true } },
+    }),
+    frontmost: "Google Chrome",
+    chrome: {
+      version: "158.0",
+      titles: [`A${suffix}Work`],
+      minimised: [`Hidden${suffix}Home`],
+      profiles: ["Work", "Home"],
+    },
+  });
+  fixtures.push(fixture);
+  expect(await pressTimes(fixture, 2)).toEqual(["Home", "Work"]);
+  const chrome = fixture.log().filter((line) => line.startsWith("chrome"));
+  expect(chrome).toEqual([
+    `chrome restore Hidden${suffix}Home`,
+    `chrome raise A${suffix}Work`,
+  ]);
+  expect(recordText(fixture)).toContain(
+    `Slot 3: Chrome, Home (restored): Hidden${suffix}Home`,
+  );
+});
+
+test("Chrome not in front but with windows is brought forward, and no window is opened", async () => {
+  const fixture = makeSlotFixture({
+    config: JSON.stringify({
+      workspaces: { "3": { apps: ["Google Chrome"], profiles: true } },
+    }),
+    frontmost: "Ghostty",
+    chrome: {
+      version: "158.0",
+      titles: [`A${suffix}Work`],
+      profiles: ["Work", "Home"],
+    },
+  });
+  fixtures.push(fixture);
+  expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
+    causeCode: "SUCCESS_COMPLETED",
+  });
+  expect(fixture.log()).toEqual(["open -a Google Chrome"]);
+  expect(fixture.chromeTitles()).toEqual([`A${suffix}Work`]);
+});

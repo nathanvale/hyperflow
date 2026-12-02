@@ -7,6 +7,7 @@ export type ProfileCycleState = {
 export type ChromeWindows = {
   readonly version: string | null;
   readonly titles: readonly string[];
+  readonly minimised: readonly string[];
   readonly profiles: readonly string[] | null;
 };
 
@@ -17,6 +18,13 @@ export type ProfileMove =
       readonly index: number;
       readonly profile: string | null;
       readonly windowsInProfile: number;
+      readonly state: ProfileCycleState;
+    }
+  | {
+      readonly kind: "restore";
+      readonly title: string;
+      readonly index: number;
+      readonly profile: string;
       readonly state: ProfileCycleState;
     }
   | {
@@ -80,17 +88,23 @@ export function planProfileMove(
   const counted = fresh ? state.presses : 1;
   const windowsHere = owners.filter((owner) => owner === current).length;
   if (counted < windowsHere) return move(rearmost, counted + 1);
-  const order = profileOrder(owners, windows.profiles);
+  const hidden = windows.minimised.map(profileOfTitle);
+  const order = profileOrder([...owners, ...hidden], windows.profiles);
   const following = (order.indexOf(current) + 1) % order.length;
   const next = following < order.length ? order[following] : undefined;
   if (next === undefined || next === current) return move(rearmost, 1);
   const newest = owners.indexOf(next);
   if (newest >= 0) return move(newest, 1);
-  return next === null
-    ? move(rearmost, 1)
-    : {
-        kind: "open-profile",
+  if (next === null) return move(rearmost, 1);
+  const arrived = { profile: next, presses: 1, at: now };
+  const restorable = hidden.indexOf(next);
+  return restorable >= 0
+    ? {
+        kind: "restore",
+        title: windows.minimised[restorable] ?? "",
+        index: restorable,
         profile: next,
-        state: { profile: next, presses: 1, at: now },
-      };
+        state: arrived,
+      }
+    : { kind: "open-profile", profile: next, state: arrived };
 }

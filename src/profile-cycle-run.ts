@@ -61,9 +61,11 @@ async function planAndRaise(
   const step =
     move.kind === "raise"
       ? await chrome.raiseWindow(move.title, move.index)
-      : await chrome.openProfile(move.profile);
+      : move.kind === "restore"
+        ? await chrome.restoreWindow(move.title, move.index)
+        : await chrome.openProfile(move.profile);
   if (step.done) return { kind: "raised", move, step };
-  return move.kind === "raise" && step.observed && step.vanished
+  return move.kind !== "open-profile" && step.observed && step.vanished
     ? { kind: "vanished" }
     : { kind: "failed", observed: step.observed, message: step.failure };
 }
@@ -92,6 +94,6 @@ export async function cycleProfiles(
   const profile = titleText(move.profile ?? "no profile");
   return {
     ok: true,
-    line: `Chrome, ${profile} (${move.kind === "raise" ? `${String(move.windowsInProfile)} windows` : "new window"}): ${titleText(step.after)}`,
+    line: `Chrome, ${profile} (${move.kind === "raise" ? `${String(move.windowsInProfile)} windows` : move.kind === "restore" ? "restored" : "new window"}): ${titleText(step.after)}`,
   };
 }
