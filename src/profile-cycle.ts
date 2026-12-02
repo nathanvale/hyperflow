@@ -63,7 +63,6 @@ export function planProfileMove(
   windows: ChromeWindows,
   state: ProfileCycleState | undefined,
   now: number,
-  gapMilliseconds: number,
 ): ProfileMove | undefined {
   const { titles } = windows;
   if (titles.length === 0) return undefined;
@@ -81,11 +80,8 @@ export function planProfileMove(
   };
   const current = owners[0] ?? null;
   const rearmost = owners.lastIndexOf(current);
-  const fresh =
-    state !== undefined &&
-    state.profile === current &&
-    now - state.at <= gapMilliseconds;
-  const counted = fresh ? state.presses : 1;
+  const counted =
+    state !== undefined && state.profile === current ? state.presses : 1;
   const windowsHere = owners.filter((owner) => owner === current).length;
   if (counted < windowsHere) return move(rearmost, counted + 1);
   const hidden = windows.minimised.map(titleProfile);

@@ -5,7 +5,7 @@ import { pressLine } from "./press-line.ts";
 import type { FrontmostAfterPress } from "./press-line.ts";
 import type { PressRecord } from "./press-record.ts";
 import { profileLaunch } from "./profile-launch.ts";
-import { cycleProfiles } from "./profile-cycle-run.ts";
+import { cycleProfiles, startProfileCycle } from "./profile-cycle-run.ts";
 import type { FocusStep } from "./rules.ts";
 
 export type FocusStepsOutcome = {
@@ -178,6 +178,26 @@ async function frontAfter(
 }
 
 export async function runFocusSteps(
+  steps: readonly FocusStep[],
+  run: ProgramRun,
+  record: PressRecord,
+  place: ProfileCycleFolder,
+): Promise<FocusStepsOutcome> {
+  const done = await runSteps(steps, run, record, place);
+  const broughtForward = steps.some(
+    (step) => step.kind === "activate" || step.kind === "reopen",
+  );
+  if (done.succeeded && place.profiles && broughtForward)
+    await startProfileCycle(
+      chromeController(run),
+      place.folder,
+      place.slot,
+      record,
+    );
+  return done;
+}
+
+async function runSteps(
   steps: readonly FocusStep[],
   run: ProgramRun,
   record: PressRecord,

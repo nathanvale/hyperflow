@@ -1,5 +1,5 @@
 import type { ChromeController } from "./chrome-controller.ts";
-import { planProfileMove } from "./profile-cycle.ts";
+import { planProfileMove, titleProfile } from "./profile-cycle.ts";
 import type { ProfileMove } from "./profile-cycle.ts";
 import {
   readProfileCycleState,
@@ -7,8 +7,6 @@ import {
 } from "./profile-cycle-state.ts";
 import { titleText } from "./press-line.ts";
 import type { PressRecord } from "./press-record.ts";
-
-const pressGapMilliseconds = 5_000;
 
 export type ProfileCycleOutcome =
   | { readonly ok: true; readonly line: string }
@@ -42,7 +40,7 @@ async function planAndRaise(
     return { kind: "failed", observed: true, message: reading.reason };
   const now = Date.now();
   const state = await readProfileCycleState(stateFolder, slot);
-  const move = planProfileMove(reading, state, now, pressGapMilliseconds);
+  const move = planProfileMove(reading, state, now);
   record.event("press.profile", {
     chromeVersion: reading.version,
     windows: reading.titles.length,
@@ -96,4 +94,23 @@ export async function cycleProfiles(
     ok: true,
     line: `Chrome, ${profile} (${move.kind === "raise" ? `${String(move.windowsInProfile)} windows` : move.kind === "restore" ? "restored" : "new window"}): ${titleText(step.after)}`,
   };
+}
+
+export async function startProfileCycle(
+  chrome: ChromeController,
+  stateFolder: string,
+  slot: string,
+  record: PressRecord,
+): Promise<void> {
+  const reading = await chrome.readWindows();
+  const front =
+    reading.readable && reading.titles.length > 0
+      ? titleProfile(reading.titles[0] ?? "")
+      : ((await readProfileCycleState(stateFolder, slot))?.profile ?? null);
+  record.event("press.profile", { move: "restart", profile: front });
+  await recordProfileCycleState(stateFolder, slot, {
+    profile: front,
+    presses: 1,
+    at: Date.now(),
+  });
 }
