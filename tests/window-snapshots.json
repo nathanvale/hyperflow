@@ -34,6 +34,42 @@
       "subrole": "AXStandardWindow"
     }
   },
+  "chrome-full-screen-switch-away": {
+    "frontInFullScreen": {
+      "app": "Google Chrome",
+      "window": "",
+      "subrole": "AXUnknown",
+      "hasBounds": true
+    },
+    "inFullScreen": [
+      {
+        "label": "c1",
+        "minimised": false,
+        "seen": "New tab - Google Chrome – P1",
+        "ambiguous": false
+      },
+      {
+        "label": "c2",
+        "minimised": false,
+        "seen": null,
+        "ambiguous": false
+      }
+    ],
+    "afterSwitchAway": [
+      {
+        "label": "c2",
+        "minimised": false,
+        "seen": "New tab - Google Chrome – P2",
+        "ambiguous": false
+      },
+      {
+        "label": "c1",
+        "minimised": false,
+        "seen": null,
+        "ambiguous": false
+      }
+    ]
+  },
   "chrome-hidden": {
     "hiddenInFront": false,
     "running": true,

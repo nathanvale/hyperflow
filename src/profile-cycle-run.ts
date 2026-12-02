@@ -4,12 +4,20 @@ import {
   planProfileMove,
   titleProfile,
 } from "./profile-cycle.ts";
-import type { ChromeWindows, ProfileCycleState } from "./profile-cycle.ts";
+import type {
+  ChromeWindow,
+  ChromeWindows,
+  LastChromeWindow,
+  ProfileCycleState,
+} from "./profile-cycle.ts";
 import type { ProfileMove } from "./profile-cycle.ts";
 import {
+  readLastChromeWindow,
   readProfileCycleState,
+  recordLastChromeWindow,
   recordProfileCycleState,
 } from "./profile-cycle-state.ts";
+import type { FocusStep, SlotMap } from "./rules.ts";
 import { titleText } from "./press-line.ts";
 import type { PressRecord } from "./press-record.ts";
 
@@ -225,19 +233,119 @@ export async function startProfileCycle(
   });
 }
 
+function isOtherSpace(window: ChromeWindow): boolean {
+  return window.seenTitle === null && !window.ambiguous;
+}
+
+function titleMatches(window: ChromeWindow, title: string): boolean {
+  return (
+    window.seenTitle === title ||
+    (window.title.length > 0 &&
+      title.startsWith(`${window.title} - Google Chrome`))
+  );
+}
+
+function matchRecordedWindow(
+  showing: readonly ChromeWindow[],
+  recorded: LastChromeWindow,
+  landed: string | undefined,
+): ChromeWindow | undefined {
+  const byBounds =
+    recorded.bounds !== null && recorded.bounds.length > 0
+      ? showing.filter((entry) => entry.bounds === recorded.bounds)
+      : [];
+  if (byBounds.length === 1) return byBounds[0];
+  const pool = byBounds.length > 1 ? byBounds : showing;
+  if (recorded.title !== null && recorded.title.length > 0) {
+    const byTitle = pool.filter((entry) =>
+      titleMatches(entry, recorded.title ?? ""),
+    );
+    if (byTitle.length === 1) return byTitle[0];
+  }
+  if (byBounds.length > 1 && landed !== undefined) {
+    const byLanded = byBounds.filter((entry) => entry.id === landed);
+    if (byLanded.length === 1) return byLanded[0];
+  }
+  return undefined;
+}
+
+const chromeApp = "Google Chrome";
+
+export async function recordChromeSlotWindow(
+  frontmost: string,
+  steps: readonly FocusStep[],
+  map: SlotMap,
+  last: LastChromeWindow,
+  profileMemoryFolder: string,
+  memoryFolder: string,
+  record: PressRecord,
+): Promise<void> {
+  if (frontmost !== chromeApp) return;
+  const leavesChrome = steps.some(
+    (step) =>
+      step.kind === "restore-finder" ||
+      (step.kind === "activate" && step.app !== chromeApp),
+  );
+  if (!leavesChrome) return;
+  for (const [slotId, slot] of map.slots)
+    if (slot.apps.includes(chromeApp))
+      try {
+        await recordLastChromeWindow(
+          slot.profiles ? profileMemoryFolder : memoryFolder,
+          slotId,
+          last,
+        );
+      } catch (error) {
+        record.event("press.return-record-failed", {
+          slot: slotId,
+          reason: error instanceof Error ? error.message : String(error),
+        });
+      }
+}
+
+function pickReturnWindow(
+  showing: readonly ChromeWindow[],
+  recorded: LastChromeWindow | undefined,
+  state: ProfileCycleState | undefined,
+): ChromeWindow | undefined {
+  const first = showing[0];
+  if (first === undefined || recorded === undefined) return first;
+  const matched = matchRecordedWindow(showing, recorded, state?.landed);
+  return matched !== undefined && isOtherSpace(matched) ? matched : first;
+}
+
 export async function raiseLastWindow(
   chrome: ChromeController,
   record: PressRecord,
+  place?: {
+    readonly folder: string;
+    readonly slot: string;
+    readonly profiles: boolean;
+    readonly memoryFolder: string;
+  },
 ): Promise<boolean> {
   const reading = await chrome.readWindows();
-  const window = reading.readable
-    ? reading.windows.find((entry) => !entry.minimised)
-    : undefined;
+  const showing = reading.readable
+    ? reading.windows.filter((entry) => !entry.minimised)
+    : [];
+  const state =
+    place !== undefined && place.profiles
+      ? await readProfileCycleState(place.folder, place.slot)
+      : undefined;
+  const recorded =
+    place === undefined
+      ? undefined
+      : await readLastChromeWindow(
+          place.profiles ? place.folder : place.memoryFolder,
+          place.slot,
+        );
+  const window = pickReturnWindow(showing, recorded, state);
   if (window === undefined) return false;
   const step = await chrome.raiseWindow(window.id, window.title);
   record.event("press.return", {
     raised: step.done,
-    onOtherSpace: window.seenTitle === null && !window.ambiguous,
+    onOtherSpace: isOtherSpace(window),
+    fromRecordedWindow: window !== showing[0],
   });
   return step.done;
 }

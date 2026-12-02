@@ -27,12 +27,24 @@ test.skipIf(capturing)(
   },
 );
 
+function snapshotWithoutSource(snapshot: unknown): unknown {
+  if (
+    typeof snapshot !== "object" ||
+    snapshot === null ||
+    Array.isArray(snapshot)
+  )
+    return snapshot;
+  return Object.fromEntries(
+    Object.entries(snapshot).filter(([key]) => key !== "_source"),
+  );
+}
+
 for (const parity of parityCases)
   test.skipIf(capturing)(
     `the fake window system answers ${parity.name} as the Mac did`,
     async () => {
       expect(await parity.run(fakeParityWindows())).toEqual(
-        snapshots[parity.name],
+        snapshotWithoutSource(snapshots[parity.name]),
       );
     },
   );

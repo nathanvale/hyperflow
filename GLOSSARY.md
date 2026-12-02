@@ -36,7 +36,7 @@ One run of a slot, usually from one key press. A press brings the slot's app for
 _Avoid_: invocation, trigger
 
 **Frontmost app**:
-The app that receives the keyboard right now. A press reads it to decide what to do; HyperFlow keeps no record of the last slot.
+The app that receives the keyboard right now. A press reads it to decide what to do; HyperFlow keeps no record of the last slot. On macOS, a full-screen Chrome window reports an empty window title and subrole `AXUnknown` to the frontmost read, while Chrome's own window read still returns its full title.
 _Avoid_: current workspace, active app
 
 **Focus plan**:

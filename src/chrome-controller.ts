@@ -243,6 +243,7 @@ function windowsOf(
       minimised: window.minimised,
       seenTitle: single?.title ?? null,
       ambiguous: single === undefined && candidates.length > 0,
+      bounds: window.bounds,
     };
   });
 }
