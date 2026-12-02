@@ -276,7 +276,11 @@ test("Chrome not in front but with windows is brought forward, and no window is 
   expect(fixture.chromeTitles()).toEqual([`A${suffix}Work`]);
 });
 
-function chromeQuit(launchTitles: string[], lastProfile: string | null) {
+function chromeQuit(
+  launchTitles: string[],
+  lastProfile: string | null,
+  profiles: string[] | null = ["Work", "Home"],
+) {
   const fixture = makeSlotFixture({
     config: JSON.stringify({
       workspaces: { "3": { apps: ["Google Chrome"], profiles: true } },
@@ -285,7 +289,7 @@ function chromeQuit(launchTitles: string[], lastProfile: string | null) {
     chrome: {
       version: "158.0",
       titles: [],
-      profiles: ["Work", "Home"],
+      ...(profiles === null ? {} : { profiles }),
       running: false,
       launchTitles,
     },
@@ -327,4 +331,21 @@ test("Chrome quit with no remembered profile: the launch uses the first profile 
   await fixture.run(["slot", "focus", "3"]);
   expect(frontProfile(fixture)).toBe("Work");
   expect(fixture.log()).toContain("chrome open-profile Work");
+});
+
+test("Chrome quit and launching into its profile picker: the last profile's window is opened in front", async () => {
+  const fixture = chromeQuit(["Who's using Chrome?"], "Home");
+  expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
+    causeCode: "SUCCESS_COMPLETED",
+  });
+  expect(frontProfile(fixture)).toBe("Home");
+});
+
+test("Chrome quit, profile picker shown and no Profiles menu: the press fails with its own cause", async () => {
+  const fixture = chromeQuit(["Who's using Chrome?"], "Home", null);
+  expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
+    exitCode: 3,
+    causeCode: "DOMAIN_HYPERFLOW_PROFILE_LAUNCH_MISSED",
+  });
+  expect(recordText(fixture)).toContain('"action":"missed"');
 });
