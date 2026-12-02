@@ -4,6 +4,7 @@ type ChromeState = {
   version: string | null;
   titles: string[];
   vanish: string | null;
+  profiles: string[] | null;
 };
 
 const [stateFile = "", logFile = "", ...rest] = process.argv.slice(2);
@@ -19,6 +20,7 @@ const state: ChromeState = {
   version: typeof version === "string" ? version : null,
   titles: strings(Reflect.get(Object(parsed), "titles")) ?? [],
   vanish: String(Reflect.get(Object(parsed), "vanish") ?? "") || null,
+  profiles: strings(Reflect.get(Object(parsed), "profiles")),
 };
 
 function save(after: string | null) {
@@ -48,4 +50,10 @@ if (script.includes("hyperflow-chrome-read")) {
     state.titles.unshift(moved);
     process.stdout.write(save(moved));
   }
+} else if (script.includes("hyperflow-chrome-open-profile")) {
+  const [profile = ""] = argv;
+  appendFileSync(logFile, `chrome open-profile ${profile}\n`);
+  const title = `New Tab - Google Chrome – ${profile}`;
+  state.titles.unshift(title);
+  process.stdout.write(save(title));
 }

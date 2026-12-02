@@ -46,8 +46,10 @@ async function planAndRaise(
   record.event("press.profile", {
     chromeVersion: reading.version,
     windows: reading.titles.length,
+    profiles: reading.profiles === null ? null : reading.profiles.length,
+    move: move?.kind ?? null,
     profile: move?.profile ?? null,
-    windowsInProfile: move?.windowsInProfile ?? 0,
+    windowsInProfile: move?.kind === "raise" ? move.windowsInProfile : 0,
     presses: move?.state.presses ?? null,
   });
   if (move === undefined)
@@ -56,9 +58,12 @@ async function planAndRaise(
       observed: true,
       message: "Google Chrome has no standard window to cycle",
     };
-  const step = await chrome.raiseWindow(move.title, move.index);
+  const step =
+    move.kind === "raise"
+      ? await chrome.raiseWindow(move.title, move.index)
+      : await chrome.openProfile(move.profile);
   if (step.done) return { kind: "raised", move, step };
-  return step.observed && step.vanished
+  return move.kind === "raise" && step.observed && step.vanished
     ? { kind: "vanished" }
     : { kind: "failed", observed: step.observed, message: step.failure };
 }
@@ -87,6 +92,6 @@ export async function cycleProfiles(
   const profile = titleText(move.profile ?? "no profile");
   return {
     ok: true,
-    line: `Chrome, ${profile} (${String(move.windowsInProfile)} windows): ${titleText(step.after)}`,
+    line: `Chrome, ${profile} (${move.kind === "raise" ? `${String(move.windowsInProfile)} windows` : "new window"}): ${titleText(step.after)}`,
   };
 }

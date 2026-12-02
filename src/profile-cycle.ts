@@ -7,15 +7,23 @@ export type ProfileCycleState = {
 export type ChromeWindows = {
   readonly version: string | null;
   readonly titles: readonly string[];
+  readonly profiles: readonly string[] | null;
 };
 
-export type ProfileMove = {
-  readonly title: string;
-  readonly index: number;
-  readonly profile: string | null;
-  readonly windowsInProfile: number;
-  readonly state: ProfileCycleState;
-};
+export type ProfileMove =
+  | {
+      readonly kind: "raise";
+      readonly title: string;
+      readonly index: number;
+      readonly profile: string | null;
+      readonly windowsInProfile: number;
+      readonly state: ProfileCycleState;
+    }
+  | {
+      readonly kind: "open-profile";
+      readonly profile: string;
+      readonly state: ProfileCycleState;
+    };
 
 const titleSuffix = " - Google Chrome – ";
 
@@ -26,11 +34,21 @@ function profileOfTitle(title: string): string | null {
   return profile.length > 0 ? profile : null;
 }
 
-function profileOrder(owners: readonly (string | null)[]): (string | null)[] {
-  const named = [...new Set(owners.filter((owner) => owner !== null))].sort(
-    (a, b) => (a < b ? -1 : a > b ? 1 : 0),
-  );
-  return owners.includes(null) ? [...named, null] : named;
+function byName(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function profileOrder(
+  owners: readonly (string | null)[],
+  profiles: readonly string[] | null,
+): (string | null)[] {
+  const seen = owners.filter((owner) => owner !== null);
+  const listed = profiles ?? [];
+  const unlisted = [...new Set(seen)]
+    .filter((owner) => !listed.includes(owner))
+    .sort(byName);
+  const order: (string | null)[] = [...listed, ...unlisted];
+  return owners.includes(null) ? [...order, null] : order;
 }
 
 export function planProfileMove(
@@ -45,6 +63,7 @@ export function planProfileMove(
   const move = (index: number, presses: number): ProfileMove => {
     const profile = owners[index] ?? null;
     return {
+      kind: "raise",
       title: titles[index] ?? "",
       index,
       profile,
@@ -61,10 +80,17 @@ export function planProfileMove(
   const counted = fresh ? state.presses : 1;
   const windowsHere = owners.filter((owner) => owner === current).length;
   if (counted < windowsHere) return move(rearmost, counted + 1);
-  const order = profileOrder(owners);
+  const order = profileOrder(owners, windows.profiles);
   const following = (order.indexOf(current) + 1) % order.length;
   const next = following < order.length ? order[following] : undefined;
-  return next === undefined || next === current
+  if (next === undefined || next === current) return move(rearmost, 1);
+  const newest = owners.indexOf(next);
+  if (newest >= 0) return move(newest, 1);
+  return next === null
     ? move(rearmost, 1)
-    : move(owners.indexOf(next), 1);
+    : {
+        kind: "open-profile",
+        profile: next,
+        state: { profile: next, presses: 1, at: now },
+      };
 }

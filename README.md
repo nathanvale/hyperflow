@@ -75,11 +75,18 @@ A slot that holds only Google Chrome can opt in to a profile cycle:
 ```
 
 Repeated presses then visit every open window of the current profile, then the
-open windows of the next profile (profiles in name order), and round again. Only
-windows that already exist are visited: a profile with no open window is
-skipped, and no window is ever opened. Windows whose title names no profile
-(Incognito, Guest, DevTools, or every window when only one profile exists) form
-one last group.
+next profile, and round again. Profiles go in the order of Chrome's Profiles
+menu; profiles Chrome does not list there follow in name order, and windows whose
+title names no profile (Incognito, Guest, DevTools) form one last group.
+
+- A profile with one window: the next press moves straight on to the next profile.
+- A profile with no window: the press opens a new window for it by choosing it
+  in the Profiles menu, so two profiles with one window each ping-pong.
+- No Chrome window at all: the press reopens Chrome, which opens a window in the
+  profile Chrome itself picks (usually the last one used).
+
+If the Profiles menu cannot be read, a profile with no window is skipped instead
+of opened.
 
 The profile is read from the end of each window title
 (`... - Google Chrome – <profile>`). That is observed Chrome behaviour, not a
