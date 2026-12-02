@@ -33,6 +33,8 @@ export type WorldOptions = {
     readonly version: string;
     readonly titles: readonly string[];
     readonly vanish?: string;
+    readonly profiles?: readonly string[];
+    readonly minimised?: readonly string[];
   };
   readonly timeoutMilliseconds?: number;
 };

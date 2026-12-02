@@ -1,5 +1,5 @@
 import type { ChromeController } from "./chrome-controller.ts";
-import { planProfileMove } from "./profile-cycle.ts";
+import { planProfileMove, titleProfile } from "./profile-cycle.ts";
 import type { ProfileMove } from "./profile-cycle.ts";
 import {
   readProfileCycleState,
@@ -7,8 +7,6 @@ import {
 } from "./profile-cycle-state.ts";
 import { titleText } from "./press-line.ts";
 import type { PressRecord } from "./press-record.ts";
-
-const pressGapMilliseconds = 5_000;
 
 export type ProfileCycleOutcome =
   | { readonly ok: true; readonly line: string }
@@ -42,12 +40,14 @@ async function planAndRaise(
     return { kind: "failed", observed: true, message: reading.reason };
   const now = Date.now();
   const state = await readProfileCycleState(stateFolder, slot);
-  const move = planProfileMove(reading, state, now, pressGapMilliseconds);
+  const move = planProfileMove(reading, state, now);
   record.event("press.profile", {
     chromeVersion: reading.version,
     windows: reading.titles.length,
+    profiles: reading.profiles === null ? null : reading.profiles.length,
+    move: move?.kind ?? null,
     profile: move?.profile ?? null,
-    windowsInProfile: move?.windowsInProfile ?? 0,
+    windowsInProfile: move?.kind === "raise" ? move.windowsInProfile : 0,
     presses: move?.state.presses ?? null,
   });
   if (move === undefined)
@@ -56,9 +56,14 @@ async function planAndRaise(
       observed: true,
       message: "Google Chrome has no standard window to cycle",
     };
-  const step = await chrome.raiseWindow(move.title, move.index);
+  const step =
+    move.kind === "raise"
+      ? await chrome.raiseWindow(move.title, move.index)
+      : move.kind === "restore"
+        ? await chrome.restoreWindow(move.title, move.index)
+        : await chrome.openProfile(move.profile);
   if (step.done) return { kind: "raised", move, step };
-  return step.observed && step.vanished
+  return move.kind !== "open-profile" && step.observed && step.vanished
     ? { kind: "vanished" }
     : { kind: "failed", observed: step.observed, message: step.failure };
 }
@@ -87,6 +92,25 @@ export async function cycleProfiles(
   const profile = titleText(move.profile ?? "no profile");
   return {
     ok: true,
-    line: `Chrome, ${profile} (${String(move.windowsInProfile)} windows): ${titleText(step.after)}`,
+    line: `Chrome, ${profile} (${move.kind === "raise" ? `${String(move.windowsInProfile)} windows` : move.kind === "restore" ? "restored" : "new window"}): ${titleText(step.after)}`,
   };
+}
+
+export async function startProfileCycle(
+  chrome: ChromeController,
+  stateFolder: string,
+  slot: string,
+  record: PressRecord,
+): Promise<void> {
+  const reading = await chrome.readWindows();
+  const front =
+    reading.readable && reading.titles.length > 0
+      ? titleProfile(reading.titles[0] ?? "")
+      : ((await readProfileCycleState(stateFolder, slot))?.profile ?? null);
+  record.event("press.profile", { move: "restart", profile: front });
+  await recordProfileCycleState(stateFolder, slot, {
+    profile: front,
+    presses: 1,
+    at: Date.now(),
+  });
 }

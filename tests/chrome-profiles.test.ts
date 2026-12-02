@@ -79,22 +79,39 @@ test("the press line names the profile and its window count", async () => {
   );
 });
 
-test("only windows that exist are visited; no window is ever opened", async () => {
+test("when the Profiles menu cannot be read, only open windows are visited", async () => {
   const fixture = chromeWith([`A${suffix}Work`, `B${suffix}Work`]);
   expect(await pressTimes(fixture, 3)).toEqual(["Work", "Work", "Work"]);
   expect(fixture.log().filter((line) => line.startsWith("open"))).toEqual([]);
 });
 
-test("a pause between presses starts counting again in the current profile", async () => {
+test("slow presses with long gaps still move on to the next profile", async () => {
   const fixture = chromeWith([
     `A${suffix}Work`,
     `B${suffix}Home`,
     `C${suffix}Work`,
   ]);
-  await fixture.run(["slot", "focus", "3"]);
   const file = join(fixture.stateHome, "hyperflow", "profile-cycle", "3.json");
-  const saved: unknown = JSON.parse(readFileSync(file, "utf8"));
-  writeFileSync(file, JSON.stringify({ ...Object(saved), at: 0 }));
+  const seen: string[] = [];
+  for (let press = 0; press < 3; press += 1) {
+    await fixture.run(["slot", "focus", "3"]);
+    seen.push(frontProfile(fixture));
+    const saved: unknown = JSON.parse(readFileSync(file, "utf8"));
+    writeFileSync(file, JSON.stringify({ ...Object(saved), at: 0 }));
+  }
+  expect(seen).toEqual(["Work", "Home", "Work"]);
+});
+
+test("leaving Chrome and coming back restarts the cycle in the window in front", async () => {
+  const fixture = chromeWith([
+    `A${suffix}Work`,
+    `B${suffix}Work`,
+    `C${suffix}Home`,
+  ]);
+  await fixture.run(["slot", "focus", "3"]);
+  fixture.setFrontmost("Ghostty");
+  await fixture.run(["slot", "focus", "3"]);
+  expect(recordText(fixture)).toContain('"move":"restart"');
   await fixture.run(["slot", "focus", "3"]);
   expect(frontProfile(fixture)).toBe("Work");
 });
@@ -137,4 +154,124 @@ test("a window that closes before the raise is skipped: the press picks again an
   expect(
     fixture.log().filter((line) => line.startsWith("chrome raise")),
   ).toEqual([`chrome raise C${suffix}Work`, `chrome raise B${suffix}Work`]);
+});
+
+function chromeProfiles(profiles: string[], titles: string[]) {
+  const fixture = makeSlotFixture({
+    config: JSON.stringify({
+      workspaces: { "3": { apps: ["Google Chrome"], profiles: true } },
+    }),
+    frontmost: "Google Chrome",
+    chrome: { version: "158.0", titles, profiles },
+  });
+  fixtures.push(fixture);
+  return fixture;
+}
+
+test("one window in each of two profiles: presses ping-pong between them", async () => {
+  const fixture = chromeProfiles(
+    ["Work", "Home"],
+    [`A${suffix}Work`, `B${suffix}Home`],
+  );
+  expect(await pressTimes(fixture, 4)).toEqual([
+    "Home",
+    "Work",
+    "Home",
+    "Work",
+  ]);
+  expect(fixture.log().filter((line) => line.includes("open-profile"))).toEqual(
+    [],
+  );
+});
+
+test("one window in one profile and none in the other: opens the other, then goes back to the first window", async () => {
+  const fixture = chromeProfiles(["Work", "Home"], [`A${suffix}Work`]);
+  expect(await pressTimes(fixture, 3)).toEqual(["Home", "Work", "Home"]);
+  expect(fixture.log().filter((line) => line.startsWith("chrome"))).toEqual([
+    "chrome open-profile Home",
+    `chrome raise A${suffix}Work`,
+    `chrome raise New Tab${suffix}Home`,
+  ]);
+  expect(recordText(fixture)).toContain(
+    `Slot 3: Chrome, Home (new window): New Tab${suffix}Home`,
+  );
+});
+
+test("three windows in one profile and one in the other: all three, then the other", async () => {
+  const fixture = chromeProfiles(
+    ["Work", "Home"],
+    [
+      `A1${suffix}Work`,
+      `B1${suffix}Home`,
+      `A2${suffix}Work`,
+      `A3${suffix}Work`,
+    ],
+  );
+  expect(await pressTimes(fixture, 4)).toEqual([
+    "Work",
+    "Work",
+    "Home",
+    "Work",
+  ]);
+});
+
+test("no Chrome window at all: the press reopens Chrome instead of failing", async () => {
+  const fixture = makeSlotFixture({
+    config: JSON.stringify({
+      workspaces: { "3": { apps: ["Google Chrome"], profiles: true } },
+    }),
+    frontmost: "Google Chrome",
+    noWindow: true,
+    chrome: { version: "158.0", titles: [], profiles: ["Work", "Home"] },
+  });
+  fixtures.push(fixture);
+  expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
+    causeCode: "SUCCESS_COMPLETED",
+  });
+  expect(fixture.log()).toEqual(["open -a Google Chrome"]);
+});
+
+test("a profile whose windows are all minimised gets one restored, not a new window", async () => {
+  const fixture = makeSlotFixture({
+    config: JSON.stringify({
+      workspaces: { "3": { apps: ["Google Chrome"], profiles: true } },
+    }),
+    frontmost: "Google Chrome",
+    chrome: {
+      version: "158.0",
+      titles: [`A${suffix}Work`],
+      minimised: [`Hidden${suffix}Home`],
+      profiles: ["Work", "Home"],
+    },
+  });
+  fixtures.push(fixture);
+  expect(await pressTimes(fixture, 2)).toEqual(["Home", "Work"]);
+  const chrome = fixture.log().filter((line) => line.startsWith("chrome"));
+  expect(chrome).toEqual([
+    `chrome restore Hidden${suffix}Home`,
+    `chrome raise A${suffix}Work`,
+  ]);
+  expect(recordText(fixture)).toContain(
+    `Slot 3: Chrome, Home (restored): Hidden${suffix}Home`,
+  );
+});
+
+test("Chrome not in front but with windows is brought forward, and no window is opened", async () => {
+  const fixture = makeSlotFixture({
+    config: JSON.stringify({
+      workspaces: { "3": { apps: ["Google Chrome"], profiles: true } },
+    }),
+    frontmost: "Ghostty",
+    chrome: {
+      version: "158.0",
+      titles: [`A${suffix}Work`],
+      profiles: ["Work", "Home"],
+    },
+  });
+  fixtures.push(fixture);
+  expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
+    causeCode: "SUCCESS_COMPLETED",
+  });
+  expect(fixture.log()).toEqual(["open -a Google Chrome"]);
+  expect(fixture.chromeTitles()).toEqual([`A${suffix}Work`]);
 });

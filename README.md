@@ -75,11 +75,21 @@ A slot that holds only Google Chrome can opt in to a profile cycle:
 ```
 
 Repeated presses then visit every open window of the current profile, then the
-open windows of the next profile (profiles in name order), and round again. Only
-windows that already exist are visited: a profile with no open window is
-skipped, and no window is ever opened. Windows whose title names no profile
-(Incognito, Guest, DevTools, or every window when only one profile exists) form
-one last group.
+next profile, and round again. Profiles go in the order of Chrome's Profiles
+menu; profiles Chrome does not list there follow in name order, and windows whose
+title names no profile (Incognito, Guest, DevTools) form one last group.
+
+- A profile with one window: the next press moves straight on to the next profile.
+- A profile with no window showing but some minimised: the press restores one
+  of its minimised windows instead of opening a new one.
+- A profile with no window at all: the press opens a new window for it by
+  choosing it in the Profiles menu, so two profiles with one window each
+  ping-pong.
+- No Chrome window at all: the press reopens Chrome, which opens a window in the
+  profile Chrome itself picks (usually the last one used).
+
+If the Profiles menu cannot be read, a profile with no window is skipped instead
+of opened.
 
 The profile is read from the end of each window title
 (`... - Google Chrome – <profile>`). That is observed Chrome behaviour, not a
@@ -88,9 +98,12 @@ group. The press record holds the Chrome version. Profile names are never
 stored in this repository.
 
 Counting which windows of a profile were visited needs a little state: one file
-per slot in `$XDG_STATE_HOME/hyperflow/profile-cycle/`, holding the profile, the
-presses made in it, and the time. A pause of more than 5 seconds between
-presses starts the count again in the current profile.
+per slot in `$XDG_STATE_HOME/hyperflow/profile-cycle/`, holding the profile and
+the presses made in it. There is no time limit: slow presses still move on. The
+count restarts when a press finds Chrome not in front (another app was used, or
+Chrome was hidden or had no window), from the window that press brings forward.
+Coming back to Chrome by clicking it, not by the slot, is not seen, so the next
+press continues the count.
 
 A press reads the windows, then raises one. If that window closes or changes its
 title in between, the press reads the windows again and picks once more instead

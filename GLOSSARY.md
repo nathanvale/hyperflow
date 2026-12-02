@@ -64,7 +64,7 @@ A Google Chrome profile, with its own windows, named at the end of each of its w
 _Avoid_: Chrome account, Chrome user
 
 **Profile cycle**:
-A window cycle for a slot that opts in with `profiles`, which visits every open window of the current Chrome profile before moving to the next profile's open windows. It never opens a window. It is a kind of window cycle.
+A window cycle for a slot that opts in with `profiles`, which visits every open window of the current Chrome profile, then moves to the next profile, opening a window for a profile that has none. It is a kind of window cycle.
 _Avoid_: profile switch
 
 **Press line**:
