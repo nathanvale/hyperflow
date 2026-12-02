@@ -14,6 +14,8 @@ import type { ProgramSetup } from "./program-runner.ts";
 import type { SlotMapFolders } from "./slot-map-file.ts";
 import { openPress, planSlot } from "./plan-slot.ts";
 import type { WindowCycleOutcome } from "./app-controller.ts";
+import { pressLine } from "./press-line.ts";
+import type { FrontmostAfterPress } from "./press-line.ts";
 import type { FocusStep } from "./rules.ts";
 
 const identity = "hyperflow.slot-focus" as const;
@@ -241,6 +243,7 @@ export function slotFocus(
       let steps: readonly FocusStep[] = [];
       let frontmostName = "";
       let cycle: WindowCycleOutcome | undefined;
+      let front: FrontmostAfterPress | undefined;
       let succeeded = false;
       let failure: string | undefined;
       const outcome = await state.transaction(
@@ -305,6 +308,11 @@ export function slotFocus(
                   failure = stepOutcome.failure;
                   return { observed: stepOutcome.observed, succeeded: false };
                 }
+              }
+              if (cycle === undefined) {
+                const reading = await controller.frontmostProcess();
+                if (reading.readable)
+                  front = { name: reading.name, window: reading.window };
               }
               return { observed: true, succeeded: true };
             },
@@ -400,17 +408,14 @@ export function slotFocus(
       return answer(
         { commandIdentity: identity, causeCode: succeededCompleted },
         {
-          message: `Slot ${input.slot}: ${steps
-            .map((step) =>
-              step.kind === "activate"
-                ? `activate ${step.app}`
-                : step.kind === "cycle-windows"
-                  ? cycle?.windows === 1
-                    ? `${frontmostName} has one window`
-                    : `cycle-windows (${frontmostName})`
-                  : step.kind,
-            )
-            .join(", ")}.`,
+          message: pressLine(
+            input.slot,
+            steps,
+            frontmostName,
+            cycle,
+            front,
+            found.map.processNames,
+          ),
           data: { slot: input.slot, steps: steps.length },
           transaction: outcome.proof,
         },
