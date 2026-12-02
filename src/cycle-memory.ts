@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 export function cycleMemoryWindow(
@@ -34,15 +34,31 @@ export async function readCycleMemory(
   }
 }
 
+export async function recordSlotFile(
+  folder: string,
+  slot: string,
+  text: string,
+): Promise<void> {
+  await mkdir(folder, { recursive: true, mode: 0o700 });
+  const file = fileOf(folder, slot);
+  const pending = `${file}.${String(process.pid)}.${crypto.randomUUID()}.pending`;
+  try {
+    await writeFile(pending, text, { mode: 0o600 });
+    await rename(pending, file);
+  } catch (error) {
+    await rm(pending, { force: true });
+    throw error;
+  }
+}
+
 export async function recordCycleMemory(
   folder: string,
   slot: string,
   window: string,
 ): Promise<void> {
-  await mkdir(folder, { recursive: true, mode: 0o700 });
-  await writeFile(
-    fileOf(folder, slot),
+  await recordSlotFile(
+    folder,
+    slot,
     JSON.stringify({ window, at: Date.now() }),
-    { mode: 0o600 },
   );
 }

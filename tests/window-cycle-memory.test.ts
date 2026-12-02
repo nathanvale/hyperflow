@@ -5,6 +5,7 @@ import {
   axWindows,
   fakeWorld,
   userBringsForward,
+  userOpensDocument,
 } from "./support/fake-window-system.ts";
 
 const textEdit = "TextEdit";
@@ -79,6 +80,104 @@ test("coming back to an app lands on the window you brought forward yourself bef
     await desk.press("6");
     await desk.press("5");
     expect(textEditFront(desk)).toBe(notes);
+  } finally {
+    desk.dispose();
+  }
+});
+
+test("a press on a Finder window you brought forward yourself stays on it", async () => {
+  const desk = fakeDesk(
+    fakeWorld({
+      front: textEdit,
+      apps: {
+        [textEdit]: { windows: [{ tab: "Draft" }] },
+        Finder: { windows: [{ tab: "Home" }, { tab: "Downloads" }] },
+      },
+    }),
+    { F: { apps: ["Finder"], description: "Finder" } },
+  );
+  try {
+    await desk.press("F");
+    const landed = axWindows(desk.world, "Finder")[0]?.id;
+    userBringsForward(desk.world, "1003");
+    await desk.press("F");
+    expect({ landed, kept: axWindows(desk.world, "Finder")[0]?.id }).toEqual({
+      landed: "1002",
+      kept: "1003",
+    });
+  } finally {
+    desk.dispose();
+  }
+});
+
+test("coming back to a Chrome slot without profiles lands on the Chrome window you left", async () => {
+  const desk = fakeDesk(
+    fakeWorld({
+      front: "Finder",
+      space: 2,
+      apps: {
+        "Google Chrome": {
+          windows: [
+            { tab: "Inbox", space: 2 },
+            { tab: "Recipes", space: 1 },
+          ],
+        },
+        [textEdit]: { windows: [{ tab: "Notes", space: 1 }] },
+      },
+    }),
+    {
+      "3": { apps: ["Google Chrome"], description: "Chrome" },
+      ...workspaces,
+    },
+  );
+  try {
+    await desk.press("3");
+    await desk.press("5");
+    await desk.press("3");
+    expect({
+      front: desk.world.front,
+      window: axWindows(desk.world, "Google Chrome")[0]?.id,
+    }).toEqual({ front: "Google Chrome", window: "1001" });
+  } finally {
+    desk.dispose();
+  }
+});
+
+test("after reopening an app's window, a press steps on from it", async () => {
+  const desk = fakeDesk(
+    fakeWorld({
+      front: textEdit,
+      apps: { [textEdit]: { windows: [{ tab: "Draft", minimised: true }] } },
+    }),
+    workspaces,
+  );
+  try {
+    await desk.press("5");
+    userOpensDocument(desk.world, textEdit, "Notes");
+    userBringsForward(desk.world, draft);
+    await desk.press("5");
+    expect(textEditFront(desk)).toBe("1002");
+  } finally {
+    desk.dispose();
+  }
+});
+
+test("after reopening a Chrome window in a slot without profiles, a press steps on from it", async () => {
+  const desk = fakeDesk(
+    fakeWorld({
+      front: "Google Chrome",
+      apps: {
+        "Google Chrome": { windows: [{ tab: "Inbox", minimised: true }] },
+      },
+    }),
+    { "3": { apps: ["Google Chrome"], description: "Chrome" } },
+  );
+  try {
+    await desk.press("3");
+    userOpensDocument(desk.world, "Google Chrome", "Recipes");
+    userBringsForward(desk.world, "1001");
+    await desk.press("3");
+    expect(axWindows(desk.world, "Google Chrome")[0]?.id).toBe("1002");
   } finally {
     desk.dispose();
   }

@@ -135,7 +135,11 @@ function frontAppSteps(
   hasWindow: boolean,
   keepFront: boolean,
 ): readonly FocusStep[] {
-  if (app === "Finder") return [activation(app), { kind: "cycle-windows" }];
+  if (app === "Finder")
+    return [
+      activation(app),
+      keepFront ? { kind: "keep-window" } : { kind: "cycle-windows" },
+    ];
   if (profiles) return [{ kind: "cycle-profiles" }];
   if (!hasWindow) return [{ kind: "reopen", app }];
   return keepFront ? [{ kind: "keep-window" }] : [{ kind: "cycle-windows" }];

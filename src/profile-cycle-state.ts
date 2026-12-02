@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
+import { recordSlotFile } from "./cycle-memory.ts";
 import { join } from "node:path";
 import type { ProfileCycleState } from "./profile-cycle.ts";
 
@@ -60,8 +61,5 @@ export async function recordProfileCycleState(
     ...memory,
     windowProfiles: memory.windowProfiles ?? earlier?.windowProfiles ?? {},
   };
-  await mkdir(folder, { recursive: true, mode: 0o700 });
-  await writeFile(fileOf(folder, slot), JSON.stringify(kept), {
-    mode: 0o600,
-  });
+  await recordSlotFile(folder, slot, JSON.stringify(kept));
 }

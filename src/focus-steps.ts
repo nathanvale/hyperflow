@@ -41,6 +41,7 @@ async function windowAfterReopen(windows: WindowSystem): Promise<{
       const seen = {
         name: reading.name,
         window: reading.window,
+        number: reading.windowNumber ?? null,
         subrole: reading.windowSubrole,
       };
       if (reading.windowSubrole === standardWindow)
@@ -141,10 +142,18 @@ async function reopened(
         ).length,
         waitedMilliseconds: Date.now() - began,
       });
+      const reading = await windows.frontmost();
       return {
         observed: true,
         succeeded: true,
-        front: { name: app, window: chrome.windows[0]?.title ?? null },
+        front:
+          reading.readable && reading.name === app
+            ? {
+                name: app,
+                window: reading.window,
+                number: reading.windowNumber ?? null,
+              }
+            : { name: app, window: chrome.windows[0]?.title ?? null },
       };
     }
   }
@@ -166,7 +175,11 @@ async function reopened(
     : {
         observed: true,
         succeeded: true,
-        front: { name: front.name, window: front.window },
+        front: {
+          name: front.name,
+          window: front.window,
+          number: front.number ?? null,
+        },
       };
 }
 
@@ -176,20 +189,16 @@ async function chromeLaunch(
   record: PressRecord,
   place: ProfileCycleFolder,
 ): Promise<FocusStepsOutcome | undefined> {
-  if (!place.profiles || step.kind !== "activate" || step.app !== chromeApp)
-    return undefined;
+  if (step.kind !== "activate" || step.app !== chromeApp) return undefined;
   const chrome = windows.chrome;
   const counted = await chrome.showing();
-  if (
-    counted?.running === true &&
-    counted.showing === 0 &&
-    (counted.minimised ?? 0) > 0
-  )
-    return profileStep(windows, record, place);
   if (counted?.running === true && (counted.showing ?? 0) > 0)
     return (await raiseLastWindow(chrome, record))
       ? { observed: true, succeeded: true }
       : undefined;
+  if (!place.profiles) return undefined;
+  if (counted?.running === true && (counted.minimised ?? 0) > 0)
+    return profileStep(windows, record, place);
   if (counted?.running !== false) return undefined;
   const opened = await windows.perform(step);
   if (!opened.succeeded)
