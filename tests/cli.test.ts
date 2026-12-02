@@ -52,7 +52,7 @@ test("an unknown slot exits 3 with one line on stderr", () => {
   withHome(oneSlot, (home) => {
     const ran = invoke(home, "slot", "focus", "Z");
     expect(ran.exitCode).toBe(3);
-    expect(ran.stdout).toBe("");
+    expect(ran.stdout).toMatch(/^Diagnostics: .*\n$/);
     expect(ran.stderr).toContain("DOMAIN_HYPERFLOW_UNKNOWN_SLOT");
     expect(ran.stderr).toContain(
       join(home, ".config", "hyperflow", "workspaces.json"),

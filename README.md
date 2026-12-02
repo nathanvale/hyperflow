@@ -74,6 +74,35 @@ is a transaction scoped to its slot. A press whose program hangs past its
 that slot supersedes it, because opening or cycling a window is safe to repeat.
 A second press while the first still runs is refused as held.
 
+## Press records
+
+Each press writes a press record through the kernel diagnostics add-on. The
+add-on owns the place and the format: one private file for each run, at
+`$XDG_STATE_HOME/my-agent-dojo/hyperflow/diagnostics/<run id>.jsonl`, one JSON
+line for each event, with the oldest files pruned when the folder is full.
+
+| Event | Holds |
+| --- | --- |
+| `press.start` | the command and the slot |
+| `press.program` | each program the press ran: `osascript` or `open`, its arguments, exit code, whether it timed out, duration in milliseconds, and stderr (first 1000 characters) |
+| `press.plan` | the apps in the slot, the frontmost app read, and the focus steps planned |
+| `press.result` | the cause code, the message and the whole duration |
+
+A press that is killed mid-way keeps the lines it already wrote, so a hang
+shows its last program with no `press.result`.
+
+`hyperflow slot presses --last 10` shows the latest press records, newest
+first, with the same fields. In plain output the kernel adds one line,
+`Diagnostics: <file>`, to stdout; that is the kernel's own trailer for any
+command that has the add-on.
+
+Programs get a 3 second limit. When System Events does not answer in time, for
+example while a permission prompt waits, the press is refused with
+`DOMAIN_HYPERFLOW_FRONTMOST_UNREADABLE` and the message says
+`no answer within N ms`. A step that exits non-zero fails with
+`DOMAIN_HYPERFLOW_SLOT_NOT_FOCUSED` and the message carries the start of its
+stderr, such as macOS refusing to send keystrokes. Neither holds the slot.
+
 ## Seams
 
 ```

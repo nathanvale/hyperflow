@@ -9,7 +9,7 @@ import {
 } from "./causes.ts";
 import type { ProgramSetup } from "./program-runner.ts";
 import type { SlotMapFolders } from "./slot-map-file.ts";
-import { readSlot, planSlot } from "./plan-slot.ts";
+import { openPress, planSlot } from "./plan-slot.ts";
 
 const identity = "hyperflow.slot-plan" as const;
 
@@ -22,7 +22,7 @@ export function slotPlan(
     route: ["slot", "plan"],
     summary: "Show what pressing a slot would do now, without doing it.",
     input: { ...noInput, arguments: [slotArgument] },
-    capabilities: { programs: true },
+    capabilities: { programs: true, diagnostics: true },
     stations: [
       station(causes, {
         ...stationWords,
@@ -76,27 +76,32 @@ export function slotPlan(
       }),
     ],
     run: async (input, context) => {
-      const found = await readSlot(folders, input.slot);
-      if (!found.ok)
-        return context.result(
-          { commandIdentity: identity, causeCode: found.causeCode },
-          { message: found.message, data: null, effects: nothingChanged },
-        );
+      const { record, found } = await openPress(
+        folders,
+        input.slot,
+        context.diagnostics,
+        identity,
+      );
       const planned = await planSlot(
         found,
         (request) => context.programs.inspect(request),
         programs,
         () => context.signal.aborted,
+        record,
       );
-      if (!planned.ok)
+      if (!planned.ok) {
+        record.result(planned.causeCode, planned.message);
         return context.result(
           { commandIdentity: identity, causeCode: planned.causeCode },
           { message: planned.message, data: null, effects: nothingChanged },
         );
+      }
+      const message = `Slot ${input.slot} would run ${String(planned.steps.length)} steps.`;
+      record.result(succeededUnchanged, message);
       return context.result(
         { commandIdentity: identity, causeCode: succeededUnchanged },
         {
-          message: `Slot ${input.slot} would run ${String(planned.steps.length)} steps.`,
+          message,
           data: {
             slot: input.slot,
             apps: [...planned.slot.apps],

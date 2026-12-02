@@ -6,12 +6,20 @@ export type ProgramOutcome = {
   readonly observed: boolean;
   readonly exitCode: number | null;
   readonly stdout: string;
+  readonly stderr: string;
+  readonly timedOut: boolean;
+  readonly durationMilliseconds: number;
 };
 
 export type FocusStepResult = {
   readonly observed: boolean;
   readonly succeeded: boolean;
+  readonly failure: string | undefined;
 };
+
+export type FrontmostApp =
+  | { readonly readable: true; readonly name: string }
+  | { readonly readable: false; readonly reason: string };
 
 export type ProgramRun = (
   tool: ProgramName,
@@ -19,7 +27,7 @@ export type ProgramRun = (
 ) => Promise<ProgramOutcome>;
 
 export type AppController = {
-  readonly frontmostProcess: () => Promise<string | undefined>;
+  readonly frontmostProcess: () => Promise<FrontmostApp>;
   readonly perform: (step: FocusStep) => Promise<FocusStepResult>;
 };
 
@@ -38,13 +46,30 @@ const restoreFinderScript = `tell application "Finder"
   activate
 end tell`;
 
+const reasonBytes = 240;
+
+export function problemWith(outcome: ProgramOutcome): string | undefined {
+  if (outcome.timedOut)
+    return `no answer within ${String(outcome.durationMilliseconds)} ms; a permission prompt may be waiting`;
+  if (!outcome.observed) return "the program was not seen to stop";
+  if (outcome.exitCode === 0) return undefined;
+  const detail = outcome.stderr.trim().slice(0, reasonBytes);
+  return detail.length > 0
+    ? `exit ${String(outcome.exitCode)}: ${detail}`
+    : `exit ${String(outcome.exitCode)}`;
+}
+
 export function appController(run: ProgramRun): AppController {
   return {
     async frontmostProcess() {
       const outcome = await run("osascript", ["-e", frontmostScript]);
+      const failure = problemWith(outcome);
       const name = outcome.stdout.trim();
-      const answered = outcome.observed && outcome.exitCode === 0;
-      return answered && name.length > 0 ? name : undefined;
+      if (failure !== undefined)
+        return { readable: false, reason: `System Events: ${failure}` };
+      return name.length > 0
+        ? { readable: true, name }
+        : { readable: false, reason: "System Events named no app" };
     },
     async perform(step) {
       const outcome =
@@ -56,9 +81,11 @@ export function appController(run: ProgramRun): AppController {
                 ? cycleWindowsScript
                 : restoreFinderScript,
             ]);
+      const failure = problemWith(outcome);
       return {
         observed: outcome.observed,
-        succeeded: outcome.observed && outcome.exitCode === 0,
+        succeeded: failure === undefined,
+        failure,
       };
     },
   };
