@@ -155,7 +155,7 @@ if (standard.length > 1) {
   landed = rearmost;
 }
 const landedNumber = landed === null ? null : windowNumber(front, landed);
-if (raised !== null) front.windows[landed].actions.byName("AXRaise").perform();
+if (standard.length > 1) front.windows[landed].actions.byName("AXRaise").perform();
 JSON.stringify({
   app: front.name(),
   windows: standard.length,
