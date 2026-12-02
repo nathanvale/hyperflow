@@ -22,14 +22,25 @@ environment.
 | Slot | App in front? | Does |
 | --- | --- | --- |
 | One app | no | opens or activates it (`open -a`) |
-| One app | yes | raises its rearmost standard window (`AXRaise` through System Events); one window is left alone; no standard window fails with `DOMAIN_HYPERFLOW_APP_NO_WINDOWS` |
+| One app | yes, on the window a press last landed on | raises its rearmost standard window (`AXRaise` through System Events); one window is left alone; no standard window fails with `DOMAIN_HYPERFLOW_APP_NO_WINDOWS` |
+| One app | yes, on another window you brought forward yourself | keeps that window in front and remembers it, so the next press steps on |
 | Several apps | none of them | opens all, and ends on the first |
 | Several apps | one of them | activates the next one, and wraps |
 | One app | yes, with no window | reopens it (`open -a`, which sends macOS's reopen event); if no standard window (`AXStandardWindow`) appears within 1.5 s, fails with `DOMAIN_HYPERFLOW_APP_NO_WINDOWS`; a dialog or sheet does not count, and the press record holds the subrole it saw |
 | Finder | any | makes sure a window exists; steps windows when already in front |
 
 There is no remembered "current slot". The frontmost app is the truth, so the
-old `/tmp/hyperflow-current-workspace.txt` is gone. Pressing Caps + 3 once opens
+old `/tmp/hyperflow-current-workspace.txt` is gone. Each one-app slot does
+remember the window a press last landed on (cycle memory), in
+`$XDG_STATE_HOME/hyperflow/cycle-memory/<slot>.json`. The window is known by
+its macOS window number, found by matching the app's process id and the
+window's position and size in the system window list (public
+`CGWindowListCopyWindowInfo`, which needs no Screen Recording permission for
+numbers and bounds). When that match finds no single window, such as two
+windows of the app with the same frame, a hash of the window title stands in;
+a title that changes (another file or tab) then reads as another window, so
+one press keeps it instead of stepping on. Coming back to the app from another
+one activates it, and macOS brings its last-used window forward. Pressing Caps + 3 once opens
 Chrome, and pressing it again and again steps through Chrome's windows.
 
 `slot plan <slot>` shows the steps without running them. `slot list` shows the

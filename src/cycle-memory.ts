@@ -1,0 +1,48 @@
+import { createHash } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+export function cycleMemoryWindow(
+  number: string | null | undefined,
+  title: string | null | undefined,
+): string | undefined {
+  if (typeof number === "string" && number.length > 0)
+    return `number:${number}`;
+  if (typeof title !== "string" || title.length === 0) return undefined;
+  return `title:${createHash("sha256").update(title).digest("hex").slice(0, 16)}`;
+}
+
+function fileOf(folder: string, slot: string): string {
+  return join(folder, `${slot}.json`);
+}
+
+export async function readCycleMemory(
+  folder: string,
+  slot: string,
+): Promise<string | undefined> {
+  try {
+    const parsed: unknown = JSON.parse(
+      await readFile(fileOf(folder, slot), "utf8"),
+    );
+    const window: unknown =
+      typeof parsed === "object" && parsed !== null
+        ? Reflect.get(parsed, "window")
+        : undefined;
+    return typeof window === "string" ? window : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function recordCycleMemory(
+  folder: string,
+  slot: string,
+  window: string,
+): Promise<void> {
+  await mkdir(folder, { recursive: true, mode: 0o700 });
+  await writeFile(
+    fileOf(folder, slot),
+    JSON.stringify({ window, at: Date.now() }),
+    { mode: 0o600 },
+  );
+}

@@ -1,4 +1,5 @@
 import type { WindowCycleOutcome } from "./app-controller.ts";
+import { cycleMemoryWindow, recordCycleMemory } from "./cycle-memory.ts";
 import { pressLine } from "./press-line.ts";
 import type { FrontmostAfterPress } from "./press-line.ts";
 import type { PressRecord } from "./press-record.ts";
@@ -56,6 +57,7 @@ export type ProfileCycleFolder = {
   readonly folder: string;
   readonly slot: string;
   readonly profiles: boolean;
+  readonly memoryFolder: string;
 };
 
 const chromeApp = "Google Chrome";
@@ -236,7 +238,11 @@ async function frontAfter(windows: WindowSystem): Promise<FocusStepsOutcome> {
     observed: true,
     succeeded: true,
     front: reading.readable
-      ? { name: reading.name, window: reading.window }
+      ? {
+          name: reading.name,
+          window: reading.window,
+          number: reading.windowNumber ?? null,
+        }
       : undefined,
   };
 }
@@ -253,6 +259,13 @@ export async function runFocusSteps(
   );
   if (done.succeeded && place.profiles && broughtForward)
     await startProfileCycle(windows.chrome, place.folder, place.slot, record);
+  const landed = done.succeeded
+    ? done.cycle === undefined
+      ? cycleMemoryWindow(done.front?.number, done.front?.window)
+      : cycleMemoryWindow(done.cycle.landedNumber, done.cycle.after)
+    : undefined;
+  if (!place.profiles && landed !== undefined)
+    await recordCycleMemory(place.memoryFolder, place.slot, landed);
   return done;
 }
 
@@ -265,6 +278,7 @@ async function runSteps(
   let cycle: WindowCycleOutcome | undefined;
   let profileLine: string | undefined;
   for (const step of steps) {
+    if (step.kind === "keep-window") return frontAfter(windows);
     const done =
       step.kind === "cycle-profiles"
         ? await profileStep(windows, record, place)

@@ -6,6 +6,7 @@ const titleLimit = 60;
 export type FrontmostAfterPress = {
   readonly name: string;
   readonly window: string | null;
+  readonly number?: string | null;
 };
 
 export function titleText(title: string | null): string {

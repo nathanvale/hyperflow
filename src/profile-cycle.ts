@@ -1,3 +1,4 @@
+import { cycleMemoryChanged } from "./rules.ts";
 export type ProfileCycleState = {
   readonly profile: string | null;
   readonly presses: number;
@@ -146,13 +147,6 @@ function visitedIn(
     : [];
 }
 
-function broughtForwardYourself(
-  state: ProfileCycleState | undefined,
-  front: string,
-): boolean {
-  return state?.landed !== undefined && front !== state.landed;
-}
-
 export function planProfileMove(
   windows: ChromeWindows,
   state: ProfileCycleState | undefined,
@@ -177,7 +171,7 @@ export function planProfileMove(
   const current = owners[0] ?? null;
   const front = ids[0] ?? "";
   const cycled = visitedIn(state, current);
-  if (broughtForwardYourself(state, front))
+  if (cycleMemoryChanged(state?.landed, front))
     return move(0, [...cycled.filter((id) => id !== front), front]);
   const rearmost = owners.lastIndexOf(current);
   const visited = new Set([...cycled, front]);

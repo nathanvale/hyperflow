@@ -10,6 +10,7 @@ import {
 } from "./causes.ts";
 import type { PressWindowSystem } from "./window-system.ts";
 import type { SlotMapFolders } from "./slot-map-file.ts";
+import { readCycleMemory } from "./cycle-memory.ts";
 import { openPress, planSlot } from "./plan-slot.ts";
 import { pressProblem, pressMessage, runFocusSteps } from "./focus-steps.ts";
 import type { FocusStepsOutcome } from "./focus-steps.ts";
@@ -31,6 +32,7 @@ export function slotFocus(
   windowSystem: PressWindowSystem,
   state: ReturnType<typeof stateAddon>,
   profileMemoryFolder: string,
+  memoryFolder: string,
 ) {
   return changing({
     identity,
@@ -278,6 +280,7 @@ export function slotFocus(
               stopped,
               record,
             ),
+            await readCycleMemory(memoryFolder, input.slot),
           );
           if (!planned.ok) {
             unreadable = planned.message;
@@ -312,6 +315,7 @@ export function slotFocus(
                   folder: profileMemoryFolder,
                   slot: input.slot,
                   profiles: found.slot.profiles,
+                  memoryFolder,
                 },
               );
               return { observed: done.observed, succeeded: done.succeeded };

@@ -6,6 +6,7 @@ import {
   chrome,
   fakeWorld,
   userBringsForward,
+  userSwitchesAway,
 } from "./support/fake-window-system.ts";
 import {
   pressAndJudge,
@@ -157,6 +158,9 @@ function chromeLanded(desk: FakeDesk) {
   return landed === null ? null : { id: landed.id, profile: landed.profile };
 }
 
+const awayWork = { id: "1001", profile: "Work" };
+const hereHome = { id: "1002", profile: "Home" };
+
 test("coming back to Chrome from another app lands on the window you left, and only the next press switches profile", async () => {
   const desk = fakeDesk(twoProfilesOneAway());
   try {
@@ -166,10 +170,10 @@ test("coming back to Chrome from another app lands on the window you left, and o
     await desk.press("3");
     const back = chromeLanded(desk);
     await desk.press("3");
-    const switched = chromeLanded(desk);
-    expect({ back, switchedProfile: switched?.profile }).toEqual({
-      back: left,
-      switchedProfile: left?.profile === "Work" ? "Home" : "Work",
+    expect({ left, back, switched: chromeLanded(desk) }).toEqual({
+      left: awayWork,
+      back: awayWork,
+      switched: hereHome,
     });
   } finally {
     desk.dispose();
@@ -180,13 +184,28 @@ test("a press on a Chrome window you brought forward yourself stays on it", asyn
   const desk = fakeDesk(twoProfilesOneAway());
   try {
     await desk.press("3");
-    const other = appOf(desk.world, chrome).windows.find(
-      (window) => window.id !== chromeLanded(desk)?.id,
-    );
-    if (other === undefined) throw new Error("Expected a second window.");
-    userBringsForward(desk.world, other.id);
+    userBringsForward(desk.world, hereHome.id);
     await desk.press("3");
-    expect(chromeLanded(desk)?.id).toBe(other.id);
+    const kept = chromeLanded(desk);
+    await desk.press("3");
+    expect({ kept, next: chromeLanded(desk) }).toEqual({
+      kept: hereHome,
+      next: awayWork,
+    });
+  } finally {
+    desk.dispose();
+  }
+});
+
+test("coming back to Chrome lands on the window you brought forward yourself before you left", async () => {
+  const desk = fakeDesk(twoProfilesOneAway());
+  try {
+    await desk.press("3");
+    userBringsForward(desk.world, hereHome.id);
+    userSwitchesAway(desk.world);
+    desk.world.space = 2;
+    await desk.press("3");
+    expect(chromeLanded(desk)).toEqual(hereHome);
   } finally {
     desk.dispose();
   }

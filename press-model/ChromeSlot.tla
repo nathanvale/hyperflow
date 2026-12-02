@@ -91,7 +91,8 @@ YouPress ==
                         [Facts(Other(p), TRUE) EXCEPT !.fromVis = Cardinality(Vis(p)), !.unseenEmpty = TRUE,
                                                       !.fromLanded = TRUE],
                         "switch")
-       ELSE EnterProfile(ForwardProfile, Facts(ForwardProfile, FALSE), "forward")
+       ELSE EnterProfile(ForwardProfile,
+              [Facts(ForwardProfile, FALSE) EXCEPT !.wantedProfile = ForwardProfile], "forward")
   /\ landed' = front'
 
 YouCloseAWindow ==
@@ -173,6 +174,7 @@ RestoresAMinimisedWindowOnlyWhenNoneIsVisible == note.kind = "restore" => ~note.
 BringsYouBackToTheWindowYouLeft == (note.kind \in {"switch", "forward"} /\ note.rememberedVisible) => note.landedRemembered
 NeverOpensANewWindowWhileChromeHasOne == (~note.wasFront /\ note.kind = "open") => ~note.chromeHadAny
 ReopensChromeInYourLastProfile == note.kind = "launch" => Owner(front) = note.wantedProfile
+ComesBackToYourLastProfile == note.kind = "forward" => Owner(front) = note.wantedProfile
 KeepsAWindowYouBroughtForward == (note.kind \in {"next", "switch"}) => note.fromLanded
 
 ChartView == <<running, hidden, open, mini, front, IF front = None THEN {} ELSE (IF cycProf = Owner(front) THEN seen \cup {front} ELSE {front})>>

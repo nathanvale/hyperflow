@@ -1,3 +1,4 @@
+import { readCycleMemory } from "./cycle-memory.ts";
 import { command, station } from "agent-cli-kernel";
 import {
   causes,
@@ -16,6 +17,7 @@ const identity = "hyperflow.slot-plan" as const;
 export function slotPlan(
   folders: SlotMapFolders,
   windowSystem: PressWindowSystem,
+  memoryFolder: string,
 ) {
   return command({
     identity,
@@ -89,6 +91,7 @@ export function slotPlan(
           () => context.signal.aborted,
           record,
         ),
+        await readCycleMemory(memoryFolder, input.slot),
       );
       if (!planned.ok) {
         record.result(planned.causeCode, planned.message);

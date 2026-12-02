@@ -237,7 +237,7 @@ export async function raiseLastWindow(
   const step = await chrome.raiseWindow(window.id, window.title);
   record.event("press.return", {
     raised: step.done,
-    onOtherSpace: window.seenTitle === null,
+    onOtherSpace: window.seenTitle === null && !window.ambiguous,
   });
   return step.done;
 }

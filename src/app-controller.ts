@@ -22,6 +22,7 @@ export type WindowCycleOutcome = {
   readonly raised: string | null;
   readonly before: string | null;
   readonly after: string | null;
+  readonly landedNumber?: string | null;
   readonly modifiers: readonly string[];
 };
 
@@ -38,6 +39,7 @@ export type FrontmostApp =
       readonly name: string;
       readonly window: string | null;
       readonly windowSubrole: string | null;
+      readonly windowNumber?: string | null;
       readonly modifiers: readonly string[];
     }
   | { readonly readable: false; readonly reason: string };
@@ -62,21 +64,35 @@ function modifierNames() {
   if (flags & 0x100000) found.push("command");
   return found;
 }
+function windowNumber(process, index) {
+  try {
+    const pid = process.unixId();
+    const at = process.windows[index].position();
+    const size = process.windows[index].size();
+    const listed = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, 0)));
+    const matches = listed.filter((item) => {
+      const bounds = item.kCGWindowBounds;
+      return item.kCGWindowOwnerPID === pid && item.kCGWindowLayer === 0 &&
+        bounds.X === at[0] && bounds.Y === at[1] && bounds.Width === size[0] && bounds.Height === size[1];
+    });
+    return matches.length === 1 ? String(matches[0].kCGWindowNumber) : null;
+  } catch (error) { return null; }
+}
 function frontWindow() {
   const front = Application("System Events").processes.whose({ frontmost: true })[0];
   let window = null;
   let subrole = null;
   try { window = front.windows[0].name(); } catch (error) {}
   try { subrole = front.windows[0].subrole(); } catch (error) {}
-  return { name: front.name(), window: window, subrole: subrole };
+  return { name: front.name(), window: window, subrole: subrole, number: windowNumber(front, 0) };
 }
 `;
 
-const frontmostScript = `ObjC.import("AppKit");${modifierNames}
+const frontmostScript = `ObjC.import("AppKit");ObjC.import("CoreGraphics");${modifierNames}
 const front = frontWindow();
-JSON.stringify({ name: front.name, window: front.window, subrole: front.subrole, modifiers: modifierNames() });`;
+JSON.stringify({ name: front.name, window: front.window, subrole: front.subrole, number: front.number, modifiers: modifierNames() });`;
 
-const cycleWindowsScript = `ObjC.import("AppKit");${modifierNames}
+const cycleWindowsScript = `ObjC.import("AppKit");ObjC.import("CoreGraphics");${modifierNames}
 const front = Application("System Events").processes.whose({ frontmost: true })[0];
 function listOf(read) {
   try { return read(); } catch (error) { return []; }
@@ -90,17 +106,21 @@ subroles.forEach((subrole, index) => {
 });
 const before = titles.length > 0 ? titles[0] : null;
 let raised = null;
+let landed = standard.length > 0 ? standard[0] : null;
 if (standard.length > 1) {
   const rearmost = standard[standard.length - 1];
   raised = titles[rearmost] === undefined ? null : titles[rearmost];
-  front.windows[rearmost].actions.byName("AXRaise").perform();
+  landed = rearmost;
 }
+const landedNumber = landed === null ? null : windowNumber(front, landed);
+if (raised !== null) front.windows[landed].actions.byName("AXRaise").perform();
 JSON.stringify({
   app: front.name(),
   windows: standard.length,
   raised: raised,
   before: before,
   after: standard.length > 1 ? raised : before,
+  landedNumber: landedNumber,
   modifiers: modifierNames(),
 });`;
 
@@ -170,6 +190,7 @@ function cycleReading(text: string): WindowCycleOutcome | undefined {
     raised: titleOf(field(parsed, "raised")),
     before: titleOf(field(parsed, "before")),
     after: titleOf(field(parsed, "after")),
+    landedNumber: titleOf(field(parsed, "landedNumber")),
     modifiers: names(field(parsed, "modifiers")),
   };
 }
@@ -198,6 +219,7 @@ export function realAppWindows(run: ProgramRun): RealAppWindows {
               typeof field(parsed, "subrole") === "string"
                 ? String(field(parsed, "subrole"))
                 : null,
+            windowNumber: titleOf(field(parsed, "number")),
             modifiers: names(field(parsed, "modifiers")),
           };
     },
