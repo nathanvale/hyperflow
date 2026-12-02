@@ -8,6 +8,7 @@ import {
   userMakesFullScreen,
   userMinimisesWindow,
   userOpensDocument,
+  userOpensWindow,
   userQuits,
   userSwitchesAway,
 } from "./fake-window-system.ts";
@@ -16,9 +17,10 @@ export function fakeParityWindows(): ParityWindows {
   const world = fakeWorld({
     front: "Finder",
     chromeProfiles: ["P1", "P2"],
+    newChromeWindowBounds: [0, 33, 1200, 800],
     apps: {
       [textEdit]: { running: false, reopen: "open-panel" },
-      [chromeApp]: { reopen: "restore-minimised" },
+      [chromeApp]: {},
     },
   });
   const system = fakeWindowSystem(world);
@@ -26,11 +28,11 @@ export function fakeParityWindows(): ParityWindows {
   const idOf = (label: string) => ids.get(label) ?? "";
   return {
     system,
-    open: async (app, label, profile) => {
+    open: (app, label, profile) => {
       if (app === chromeApp) {
-        const opened = await system.chrome.openProfile(profile ?? "P1");
-        ids.set(label, opened.done ? (opened.opened ?? "") : "");
+        ids.set(label, userOpensWindow(world, profile ?? "P1").id);
       } else ids.set(label, userOpensDocument(world, app, label).id);
+      return Promise.resolve();
     },
     close: (label) => Promise.resolve(userClosesWindow(world, idOf(label))),
     minimise: (label) =>

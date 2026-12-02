@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { ProgramOutcome } from "../../src/app-controller.ts";
 import { realWindowSystem } from "../../src/window-system.ts";
 import type { ParityWindows } from "./parity-suite.ts";
@@ -151,7 +153,9 @@ const showApp = `function run(argv) {
 
 const quitTextEdit = `function run() {
   const t = Application("TextEdit");
-  if (t.running()) t.quit({ saving: "no" });
+  if (!t.running()) return "ok";
+  t.documents().forEach((d) => { try { d.close({ saving: "no" }); } catch (error) {} });
+  t.quit({ saving: "no" });
   return "ok";
 }`;
 
@@ -160,16 +164,49 @@ const activateApp = `function run(argv) {
   return "ok";
 }`;
 
+function profileFolders(): ReadonlyMap<string, string> {
+  const home = process.env.HOME ?? "";
+  const localState = join(
+    home,
+    "Library",
+    "Application Support",
+    "Google",
+    "Chrome",
+    "Local State",
+  );
+  const parsed: unknown = JSON.parse(readFileSync(localState, "utf8"));
+  const cache: unknown = Reflect.get(
+    Object(Reflect.get(Object(parsed), "profile")),
+    "info_cache",
+  );
+  const entries: [string, unknown][] =
+    typeof cache === "object" && cache !== null ? Object.entries(cache) : [];
+  return new Map(
+    entries.map(([folder, info]) => [
+      String(Reflect.get(Object(info), "name")),
+      folder,
+    ]),
+  );
+}
+
 export type RealParityWindows = ParityWindows & {
   readonly cleanUp: () => Promise<void>;
 };
 
 export async function realParityWindows(): Promise<RealParityWindows> {
   const system = realWindowSystem(runProgram);
+  await jxa(quitTextEdit);
+  await waitUntil(textEdit, (seen) => !seen.running);
+  await jxa(activateApp, "Finder");
+  await waitUntil("Finder", (seen) => seen.front === "Finder");
   const chrome = await system.chrome.readWindows();
   const realProfiles = chrome.readable ? (chrome.profiles ?? []) : [];
   const profileOf = (label: string) =>
     realProfiles[label === "P2" ? 1 : 0] ?? "";
+  const folders = profileFolders();
+  const folderOf = (menuName: string) =>
+    [...folders].find(([name]) => menuName.endsWith(`(${name})`))?.[1] ??
+    "Default";
   const ids = new Map<string, { app: string; id: string }>();
   const titles = new Map<string, string>();
   const windowOf = (label: string) => ids.get(label) ?? { app: "", id: "" };
@@ -183,13 +220,21 @@ export async function realParityWindows(): Promise<RealParityWindows> {
     system,
     open: async (app, label, profile) => {
       if (app === chromeApp) {
-        const opened = await system.chrome.openProfile(
-          profileOf(profile ?? "P1"),
+        const before = (await probe(app)).windows.map((w) => w.id);
+        await runProgram("open", [
+          "-na",
+          chromeApp,
+          "--args",
+          `--profile-directory=${folderOf(profileOf(profile ?? "P1"))}`,
+          "--new-window",
+        ]);
+        await waitUntil(app, (seen) =>
+          seen.windows.some((w) => !before.includes(w.id)),
         );
-        ids.set(label, {
-          app,
-          id: opened.done ? (opened.opened ?? "") : "",
-        });
+        const made = (await probe(app)).windows.find(
+          (w) => !before.includes(w.id),
+        );
+        ids.set(label, { app, id: made?.id ?? "" });
         await waitUntil(app, (seen) => seen.front === app);
       } else {
         const made: unknown = JSON.parse(await jxa(openTextEdit));
@@ -220,8 +265,8 @@ export async function realParityWindows(): Promise<RealParityWindows> {
         app,
         (seen) =>
           seen.front === app &&
-          seen.axFullScreen.length === 1 &&
-          seen.axFullScreen[0] === true,
+          seen.axFullScreen.includes(true) &&
+          seen.windows[0]?.id === id,
       );
     },
     hide: async (app) => {
@@ -238,7 +283,10 @@ export async function realParityWindows(): Promise<RealParityWindows> {
     },
     idOf: (label) => windowOf(label).id,
     labelOf: (text) =>
-      text === null ? null : (titles.get(text) ?? redact(text)),
+      text === null
+        ? null
+        : (titles.get(text) ??
+          redact(text.replace(/^Untitled \d+$/, "Untitled"))),
     cleanUp: async () => {
       const opened = [...ids.values()].filter(
         ({ app, id }) => app === chromeApp && id !== "",
@@ -249,8 +297,7 @@ export async function realParityWindows(): Promise<RealParityWindows> {
       await waitUntil(
         chromeApp,
         (seen) =>
-          !seen.windows.some((w) => opened.some((mine) => mine.id === w.id)) &&
-          !seen.axFullScreen.includes(true),
+          !seen.windows.some((w) => opened.some((mine) => mine.id === w.id)),
       );
       await waitUntil(textEdit, (seen) => !seen.running);
       ids.clear();

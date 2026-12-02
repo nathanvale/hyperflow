@@ -13,6 +13,9 @@ const fullScreenSpaces = 100;
 const standardWindow = "AXStandardWindow";
 const chromeSuffix = " - Google Chrome – ";
 const openPanel = "Open";
+const newTab = "New tab";
+const fullScreenBounds = [0, 0, 1512, 982] as const;
+const minimisedSubrole = "AXDialog";
 
 export type FakeWindow = {
   readonly id: string;
@@ -24,7 +27,7 @@ export type FakeWindow = {
   bounds: readonly [number, number, number, number];
 };
 
-export type ReopenHabit = "new-window" | "open-panel" | "restore-minimised";
+export type ReopenHabit = "new-window" | "open-panel";
 
 export type FakeApp = {
   running: boolean;
@@ -41,6 +44,9 @@ export type FakeWorld = {
   modifiers: readonly string[];
   readonly chromeProfiles: readonly string[] | null;
   readonly chromeVersion: string;
+  readonly newChromeWindowBounds:
+    | readonly [number, number, number, number]
+    | undefined;
   nextId: number;
   nextSpace: number;
 };
@@ -67,6 +73,7 @@ export type FakeWorldSpec = {
   readonly space?: number;
   readonly modifiers?: readonly string[];
   readonly chromeProfiles?: readonly string[] | null;
+  readonly newChromeWindowBounds?: readonly [number, number, number, number];
   readonly apps?: Readonly<Record<string, FakeAppSpec>>;
 };
 
@@ -78,6 +85,7 @@ export function fakeWorld(spec: FakeWorldSpec = {}): FakeWorld {
     modifiers: spec.modifiers ?? [],
     chromeProfiles: spec.chromeProfiles ?? null,
     chromeVersion: "158.0",
+    newChromeWindowBounds: spec.newChromeWindowBounds,
     nextId: 1000,
     nextSpace: fullScreenSpaces,
   };
@@ -125,7 +133,13 @@ function addWindow(
     space:
       spec.space ??
       (world.space >= fullScreenSpaces ? desktopSpace : world.space),
-    bounds: spec.bounds ?? [world.nextId - 1000, 33, 1200, 800],
+    bounds: spec.bounds ??
+      (app === chrome ? world.newChromeWindowBounds : undefined) ?? [
+        world.nextId - 1000,
+        33,
+        1200,
+        800,
+      ],
   };
   const owner = appOf(world, app);
   owner.running = true;
@@ -184,18 +198,19 @@ function launch(world: FakeWorld, app: string) {
   owner.hidden = false;
   if (app === chrome)
     addWindow(world, app, {
-      tab: "New Tab",
+      tab: newTab,
       profile: owner.lastProfile ?? world.chromeProfiles?.[0] ?? "Default",
     });
-  else if (owner.reopen === "open-panel")
-    addWindow(world, app, { tab: openPanel });
-  else addWindow(world, app, { tab: "Untitled" });
+  else
+    addWindow(world, app, {
+      tab: owner.reopen === "open-panel" ? openPanel : "Untitled",
+    });
 }
 
 function reopen(world: FakeWorld, app: string) {
   const owner = appOf(world, app);
   const minimised = owner.windows.find((window) => window.minimised);
-  if (owner.reopen === "restore-minimised" && minimised !== undefined) {
+  if (minimised !== undefined) {
     minimised.minimised = false;
     minimised.space = world.space;
     bringForward(world, app, minimised);
@@ -207,7 +222,7 @@ function reopen(world: FakeWorld, app: string) {
     return;
   }
   addWindow(world, app, {
-    tab: "New Tab",
+    tab: newTab,
     ...(app === chrome
       ? {
           profile: owner.lastProfile ?? world.chromeProfiles?.[0] ?? "Default",
@@ -277,7 +292,12 @@ function frontmost(world: FakeWorld): FrontmostApp {
     readable: true,
     name: world.front,
     window: first === undefined ? null : axTitle(world, world.front, first),
-    windowSubrole: first === undefined ? null : first.subrole,
+    windowSubrole:
+      first === undefined
+        ? null
+        : first.minimised
+          ? minimisedSubrole
+          : first.subrole,
     modifiers: [...world.modifiers],
   };
 }
@@ -352,7 +372,19 @@ export function fakeWindowSystem(world: FakeWorld): WindowSystem {
         return Promise.resolve({ observed: true, done: true, after: title });
       },
       openProfile: (profile) => {
-        const window = addWindow(world, chrome, { tab: "New Tab", profile });
+        const existing = showingWindows(world, chrome).find(
+          (item) => item.profile === profile,
+        );
+        if (existing !== undefined) {
+          bringForward(world, chrome, existing);
+          return Promise.resolve({
+            observed: true,
+            done: false,
+            vanished: true,
+            failure: "Chrome could not open a window for that profile",
+          });
+        }
+        const window = addWindow(world, chrome, { tab: newTab, profile });
         bringForward(world, chrome, window);
         return Promise.resolve({
           observed: true,
@@ -366,12 +398,7 @@ export function fakeWindowSystem(world: FakeWorld): WindowSystem {
 }
 
 export function userOpensWindow(world: FakeWorld, profile: string): FakeWindow {
-  return userOpensDocument(
-    world,
-    chrome,
-    `Tab ${String(world.nextId + 1)}`,
-    profile,
-  );
+  return userOpensDocument(world, chrome, newTab, profile);
 }
 
 export function userOpensDocument(
@@ -423,9 +450,15 @@ export function userMinimisesWindow(world: FakeWorld, id: string): void {
 
 export function userMakesFullScreen(world: FakeWorld, id: string): void {
   const found = ownerOfWindow(world, id);
-  if (found === undefined || found.window.minimised) return;
+  if (
+    found === undefined ||
+    found.window.minimised ||
+    found.window.space >= fullScreenSpaces
+  )
+    return;
   world.nextSpace += 1;
   found.window.space = world.nextSpace;
+  found.window.bounds = fullScreenBounds;
   bringForward(world, found.name, found.window);
 }
 

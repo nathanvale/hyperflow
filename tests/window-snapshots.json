@@ -1,0 +1,199 @@
+{
+  "chrome-full-screen-and-other-space": {
+    "inFullScreen": [
+      {
+        "label": "c1",
+        "minimised": false,
+        "seen": "New tab - Google Chrome – P1",
+        "ambiguous": false
+      },
+      {
+        "label": "c2",
+        "minimised": false,
+        "seen": null,
+        "ambiguous": false
+      }
+    ],
+    "fromDesktop": [
+      {
+        "label": "c2",
+        "minimised": false,
+        "seen": "New tab - Google Chrome – P2",
+        "ambiguous": false
+      },
+      {
+        "label": "c1",
+        "minimised": false,
+        "seen": null,
+        "ambiguous": false
+      }
+    ],
+    "front": {
+      "app": "Google Chrome",
+      "window": "New tab - Google Chrome – P2",
+      "subrole": "AXStandardWindow"
+    }
+  },
+  "chrome-hidden": {
+    "hiddenInFront": false,
+    "running": true,
+    "activated": {
+      "app": "Google Chrome",
+      "window": "New tab - Google Chrome – P1",
+      "subrole": "AXStandardWindow"
+    }
+  },
+  "chrome-minimised-and-restored": {
+    "minimised": [
+      {
+        "label": "c1",
+        "minimised": true,
+        "seen": "New tab - Google Chrome – P1",
+        "ambiguous": false
+      }
+    ],
+    "restored": [
+      {
+        "label": "c1",
+        "minimised": false,
+        "seen": "New tab - Google Chrome – P1",
+        "ambiguous": false
+      }
+    ],
+    "front": {
+      "app": "Google Chrome",
+      "window": "New tab - Google Chrome – P1",
+      "subrole": "AXStandardWindow"
+    }
+  },
+  "chrome-one-window-per-profile-and-two-in-one": {
+    "opened": [
+      {
+        "label": "c3",
+        "minimised": false,
+        "seen": null,
+        "ambiguous": true
+      },
+      {
+        "label": "c2",
+        "minimised": false,
+        "seen": null,
+        "ambiguous": true
+      },
+      {
+        "label": "c1",
+        "minimised": false,
+        "seen": null,
+        "ambiguous": true
+      }
+    ],
+    "raised": [
+      {
+        "label": "c1",
+        "minimised": false,
+        "seen": null,
+        "ambiguous": true
+      },
+      {
+        "label": "c3",
+        "minimised": false,
+        "seen": null,
+        "ambiguous": true
+      },
+      {
+        "label": "c2",
+        "minimised": false,
+        "seen": null,
+        "ambiguous": true
+      }
+    ],
+    "front": {
+      "app": "Google Chrome",
+      "window": "New tab - Google Chrome – P1",
+      "subrole": "AXStandardWindow"
+    }
+  },
+  "textedit-full-screen": {
+    "inFullScreen": {
+      "app": "TextEdit",
+      "window": "w2",
+      "subrole": "AXStandardWindow"
+    },
+    "cycled": {
+      "succeeded": true,
+      "windows": 1,
+      "raised": null,
+      "after": "w2"
+    }
+  },
+  "textedit-hidden": {
+    "hiddenInFront": false,
+    "activated": {
+      "app": "TextEdit",
+      "window": "w1",
+      "subrole": "AXStandardWindow"
+    }
+  },
+  "textedit-no-windows": {
+    "before": {
+      "app": "TextEdit",
+      "window": null,
+      "subrole": null
+    },
+    "reopened": {
+      "app": "TextEdit",
+      "window": "Open",
+      "subrole": "AXStandardWindow"
+    }
+  },
+  "textedit-not-running": {
+    "launched": {
+      "app": "TextEdit",
+      "window": "Open",
+      "subrole": "AXStandardWindow"
+    }
+  },
+  "textedit-one-of-three-minimised": {
+    "before": {
+      "app": "TextEdit",
+      "window": "w3",
+      "subrole": "AXStandardWindow"
+    },
+    "cycled": {
+      "succeeded": true,
+      "windows": 2,
+      "raised": "w1",
+      "after": "w1"
+    }
+  },
+  "textedit-only-minimised": {
+    "before": {
+      "app": "TextEdit",
+      "window": "w1",
+      "subrole": "AXDialog"
+    },
+    "reopened": {
+      "app": "TextEdit",
+      "window": "w1",
+      "subrole": "AXStandardWindow"
+    }
+  },
+  "textedit-two-windows": {
+    "before": {
+      "app": "TextEdit",
+      "window": "w2",
+      "subrole": "AXStandardWindow"
+    },
+    "cycled": {
+      "succeeded": true,
+      "windows": 2,
+      "raised": "w1",
+      "after": "w1"
+    },
+    "after": {
+      "app": "TextEdit",
+      "window": "w1",
+      "subrole": "AXStandardWindow"
+    }
+  }
+}

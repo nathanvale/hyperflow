@@ -205,7 +205,6 @@ export async function replayPath(
       [chrome]: {
         running: false,
         launchProfile: "A",
-        reopen: "restore-minimised",
       },
     },
   });

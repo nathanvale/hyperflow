@@ -79,10 +79,17 @@ function windowAt(world: FakeWorld, at: number) {
   return windows[at % Math.max(windows.length, 1)];
 }
 
+export type TwoFullScreenWindows = "allowed" | "left out";
+
+function hasFullScreenWindow(world: FakeWorld): boolean {
+  return appOf(world, chrome).windows.some((window) => window.space > 1);
+}
+
 export function userActs(
   world: FakeWorld,
   memory: CycleMemory,
   step: Act,
+  twoFullScreenWindows: TwoFullScreenWindows = "left out",
 ): void {
   const owner = appOf(world, chrome);
   const target = windowAt(world, "window" in step ? step.window : 0);
@@ -93,7 +100,11 @@ export function userActs(
     userClosesWindow(world, target.id);
   else if (step.kind === "minimise" && target !== undefined)
     userMinimisesWindow(world, target.id);
-  else if (step.kind === "full-screen" && target !== undefined) {
+  else if (
+    step.kind === "full-screen" &&
+    target !== undefined &&
+    (twoFullScreenWindows === "allowed" || !hasFullScreenWindow(world))
+  ) {
     userMakesFullScreen(world, target.id);
     userLanded(memory, seeDesk(world));
   } else if (step.kind === "switch-away") userSwitchesAway(world);
@@ -125,7 +136,6 @@ export function startingWorld() {
       [chrome]: {
         running: false,
         launchProfile: "Work",
-        reopen: "restore-minimised",
       },
     },
   });

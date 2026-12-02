@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { fakeDesk } from "./support/fake-press.ts";
+import { appOf, chrome } from "./support/fake-window-system.ts";
 import {
   pressAndJudge,
   startingWorld,
@@ -73,6 +74,35 @@ test("after a restore, the next press moves on instead of revisiting it", async 
     userActs(desk.world, memory, { kind: "open", profile: 0 });
     await pressAndJudge(desk, memory);
     expect(seeDesk(desk.world).landed?.profile).toBe("Home");
+  } finally {
+    desk.dispose();
+  }
+});
+
+test.failing("with two full-screen Chrome windows, pressing visits both", async () => {
+  const desk = fakeDesk(startingWorld());
+  const memory = freshMemory();
+  const acts: readonly Act[] = [
+    press,
+    { kind: "full-screen", window: 0 },
+    press,
+    press,
+    { kind: "full-screen", window: 0 },
+  ];
+  try {
+    for (const step of acts)
+      if (step.kind === "press") await pressAndJudge(desk, memory);
+      else userActs(desk.world, memory, step, "allowed");
+    const showing = appOf(desk.world, chrome)
+      .windows.filter((window) => !window.minimised)
+      .map((window) => window.id);
+    const visited = new Set<string>();
+    for (let again = 0; again < 2 * showing.length + 3; again += 1) {
+      await desk.press("3");
+      const landed = seeDesk(desk.world).landed;
+      if (landed !== null) visited.add(landed.id);
+    }
+    expect(showing.filter((id) => !visited.has(id))).toEqual([]);
   } finally {
     desk.dispose();
   }
