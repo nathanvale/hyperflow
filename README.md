@@ -22,7 +22,7 @@ environment.
 | Slot | App in front? | Does |
 | --- | --- | --- |
 | One app | no | opens or activates it (`open -a`) |
-| One app | yes | steps to its next window (Option+N through System Events) |
+| One app | yes | raises its rearmost standard window (`AXRaise` through System Events); one window is left alone; no standard window fails with `DOMAIN_HYPERFLOW_APP_NO_WINDOWS` |
 | Several apps | none of them | opens all, and ends on the first |
 | Several apps | one of them | activates the next one, and wraps |
 | Finder | any | makes sure a window exists; steps windows when already in front |
@@ -85,16 +85,27 @@ line for each event, with the oldest files pruned when the folder is full.
 | --- | --- |
 | `press.start` | the command and the slot |
 | `press.program` | each program the press ran: `osascript` or `open`, its arguments, exit code, whether it timed out, duration in milliseconds, and stderr (first 1000 characters) |
-| `press.plan` | the apps in the slot, the frontmost app read, and the focus steps planned |
+| `press.plan` | the apps in the slot, the frontmost app and its front window read, the modifier keys held when the press ran, and the focus steps planned |
+| `press.cycle` | for a window cycle: the app, how many standard windows it has, the window raised, the front window title before and after, whether it changed, and the modifier keys held |
 | `press.result` | the cause code, the message and the whole duration |
 
 A press that is killed mid-way keeps the lines it already wrote, so a hang
 shows its last program with no `press.result`.
 
 `hyperflow slot presses --last 10` shows the latest press records, newest
-first, with the same fields. In plain output the kernel adds one line,
-`Diagnostics: <file>`, to stdout; that is the kernel's own trailer for any
-command that has the add-on.
+first, with the same fields.
+
+The "after" title is read 350 ms after the raise, because the title lags the switch.
+
+### Output
+
+The kernel prints a success message, then its data as JSON, then a
+`Diagnostics: <file>` trailer, all to stdout. A script runner that shows the
+last output line would show `}` or the trailer. So `bin/hyperflow slot focus`,
+without `--json`, prints only the human line on success, such as
+`Slot 3: cycle-windows (Google Chrome).`, and on failure prints the record line
+and then the cause line last, both to stderr, with the same exit code. Run
+`bun run start -- slot focus 3`, or add `--json`, for the full kernel output.
 
 Programs get a 3 second limit. When System Events does not answer in time, for
 example while a permission prompt waits, the press is refused with
@@ -119,15 +130,20 @@ program-runner.ts       │   runs osascript and open through the kernel's progr
 to a list of steps, so the press rules are tested without a Mac. The app
 controller is the only code that knows about `open` and `osascript`.
 
-### Why window cycling reuses the native shortcut
+### Why window cycling raises the rearmost window
 
-A press that finds its app already in front sends Option+N through System
-Events. macOS maps that to "Move focus to next window" (symbolic hotkey 27,
-remapped from Command+` to Option+N). That is the command the old script used,
-it needs no new dependency, and it follows macOS's own window order, including
-minimised windows. The Accessibility API route would need a native helper or a
-new dependency to do the same job, and would re-implement macOS's window
-ordering. Revisit it only if the native command stops being enough.
+The first version sent Option+N through System Events, which macOS maps to
+"Move focus to next window" (symbolic hotkey 27). From Raycast, with Caps Lock
+as Control, Nathan's key chord is still down when the script runs, so macOS can
+see Control+Option+N, which is not that shortcut, and nothing moves. A hand test
+showed the same: Option+N changed the window, Control+Option+N did not.
+
+Raising a window with the Accessibility action `AXRaise` does not depend on
+any held key. System Events lists an app's windows front to back, so raising the
+last standard, non-minimised window brings it to the front and the next press
+raises the one behind it. It needs no new dependency. An app with one window is
+left alone, and an app with no standard window is a named failure, not a silent
+success.
 
 ## Raycast
 

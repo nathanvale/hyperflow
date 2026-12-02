@@ -68,7 +68,7 @@ test("a window cycle refused by macOS keeps its stderr in the record and in the 
   const fixture = fixtureWith({
     slots: { "3": ["Google Chrome"] },
     frontmost: "Google Chrome",
-    keystrokeFailure: "osascript is not allowed to send keystrokes. (1002)",
+    cycleFailure: "osascript is not allowed to send keystrokes. (1002)",
   });
   expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
     exitCode: 3,
@@ -152,5 +152,71 @@ test("slot presses is empty before any press and ignores files that are not pres
   await fixture.run(["slot", "list"]);
   expect(await fixture.run(["slot", "presses"])).toMatchObject({
     data: { presses: [] },
+  });
+});
+
+test("a window cycle records the front window before and after, and the modifiers held", async () => {
+  const fixture = fixtureWith({
+    slots: { "3": ["Google Chrome"] },
+    frontmost: "Google Chrome",
+    windowBefore: "Tab A",
+    windowAfter: "Tab B",
+    modifiers: ["control"],
+  });
+  await fixture.run(["slot", "focus", "3"]);
+  const text = JSON.stringify(eventsOf(recordFiles(fixture)[0] ?? ""));
+  for (const fragment of [
+    '"event":"press.cycle"',
+    '"beforeWindow":"Tab A"',
+    '"afterWindow":"Tab B"',
+    '"windowChanged":true',
+    '"windows":2',
+    '"modifiers":["control"]',
+  ])
+    expect(text).toContain(fragment);
+  expect(text).toContain("Slot 3: cycle-windows (Google Chrome).");
+});
+
+test("a window cycle that leaves the window unchanged says so in the record", async () => {
+  const fixture = fixtureWith({
+    slots: { "3": ["Google Chrome"] },
+    frontmost: "Google Chrome",
+    windowBefore: "Tab A",
+  });
+  await fixture.run(["slot", "focus", "3"]);
+  expect(JSON.stringify(eventsOf(recordFiles(fixture)[0] ?? ""))).toContain(
+    '"windowChanged":false',
+  );
+});
+
+test("an app with one window is left alone and the press says so", async () => {
+  const fixture = fixtureWith({
+    slots: { "4": ["Claude"] },
+    frontmost: "Claude",
+    windowCount: 1,
+  });
+  expect(await fixture.run(["slot", "focus", "4"])).toMatchObject({
+    causeCode: "SUCCESS_COMPLETED",
+  });
+  const text = JSON.stringify(eventsOf(recordFiles(fixture)[0] ?? ""));
+  expect(text).toContain("Slot 4: Claude has one window.");
+  expect(text).toContain('"windowChanged":false');
+});
+
+test("an app with no standard window fails with its own cause and a record", async () => {
+  const fixture = fixtureWith({
+    slots: { "4": ["Claude"] },
+    frontmost: "Claude",
+    windowCount: 0,
+  });
+  expect(await fixture.run(["slot", "focus", "4"])).toMatchObject({
+    exitCode: 3,
+    causeCode: "DOMAIN_HYPERFLOW_APP_NO_WINDOWS",
+  });
+  expect(JSON.stringify(eventsOf(recordFiles(fixture)[0] ?? ""))).toContain(
+    "Claude has no standard window to cycle.",
+  );
+  expect(await fixture.run(["slot", "pending"])).toMatchObject({
+    data: { unfinished: [] },
   });
 });

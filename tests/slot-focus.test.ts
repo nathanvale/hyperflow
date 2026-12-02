@@ -37,7 +37,7 @@ test("an app that is already in front steps to its next window and is not opened
     causeCode: "SUCCESS_COMPLETED",
   });
   expect(fixture.log()).toHaveLength(1);
-  expect(fixture.log()[0]).toContain('keystroke "n" using {option down}');
+  expect(fixture.log()[0]).toContain("AXRaise");
 });
 
 test("pressing the same slot again keeps stepping through windows", async () => {
@@ -62,7 +62,7 @@ test("an app whose process has another name is recognised as in front", async ()
     frontmost: "Code",
   });
   await fixture.run(["slot", "focus", "2"]);
-  expect(fixture.log()[0]).toContain("keystroke");
+  expect(fixture.log()[0]).toContain("AXRaise");
 });
 
 test("a config can name a process for an app", async () => {
@@ -74,7 +74,7 @@ test("a config can name a process for an app", async () => {
     frontmost: "oddapp",
   });
   await fixture.run(["slot", "focus", "9"]);
-  expect(fixture.log()[0]).toContain("keystroke");
+  expect(fixture.log()[0]).toContain("AXRaise");
 });
 
 test("a slot with several apps opens them all and ends on the first", async () => {
@@ -113,7 +113,7 @@ test("Finder gets a window on every press, and steps windows when already in fro
   expect(lines).toHaveLength(3);
   expect(lines[0]).toContain("make new Finder window");
   expect(lines[1]).toContain("make new Finder window");
-  expect(lines[2]).toContain("keystroke");
+  expect(lines[2]).toContain("AXRaise");
 });
 
 test("an unknown slot is refused and points at slot list", async () => {

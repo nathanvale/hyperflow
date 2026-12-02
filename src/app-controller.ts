@@ -11,14 +11,34 @@ export type ProgramOutcome = {
   readonly durationMilliseconds: number;
 };
 
+type AppWindow = {
+  readonly name: string;
+  readonly window: string | null;
+};
+
+export type WindowCycleOutcome = {
+  readonly app: string | null;
+  readonly windows: number;
+  readonly raised: string | null;
+  readonly before: string | null;
+  readonly after: string | null;
+  readonly modifiers: readonly string[];
+};
+
 export type FocusStepResult = {
   readonly observed: boolean;
   readonly succeeded: boolean;
   readonly failure: string | undefined;
+  readonly cycle: WindowCycleOutcome | undefined;
 };
 
 export type FrontmostApp =
-  | { readonly readable: true; readonly name: string }
+  | {
+      readonly readable: true;
+      readonly name: string;
+      readonly window: string | null;
+      readonly modifiers: readonly string[];
+    }
   | { readonly readable: false; readonly reason: string };
 
 export type ProgramRun = (
@@ -31,11 +51,60 @@ export type AppController = {
   readonly perform: (step: FocusStep) => Promise<FocusStepResult>;
 };
 
-const frontmostScript =
-  'tell application "System Events" to name of first process whose frontmost is true';
+const modifierNames = `
+function modifierNames() {
+  const flags = Number($.NSEvent.modifierFlags);
+  const found = [];
+  if (flags & 0x20000) found.push("shift");
+  if (flags & 0x40000) found.push("control");
+  if (flags & 0x80000) found.push("option");
+  if (flags & 0x100000) found.push("command");
+  return found;
+}
+function frontWindow() {
+  const front = Application("System Events").processes.whose({ frontmost: true })[0];
+  let window = null;
+  try { window = front.windows[0].name(); } catch (error) {}
+  return { name: front.name(), window: window };
+}
+`;
 
-const cycleWindowsScript =
-  'tell application "System Events" to keystroke "n" using {option down}';
+const frontmostScript = `ObjC.import("AppKit");${modifierNames}
+const front = frontWindow();
+JSON.stringify({ name: front.name, window: front.window, modifiers: modifierNames() });`;
+
+const cycleWindowsScript = `ObjC.import("AppKit");
+ObjC.import("Foundation");${modifierNames}
+const front = Application("System Events").processes.whose({ frontmost: true })[0];
+const standard = [];
+for (const candidate of front.windows()) {
+  try {
+    if (
+      candidate.subrole() === "AXStandardWindow" &&
+      candidate.attributes.byName("AXMinimized").value() === false
+    )
+      standard.push(candidate);
+  } catch (error) {}
+}
+function frontTitle() {
+  try { return front.windows[0].name(); } catch (error) { return null; }
+}
+const before = frontTitle();
+let raised = null;
+if (standard.length > 1) {
+  const rearmost = standard[standard.length - 1];
+  try { raised = rearmost.name(); } catch (error) { raised = ""; }
+  rearmost.actions.byName("AXRaise").perform();
+  $.NSThread.sleepForTimeInterval(0.35);
+}
+JSON.stringify({
+  app: front.name(),
+  windows: standard.length,
+  raised: raised,
+  before: before,
+  after: frontTitle(),
+  modifiers: modifierNames(),
+});`;
 
 const restoreFinderScript = `tell application "Finder"
   if (count of Finder windows) is 0 then
@@ -59,33 +128,103 @@ export function problemWith(outcome: ProgramOutcome): string | undefined {
     : `exit ${String(outcome.exitCode)}`;
 }
 
+function field(value: unknown, key: string): unknown {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? Reflect.get(value, key)
+    : undefined;
+}
+
+function names(value: unknown): readonly string[] {
+  if (!Array.isArray(value)) return [];
+  const items: unknown[] = value;
+  const found: string[] = [];
+  for (const item of items) if (typeof item === "string") found.push(item);
+  return found;
+}
+
+function readingOf(value: unknown): AppWindow | null {
+  const name = field(value, "name");
+  if (typeof name !== "string" || name.length === 0) return null;
+  const window = field(value, "window");
+  return { name, window: typeof window === "string" ? window : null };
+}
+
+function json(text: string): unknown {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return parsed;
+  } catch {
+    return undefined;
+  }
+}
+
+function titleOf(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+function cycleReading(text: string): WindowCycleOutcome | undefined {
+  const parsed = json(text);
+  const windows = field(parsed, "windows");
+  if (typeof windows !== "number") return undefined;
+  return {
+    app: titleOf(field(parsed, "app")),
+    windows,
+    raised: titleOf(field(parsed, "raised")),
+    before: titleOf(field(parsed, "before")),
+    after: titleOf(field(parsed, "after")),
+    modifiers: names(field(parsed, "modifiers")),
+  };
+}
+
 export function appController(run: ProgramRun): AppController {
   return {
     async frontmostProcess() {
-      const outcome = await run("osascript", ["-e", frontmostScript]);
+      const outcome = await run("osascript", [
+        "-l",
+        "JavaScript",
+        "-e",
+        frontmostScript,
+      ]);
       const failure = problemWith(outcome);
-      const name = outcome.stdout.trim();
       if (failure !== undefined)
         return { readable: false, reason: `System Events: ${failure}` };
-      return name.length > 0
-        ? { readable: true, name }
-        : { readable: false, reason: "System Events named no app" };
+      const parsed = json(outcome.stdout.trim());
+      const reading = readingOf(parsed);
+      return reading === null
+        ? { readable: false, reason: "System Events named no app" }
+        : {
+            readable: true,
+            name: reading.name,
+            window: reading.window,
+            modifiers: names(field(parsed, "modifiers")),
+          };
     },
     async perform(step) {
       const outcome =
         step.kind === "activate"
           ? await run("open", ["-a", step.app])
-          : await run("osascript", [
-              "-e",
-              step.kind === "cycle-windows"
-                ? cycleWindowsScript
-                : restoreFinderScript,
-            ]);
+          : step.kind === "cycle-windows"
+            ? await run("osascript", [
+                "-l",
+                "JavaScript",
+                "-e",
+                cycleWindowsScript,
+              ])
+            : await run("osascript", ["-e", restoreFinderScript]);
       const failure = problemWith(outcome);
+      const cycle =
+        step.kind === "cycle-windows" && failure === undefined
+          ? cycleReading(outcome.stdout.trim())
+          : undefined;
+      const noWindows =
+        cycle?.windows === 0
+          ? "the app has no standard window to cycle"
+          : undefined;
       return {
         observed: outcome.observed,
-        succeeded: failure === undefined,
-        failure,
+        succeeded: failure === undefined && noWindows === undefined,
+        failure: failure ?? noWindows,
+        cycle,
       };
     },
   };

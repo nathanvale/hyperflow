@@ -15,6 +15,7 @@ export type PressRecord = {
 
 const argumentCharacters = 120;
 const stderrCharacters = 1_000;
+const stdoutCharacters = 600;
 
 export function pressRecord(diagnostics: DiagnosticsCapability): PressRecord {
   const began = Date.now();
@@ -39,6 +40,7 @@ export function pressRecord(diagnostics: DiagnosticsCapability): PressRecord {
           timedOut: outcome.timedOut,
           observed: outcome.observed,
           durationMilliseconds: outcome.durationMilliseconds,
+          stdout: outcome.stdout.trim().slice(0, stdoutCharacters),
           stderr: outcome.stderr.trim().slice(0, stderrCharacters),
           failure: failure ?? null,
         },
