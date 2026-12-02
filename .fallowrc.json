@@ -24,7 +24,11 @@
     "scripts/repository.ts",
     "scripts/process-runner.ts"
   ],
-  "entry": ["tests/cli.test.ts", "tests/support/loopback-connect-probe.ts"],
+  "entry": [
+    "tests/cli.test.ts",
+    "tests/support/loopback-connect-probe.ts",
+    "tests/support/chrome-fixture.ts"
+  ],
   "typeAware": {
     "enabled": true,
     "projects": ["tsconfig.json"],

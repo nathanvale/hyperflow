@@ -200,6 +200,13 @@ export function appController(run: ProgramRun): AppController {
           };
     },
     async perform(step) {
+      if (step.kind === "cycle-profiles")
+        return {
+          observed: true,
+          succeeded: false,
+          failure: "a profile cycle runs through the Chrome controller",
+          cycle: undefined,
+        };
       const outcome =
         step.kind === "activate"
           ? await run("open", ["-a", step.app])

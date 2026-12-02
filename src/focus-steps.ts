@@ -1,0 +1,130 @@
+import { appController } from "./app-controller.ts";
+import type { ProgramRun, WindowCycleOutcome } from "./app-controller.ts";
+import { chromeController } from "./chrome-controller.ts";
+import { pressLine } from "./press-line.ts";
+import type { FrontmostAfterPress } from "./press-line.ts";
+import type { PressRecord } from "./press-record.ts";
+import { cycleProfiles } from "./profile-cycle-run.ts";
+import type { FocusStep } from "./rules.ts";
+
+export type FocusStepsOutcome = {
+  readonly observed: boolean;
+  readonly succeeded: boolean;
+  readonly failure?: string | undefined;
+  readonly profilesUnreadable?: string | undefined;
+  readonly cycle?: WindowCycleOutcome | undefined;
+  readonly profileLine?: string | undefined;
+  readonly front?: FrontmostAfterPress | undefined;
+};
+
+export type ProfileCycleFolder = {
+  readonly folder: string;
+  readonly slot: string;
+};
+
+function recordCycle(record: PressRecord, cycle: WindowCycleOutcome): void {
+  record.event("press.cycle", {
+    app: cycle.app,
+    windows: cycle.windows,
+    raised: cycle.raised,
+    beforeWindow: cycle.before,
+    afterWindow: cycle.after,
+    windowChanged: cycle.windows > 1 && cycle.before !== cycle.after,
+    modifiers: [...cycle.modifiers],
+  });
+}
+
+async function profileStep(
+  run: ProgramRun,
+  record: PressRecord,
+  place: ProfileCycleFolder,
+): Promise<FocusStepsOutcome> {
+  const moved = await cycleProfiles(
+    chromeController(run),
+    place.folder,
+    place.slot,
+    record,
+  );
+  return moved.ok
+    ? { observed: true, succeeded: true, profileLine: moved.line }
+    : {
+        observed: moved.observed,
+        succeeded: false,
+        failure: moved.message,
+        profilesUnreadable: moved.unreadable ? moved.message : undefined,
+      };
+}
+
+export async function runFocusSteps(
+  steps: readonly FocusStep[],
+  run: ProgramRun,
+  record: PressRecord,
+  place: ProfileCycleFolder,
+): Promise<FocusStepsOutcome> {
+  const controller = appController(run);
+  let cycle: WindowCycleOutcome | undefined;
+  let profileLine: string | undefined;
+  for (const step of steps) {
+    if (step.kind === "cycle-profiles") {
+      const moved = await profileStep(run, record, place);
+      if (!moved.succeeded) return moved;
+      profileLine = moved.profileLine;
+      continue;
+    }
+    const outcome = await controller.perform(step);
+    if (outcome.cycle !== undefined) {
+      cycle = outcome.cycle;
+      recordCycle(record, cycle);
+    }
+    if (!outcome.succeeded)
+      return {
+        observed: outcome.observed,
+        succeeded: false,
+        failure: outcome.failure,
+        cycle,
+      };
+  }
+  if (cycle !== undefined || profileLine !== undefined)
+    return { observed: true, succeeded: true, cycle, profileLine };
+  const reading = await controller.frontmostProcess();
+  return {
+    observed: true,
+    succeeded: true,
+    front: reading.readable
+      ? { name: reading.name, window: reading.window }
+      : undefined,
+  };
+}
+
+export function pressProblem(
+  done: FocusStepsOutcome,
+  slot: string,
+  frontmost: string,
+) {
+  if (done.profilesUnreadable !== undefined)
+    return {
+      causeCode: "DOMAIN_HYPERFLOW_CHROME_PROFILES_UNREADABLE" as const,
+      message: `Chrome profiles could not be read: ${done.profilesUnreadable}`,
+    };
+  if (done.cycle?.windows === 0)
+    return {
+      causeCode: "DOMAIN_HYPERFLOW_APP_NO_WINDOWS" as const,
+      message: `${frontmost} has no standard window to cycle.`,
+    };
+  return {
+    causeCode: "DOMAIN_HYPERFLOW_SLOT_NOT_FOCUSED" as const,
+    message: `A step for slot ${slot} failed: ${done.failure ?? "unknown"}.`,
+  };
+}
+
+export function pressMessage(
+  slot: string,
+  done: FocusStepsOutcome,
+  steps: readonly FocusStep[],
+  frontmost: string,
+  processNames: ReadonlyMap<string, string>,
+): string {
+  return done.profileLine !== undefined
+    ? `Slot ${slot}: ${done.profileLine}`
+    : pressLine(slot, steps, frontmost, done.cycle, done.front, processNames);
+}

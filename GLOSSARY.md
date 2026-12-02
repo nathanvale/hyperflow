@@ -59,6 +59,14 @@ _Avoid_: stuck press
 The diagnostic file one press writes, one line for each event from the start of the press to its result, including each program the press ran with its exit code, stderr and time.
 _Avoid_: log, trace
 
+**Chrome profile**:
+A Google Chrome profile, with its own windows, that Chrome lists in its Profiles menu and names at the end of each window title.
+_Avoid_: Chrome account, Chrome user
+
+**Profile cycle**:
+A window cycle for a slot that opts in with `profiles`, which visits every window of the current Chrome profile before moving to the next profile, opening that profile's window from Chrome's Profiles menu when it has none. It is a kind of window cycle.
+_Avoid_: profile switch
+
 **Press line**:
 The one human line a press prints last, naming the slot, the app and the window it brought to the front. See also press record.
 _Avoid_: toast, banner

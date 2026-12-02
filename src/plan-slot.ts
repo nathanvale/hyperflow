@@ -97,6 +97,11 @@ export async function planSlot(
     frontmost: reading.name,
     window: reading.window,
     modifiers: reading.modifiers,
-    steps: planFocus(found.slot.apps, reading.name, found.map.processNames),
+    steps: planFocus(
+      found.slot.apps,
+      reading.name,
+      found.map.processNames,
+      found.slot.profiles,
+    ),
   };
 }

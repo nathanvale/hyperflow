@@ -1,0 +1,50 @@
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+
+type ChromeState = {
+  version: string | null;
+  profiles: string[] | null;
+  titles: string[];
+};
+
+const [stateFile = "", logFile = "", ...rest] = process.argv.slice(2);
+const script = rest[rest.indexOf("-e") + 1] ?? "";
+const argv = rest.slice(rest.indexOf("-e") + 2);
+const parsed: unknown = JSON.parse(readFileSync(stateFile, "utf8"));
+function strings(value: unknown): string[] | null {
+  return Array.isArray(value) ? value.map(String) : null;
+}
+
+const version: unknown = Reflect.get(Object(parsed), "version");
+const state: ChromeState = {
+  version: typeof version === "string" ? version : null,
+  profiles: strings(Reflect.get(Object(parsed), "profiles")),
+  titles: strings(Reflect.get(Object(parsed), "titles")) ?? [],
+};
+
+function save(after: string | null) {
+  writeFileSync(stateFile, JSON.stringify(state));
+  return JSON.stringify({ done: true, after });
+}
+
+if (script.includes("hyperflow-chrome-read")) {
+  process.stdout.write(JSON.stringify(state));
+} else if (script.includes("hyperflow-chrome-raise")) {
+  const [title = "", index = "0"] = argv;
+  const at =
+    state.titles[Number(index)] === title
+      ? Number(index)
+      : state.titles.lastIndexOf(title);
+  appendFileSync(logFile, `chrome raise ${title}\n`);
+  if (at < 0) process.stdout.write(JSON.stringify({ done: false }));
+  else {
+    const [moved = ""] = state.titles.splice(at, 1);
+    state.titles.unshift(moved);
+    process.stdout.write(save(moved));
+  }
+} else if (script.includes("hyperflow-chrome-open-profile")) {
+  const [profile = ""] = argv;
+  appendFileSync(logFile, `chrome open-profile ${profile}\n`);
+  const title = `New Tab - Google Chrome – ${profile}`;
+  state.titles.unshift(title);
+  process.stdout.write(save(title));
+}

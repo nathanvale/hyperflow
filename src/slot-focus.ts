@@ -1,6 +1,5 @@
 import { changing, station } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
-import { appController } from "./app-controller.ts";
 import {
   causes,
   noInput,
@@ -13,9 +12,8 @@ import { runProgramWith } from "./program-runner.ts";
 import type { ProgramSetup } from "./program-runner.ts";
 import type { SlotMapFolders } from "./slot-map-file.ts";
 import { openPress, planSlot } from "./plan-slot.ts";
-import type { WindowCycleOutcome } from "./app-controller.ts";
-import { pressLine } from "./press-line.ts";
-import type { FrontmostAfterPress } from "./press-line.ts";
+import { pressProblem, pressMessage, runFocusSteps } from "./focus-steps.ts";
+import type { FocusStepsOutcome } from "./focus-steps.ts";
 import type { FocusStep } from "./rules.ts";
 
 const identity = "hyperflow.slot-focus" as const;
@@ -33,6 +31,7 @@ export function slotFocus(
   folders: SlotMapFolders,
   programs: () => ProgramSetup,
   state: ReturnType<typeof stateAddon>,
+  profileMemoryFolder: string,
 ) {
   return changing({
     identity,
@@ -221,6 +220,29 @@ export function slotFocus(
         },
         independentObservable: "hyperflow.slot-focus:no-windows",
       }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_HYPERFLOW_CHROME_PROFILES_UNREADABLE",
+        trigger:
+          "A profile slot found no Profiles menu in Chrome, or no window title naming its profile.",
+        repairAction:
+          "Check that this Chrome version still shows a Profiles menu and the profile name in window titles, or remove profiles from the slot.",
+        guidance: {
+          handoff: {
+            owner: "human",
+            reason: "Chrome profiles could not be read.",
+            inspect: [
+              {
+                kind: "instruction",
+                text: "Run slot presses to see the Chrome version and reason, then remove profiles from the slot or update HyperFlow.",
+              },
+            ],
+          },
+        },
+        independentObservable:
+          "hyperflow.slot-focus:chrome-profiles-unreadable",
+      }),
     ],
     run: async (input, context) => {
       const stopped = () => context.signal.aborted;
@@ -242,10 +264,7 @@ export function slotFocus(
       let unreadable: string | undefined;
       let steps: readonly FocusStep[] = [];
       let frontmostName = "";
-      let cycle: WindowCycleOutcome | undefined;
-      let front: FrontmostAfterPress | undefined;
-      let succeeded = false;
-      let failure: string | undefined;
+      let done: FocusStepsOutcome = { observed: false, succeeded: false };
       const outcome = await state.transaction(
         context.state,
         {
@@ -278,47 +297,24 @@ export function slotFocus(
               step.kind === "activate" ? `activate ${step.app}` : step.kind,
             ),
           });
-          const ran = await transaction.record(
+          await transaction.record(
             "slot.focus",
             async (recorded) => {
-              const controller = appController(
+              done = await runFocusSteps(
+                steps,
                 runProgramWith(
                   (request) => context.programs.domain(recorded).start(request),
                   programs(),
                   stopped,
                   record,
                 ),
+                record,
+                { folder: profileMemoryFolder, slot: input.slot },
               );
-              for (const step of steps) {
-                const stepOutcome = await controller.perform(step);
-                if (stepOutcome.cycle !== undefined) {
-                  cycle = stepOutcome.cycle;
-                  record.event("press.cycle", {
-                    app: cycle.app,
-                    windows: cycle.windows,
-                    raised: cycle.raised,
-                    beforeWindow: cycle.before,
-                    afterWindow: cycle.after,
-                    windowChanged:
-                      cycle.windows > 1 && cycle.before !== cycle.after,
-                    modifiers: [...cycle.modifiers],
-                  });
-                }
-                if (!stepOutcome.succeeded) {
-                  failure = stepOutcome.failure;
-                  return { observed: stepOutcome.observed, succeeded: false };
-                }
-              }
-              if (cycle === undefined) {
-                const reading = await controller.frontmostProcess();
-                if (reading.readable)
-                  front = { name: reading.name, window: reading.window };
-              }
-              return { observed: true, succeeded: true };
+              return { observed: done.observed, succeeded: done.succeeded };
             },
             (result) => Promise.resolve(result.observed),
           );
-          succeeded = ran.succeeded;
         },
       );
       if (outcome.kind !== "ran") {
@@ -381,39 +377,21 @@ export function slotFocus(
             transaction: outcome.proof,
           },
         );
-      if (!succeeded && cycle?.windows === 0)
+      if (!done.succeeded) {
+        const failed = pressProblem(done, input.slot, frontmostName);
         return answer(
-          {
-            commandIdentity: identity,
-            causeCode: "DOMAIN_HYPERFLOW_APP_NO_WINDOWS",
-          },
-          {
-            message: `${frontmostName} has no standard window to cycle.`,
-            data: null,
-            transaction: outcome.proof,
-          },
+          { commandIdentity: identity, causeCode: failed.causeCode },
+          { message: failed.message, data: null, transaction: outcome.proof },
         );
-      if (!succeeded)
-        return answer(
-          {
-            commandIdentity: identity,
-            causeCode: "DOMAIN_HYPERFLOW_SLOT_NOT_FOCUSED",
-          },
-          {
-            message: `A step for slot ${input.slot} failed: ${failure ?? "unknown"}.`,
-            data: null,
-            transaction: outcome.proof,
-          },
-        );
+      }
       return answer(
         { commandIdentity: identity, causeCode: succeededCompleted },
         {
-          message: pressLine(
+          message: pressMessage(
             input.slot,
+            done,
             steps,
             frontmostName,
-            cycle,
-            front,
             found.map.processNames,
           ),
           data: { slot: input.slot, steps: steps.length },
