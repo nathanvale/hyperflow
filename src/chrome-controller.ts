@@ -112,7 +112,10 @@ function run(argv) {
   }
   if (windows.length <= before) return JSON.stringify({ purpose, done: false });
   let opened = null;
-  try { opened = String(Application("Google Chrome").windows[0].id()); } catch (error) {}
+  try {
+    const front = Application("Google Chrome").windows[0];
+    if (windows[0].title.startsWith(front.name() + " - Google Chrome")) opened = String(front.id());
+  } catch (error) {}
   return JSON.stringify({ purpose, done: true, after: windows[0].title, opened });
 }`;
 
