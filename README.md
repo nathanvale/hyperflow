@@ -121,7 +121,7 @@ shows its last program with no `press.result`.
 `hyperflow slot presses --last 10` shows the latest press records, newest
 first, with the same fields.
 
-The "after" title is read 350 ms after the raise, because the title lags the switch.
+The "after" title is the title of the window the press raised, so a press does not wait for the window title to settle.
 
 ### Output
 

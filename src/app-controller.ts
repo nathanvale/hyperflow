@@ -73,36 +73,31 @@ const frontmostScript = `ObjC.import("AppKit");${modifierNames}
 const front = frontWindow();
 JSON.stringify({ name: front.name, window: front.window, modifiers: modifierNames() });`;
 
-const cycleWindowsScript = `ObjC.import("AppKit");
-ObjC.import("Foundation");${modifierNames}
+const cycleWindowsScript = `ObjC.import("AppKit");${modifierNames}
 const front = Application("System Events").processes.whose({ frontmost: true })[0];
+function listOf(read) {
+  try { return read(); } catch (error) { return []; }
+}
+const subroles = listOf(() => front.windows.subrole());
+const minimised = listOf(() => front.windows.attributes.byName("AXMinimized").value());
+const titles = listOf(() => front.windows.name());
 const standard = [];
-for (const candidate of front.windows()) {
-  try {
-    if (
-      candidate.subrole() === "AXStandardWindow" &&
-      candidate.attributes.byName("AXMinimized").value() === false
-    )
-      standard.push(candidate);
-  } catch (error) {}
-}
-function frontTitle() {
-  try { return front.windows[0].name(); } catch (error) { return null; }
-}
-const before = frontTitle();
+subroles.forEach((subrole, index) => {
+  if (subrole === "AXStandardWindow" && minimised[index] === false) standard.push(index);
+});
+const before = titles.length > 0 ? titles[0] : null;
 let raised = null;
 if (standard.length > 1) {
   const rearmost = standard[standard.length - 1];
-  try { raised = rearmost.name(); } catch (error) { raised = ""; }
-  rearmost.actions.byName("AXRaise").perform();
-  $.NSThread.sleepForTimeInterval(0.35);
+  raised = titles[rearmost] === undefined ? null : titles[rearmost];
+  front.windows[rearmost].actions.byName("AXRaise").perform();
 }
 JSON.stringify({
   app: front.name(),
   windows: standard.length,
   raised: raised,
   before: before,
-  after: frontTitle(),
+  after: standard.length > 1 ? raised : before,
   modifiers: modifierNames(),
 });`;
 
