@@ -3,7 +3,7 @@ import { titleProfile } from "./profile-cycle.ts";
 import type { ChromeWindows } from "./profile-cycle.ts";
 import {
   readChrome,
-  recordOpenedWindow,
+  recordProfileWindow,
   withWindowProfile,
 } from "./profile-cycle-run.ts";
 import type { ChromeRead } from "./profile-cycle-run.ts";
@@ -87,7 +87,7 @@ async function bringForward(
   }
   if (reading.profiles?.includes(target) !== true) return missed;
   const opened = await chrome.openProfile(target);
-  recordOpenedWindow(record, opened);
+  recordProfileWindow(record, opened);
   return broughtBy("opened", opened, missed);
 }
 

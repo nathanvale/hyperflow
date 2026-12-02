@@ -72,7 +72,7 @@ export function withWindowProfile(
     : { ...known, [opened]: profile };
 }
 
-export function recordOpenedWindow(
+export function recordProfileWindow(
   record: PressRecord,
   step: ChromeStep,
 ): void {
@@ -108,7 +108,7 @@ async function takeMove(
       move.title,
     );
   const step = await chrome.openProfile(move.profile);
-  recordOpenedWindow(record, step);
+  recordProfileWindow(record, step);
   return step;
 }
 
