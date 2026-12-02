@@ -20,6 +20,41 @@ function listedWindow(
   };
 }
 
+function jxaAppWindows(
+  front: unknown,
+  readListed: () => readonly SystemWindow[],
+) {
+  return realAppWindows((tool, args): Promise<ProgramOutcome> => {
+    const script = args[args.length - 1] ?? "";
+    const output: unknown = runInNewContext(script, {
+      ObjC: {
+        import: () => undefined,
+        castRefToObject: (value: unknown) => value,
+        deepUnwrap: (value: unknown) => value,
+      },
+      $: {
+        NSEvent: { modifierFlags: 0 },
+        kCGWindowListOptionOnScreenOnly: 1,
+        kCGWindowListExcludeDesktopElements: 2,
+        CGWindowListCopyWindowInfo: readListed,
+      },
+      Application: () => ({
+        processes: {
+          whose: () => [front],
+        },
+      }),
+    });
+    return Promise.resolve({
+      observed: tool === "osascript",
+      exitCode: 0,
+      stdout: typeof output === "string" ? output : "",
+      stderr: "",
+      timedOut: false,
+      durationMilliseconds: 1,
+    });
+  });
+}
+
 function runCycleScript(options: {
   readonly count: number;
   readonly readTitles: () => readonly (string | null)[];
@@ -65,36 +100,7 @@ function runCycleScript(options: {
     unixId: () => pid,
     windows,
   };
-  const appWindows = realAppWindows((tool, args): Promise<ProgramOutcome> => {
-    const script = args[args.length - 1] ?? "";
-    const output: unknown = runInNewContext(script, {
-      ObjC: {
-        import: () => undefined,
-        castRefToObject: (value: unknown) => value,
-        deepUnwrap: (value: unknown) => value,
-      },
-      $: {
-        NSEvent: { modifierFlags: 0 },
-        kCGWindowListOptionOnScreenOnly: 1,
-        kCGWindowListExcludeDesktopElements: 2,
-        CGWindowListCopyWindowInfo: () => listed,
-      },
-      Application: () => ({
-        processes: {
-          whose: () => [front],
-        },
-      }),
-    });
-    return Promise.resolve({
-      observed: tool === "osascript",
-      exitCode: 0,
-      stdout: typeof output === "string" ? output : "",
-      stderr: "",
-      timedOut: false,
-      durationMilliseconds: 1,
-    });
-  });
-  return appWindows
+  return jxaAppWindows(front, () => listed)
     .perform({ kind: "cycle-windows" })
     .then((result) => ({ result, raised }));
 }
@@ -146,5 +152,82 @@ test("window cycling does not raise when there is only one standard window", asy
     succeeded: true,
     raised: [],
     landedNumber: "2000",
+  });
+});
+
+function runFrontmostScript(options: {
+  readonly readMinimised: () => readonly boolean[];
+  readonly readListed: () => readonly SystemWindow[];
+}) {
+  const windows: Record<number | string, unknown> = {
+    0: {
+      name: () => "",
+      subrole: () => "AXUnknown",
+    },
+    position: () => [[0, 0]],
+    size: () => [[1512, 982]],
+    attributes: {
+      byName: () => ({
+        value: options.readMinimised,
+      }),
+    },
+  };
+  const front = {
+    name: () => "Google Chrome",
+    unixId: () => pid,
+    windows,
+  };
+  return jxaAppWindows(front, options.readListed).frontmostProcess();
+}
+
+test("frontmost window bounds survive when the CoreGraphics window list throws", async () => {
+  const reading = await runFrontmostScript({
+    readMinimised: () => [false],
+    readListed: () => {
+      throw new Error("CoreGraphics unavailable");
+    },
+  });
+  expect(reading).toEqual({
+    readable: true,
+    name: "Google Chrome",
+    window: "",
+    windowSubrole: "AXUnknown",
+    windowNumber: null,
+    windowBounds: "0,0,1512,982",
+    modifiers: [],
+  });
+});
+
+test("frontmost window bounds survive when reading AXMinimized throws", async () => {
+  const reading = await runFrontmostScript({
+    readMinimised: () => {
+      throw new Error("AXMinimized unavailable");
+    },
+    readListed: () => [listedWindow(2000, 0, 0, 1512, 982)],
+  });
+  expect(reading).toEqual({
+    readable: true,
+    name: "Google Chrome",
+    window: "",
+    windowSubrole: "AXUnknown",
+    windowNumber: "2000",
+    windowBounds: "0,0,1512,982",
+    modifiers: [],
+  });
+});
+
+test("frontmost window bounds are null when the window is minimised", async () => {
+  const reading = await runFrontmostScript({
+    readMinimised: () => [true],
+    readListed: () => [listedWindow(2000, 0, 0, 1512, 982)],
+  });
+  expect(reading).toEqual({
+    readable: true,
+    name: "Google Chrome",
+    window: "",
+    windowSubrole: "AXUnknown",
+    windowNumber: null,
+    windowBounds: null,
+    modifiers: [],
   });
 });

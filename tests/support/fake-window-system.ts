@@ -176,6 +176,16 @@ function focusWindow(owner: FakeApp, window: FakeWindow) {
   if (window.profile !== null) owner.lastProfile = window.profile;
 }
 
+function moveFullScreenChromeBehind(world: FakeWorld) {
+  if (world.space >= fullScreenSpaces) return;
+  const browser = appOf(world, chrome);
+  const away = (w: FakeWindow) => isFullScreen(w) && w.space !== world.space;
+  browser.windows = [
+    ...browser.windows.filter((w) => !away(w)),
+    ...browser.windows.filter(away),
+  ];
+}
+
 function bringForward(world: FakeWorld, app: string, window?: FakeWindow) {
   const owner = appOf(world, app);
   owner.hidden = false;
@@ -185,14 +195,7 @@ function bringForward(world: FakeWorld, app: string, window?: FakeWindow) {
     focusWindow(owner, key);
     world.space = key.space;
   }
-  if (app !== chrome && world.space < fullScreenSpaces) {
-    const browser = appOf(world, chrome);
-    const away = (w: FakeWindow) => isFullScreen(w) && w.space !== world.space;
-    browser.windows = [
-      ...browser.windows.filter((w) => !away(w)),
-      ...browser.windows.filter(away),
-    ];
-  }
+  if (app !== chrome) moveFullScreenChromeBehind(world);
 }
 
 function defaultWindowSpec(
@@ -288,9 +291,7 @@ function restoreFinder(world: FakeWorld): FocusStepResult {
   return done;
 }
 
-function isFullScreen(w: FakeWindow): boolean {
-  return w.space >= fullScreenSpaces;
-}
+const isFullScreen = (w: FakeWindow) => w.space >= fullScreenSpaces;
 
 function frontmost(world: FakeWorld): FrontmostApp {
   const first = axWindows(world, world.front)[0];
@@ -472,6 +473,7 @@ export function userMakesFullScreen(world: FakeWorld, id: string): void {
 export function userSwitchesAway(world: FakeWorld): void {
   world.front = "Finder";
   world.space = desktopSpace;
+  moveFullScreenChromeBehind(world);
 }
 
 export function userHides(world: FakeWorld, app: string): void {
@@ -479,9 +481,8 @@ export function userHides(world: FakeWorld, app: string): void {
   if (world.front === app) world.front = "Finder";
   world.space = desktopSpace;
 }
-export function userHidesChrome(world: FakeWorld): void {
+export const userHidesChrome = (world: FakeWorld): void =>
   userHides(world, chrome);
-}
 export function userQuits(world: FakeWorld, app: string): void {
   const owner = appOf(world, app);
   owner.running = false;
@@ -489,9 +490,8 @@ export function userQuits(world: FakeWorld, app: string): void {
   owner.windows = [];
   if (world.front === app) world.front = "Finder";
 }
-export function userQuitsChrome(world: FakeWorld): void {
+export const userQuitsChrome = (world: FakeWorld): void =>
   userQuits(world, chrome);
-}
 export function userBringsForward(world: FakeWorld, id: string): void {
   const found = ownerOfWindow(world, id);
   if (found === undefined || found.window.minimised) return;

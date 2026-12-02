@@ -37,6 +37,18 @@ async function front(desk: ParityWindows) {
     : { unreadable: true };
 }
 
+async function frontWithBounds(desk: ParityWindows) {
+  const reading = await desk.system.frontmost();
+  return reading.readable
+    ? {
+        app: reading.name,
+        window: desk.labelOf(reading.window),
+        subrole: reading.windowSubrole,
+        hasBounds: typeof reading.windowBounds === "string",
+      }
+    : { unreadable: true };
+}
+
 async function cycle(desk: ParityWindows) {
   const done = await desk.system.perform({ kind: "cycle-windows" });
   return {
@@ -191,6 +203,23 @@ export const parityCases: readonly ParityCase[] = [
         inFullScreen,
         fromDesktop: await ownChromeWindows(desk, ["c1", "c2"]),
         front: await front(desk),
+      };
+    },
+  },
+  {
+    name: "chrome-full-screen-switch-away",
+    apps: [chromeApp],
+    run: async (desk) => {
+      await desk.open(chromeApp, "c1", "P1");
+      await desk.open(chromeApp, "c2", "P2");
+      await desk.fullScreen("c1");
+      const frontInFullScreen = await frontWithBounds(desk);
+      const inFullScreen = await ownChromeWindows(desk, ["c1", "c2"]);
+      await desk.switchAway();
+      return {
+        frontInFullScreen,
+        inFullScreen,
+        afterSwitchAway: await ownChromeWindows(desk, ["c1", "c2"]),
       };
     },
   },

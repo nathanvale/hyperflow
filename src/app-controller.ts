@@ -112,15 +112,27 @@ function modifierNames() {
 }
 ${windowNumberAt.toString()}
 function windowIdentity(process, index) {
+  let positions = null;
+  let sizes = null;
+  let bounds = null;
   try {
-    const positions = process.windows.position();
-    const sizes = process.windows.size();
-    const minimised = process.windows.attributes.byName("AXMinimized").value();
+    positions = process.windows.position();
+    sizes = process.windows.size();
+    const at = positions[index];
+    const size = sizes[index];
+    if (at !== undefined && size !== undefined) bounds = [at[0], at[1], size[0], size[1]];
+  } catch (error) {}
+  let minimised = [];
+  try {
+    minimised = process.windows.attributes.byName("AXMinimized").value();
+  } catch (error) {}
+  if (minimised[index] === true) bounds = null;
+  if (positions === null || sizes === null) return { number: null, bounds: bounds };
+  try {
     const frames = positions.map((at, at_index) => minimised[at_index] === true ? null : [at[0], at[1], sizes[at_index][0], sizes[at_index][1]]);
-    const frame = frames[index] === undefined ? null : frames[index];
     const listed = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, 0)));
-    return { number: windowNumberAt(listed, process.unixId(), frames, index), bounds: frame };
-  } catch (error) { return { number: null, bounds: null }; }
+    return { number: windowNumberAt(listed, process.unixId(), frames, index), bounds: bounds };
+  } catch (error) { return { number: null, bounds: bounds }; }
 }
 function windowNumber(process, index) {
   return windowIdentity(process, index).number;

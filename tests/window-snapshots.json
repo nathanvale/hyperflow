@@ -34,6 +34,43 @@
       "subrole": "AXStandardWindow"
     }
   },
+  "chrome-full-screen-switch-away": {
+    "_source": "Taken from press records (2026-12-02 22:38Z) until HYPERFLOW_CAPTURE=1 replaces it. System Events frontmost() reads an empty window title and subrole AXUnknown for a full-screen Chrome window, while chrome.readWindows() reads the full window title from process.windows.name().",
+    "frontInFullScreen": {
+      "app": "Google Chrome",
+      "window": "",
+      "subrole": "AXUnknown",
+      "hasBounds": true
+    },
+    "inFullScreen": [
+      {
+        "label": "c1",
+        "minimised": false,
+        "seen": "New tab - Google Chrome – P1",
+        "ambiguous": false
+      },
+      {
+        "label": "c2",
+        "minimised": false,
+        "seen": null,
+        "ambiguous": false
+      }
+    ],
+    "afterSwitchAway": [
+      {
+        "label": "c2",
+        "minimised": false,
+        "seen": "New tab - Google Chrome – P2",
+        "ambiguous": false
+      },
+      {
+        "label": "c1",
+        "minimised": false,
+        "seen": null,
+        "ambiguous": false
+      }
+    ]
+  },
   "chrome-hidden": {
     "hiddenInFront": false,
     "running": true,
