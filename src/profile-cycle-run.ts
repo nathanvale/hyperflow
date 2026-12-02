@@ -1,4 +1,4 @@
-import type { ChromeController } from "./chrome-controller.ts";
+import type { ChromeController, ChromeStep } from "./chrome-controller.ts";
 import {
   chromeWindowsFrom,
   planProfileMove,
@@ -72,6 +72,17 @@ export function withWindowProfile(
     : { ...known, [opened]: profile };
 }
 
+export function recordOpenedWindow(
+  record: PressRecord,
+  step: ChromeStep,
+): void {
+  if (step.done)
+    record.event("press.opened-window", {
+      window: step.opened ?? null,
+      unrecorded: step.unrecorded ?? null,
+    });
+}
+
 function landedOn(
   move: ProfileMove,
   reading: ChromeWindows,
@@ -81,6 +92,24 @@ function landedOn(
   const id =
     move.kind === "restore" ? reading.minimisedIds[move.index] : opened;
   return id === undefined ? [] : [id];
+}
+
+async function takeMove(
+  chrome: ChromeController,
+  reading: ChromeWindows,
+  move: ProfileMove,
+  record: PressRecord,
+): Promise<ChromeStep> {
+  if (move.kind === "raise")
+    return chrome.raiseWindow(reading.ids[move.index] ?? "", move.title);
+  if (move.kind === "restore")
+    return chrome.restoreWindow(
+      reading.minimisedIds[move.index] ?? "",
+      move.title,
+    );
+  const step = await chrome.openProfile(move.profile);
+  recordOpenedWindow(record, step);
+  return step;
 }
 
 async function planAndRaise(
@@ -113,15 +142,7 @@ async function planAndRaise(
       empty: reading.minimised.length === 0,
       message: "Google Chrome has no standard window to cycle",
     };
-  const step =
-    move.kind === "raise"
-      ? await chrome.raiseWindow(reading.ids[move.index] ?? "", move.title)
-      : move.kind === "restore"
-        ? await chrome.restoreWindow(
-            reading.minimisedIds[move.index] ?? "",
-            move.title,
-          )
-        : await chrome.openProfile(move.profile);
+  const step = await takeMove(chrome, reading, move, record);
   if (step.done)
     return {
       kind: "raised",

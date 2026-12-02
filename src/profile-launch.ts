@@ -1,7 +1,11 @@
 import type { ChromeController, ChromeStep } from "./chrome-controller.ts";
 import { titleProfile } from "./profile-cycle.ts";
 import type { ChromeWindows } from "./profile-cycle.ts";
-import { readChrome, withWindowProfile } from "./profile-cycle-run.ts";
+import {
+  readChrome,
+  recordOpenedWindow,
+  withWindowProfile,
+} from "./profile-cycle-run.ts";
 import type { ChromeRead } from "./profile-cycle-run.ts";
 import {
   readProfileCycleState,
@@ -58,6 +62,7 @@ async function bringForward(
   chrome: ChromeController,
   reading: ChromeWindows,
   target: string | null,
+  record: PressRecord,
 ): Promise<BroughtForward> {
   const front = reading.titles[0] ?? null;
   const owners = reading.titles.map(titleProfile);
@@ -81,7 +86,9 @@ async function bringForward(
     return broughtBy("restored", step, missed);
   }
   if (reading.profiles?.includes(target) !== true) return missed;
-  return broughtBy("opened", await chrome.openProfile(target), missed);
+  const opened = await chrome.openProfile(target);
+  recordOpenedWindow(record, opened);
+  return broughtBy("opened", opened, missed);
 }
 
 export async function profileLaunch(
@@ -99,7 +106,7 @@ export async function profileLaunch(
     (await readProfileCycleState(stateFolder, slot))?.profile ?? null;
   const target = last ?? reading.profiles?.[0] ?? null;
   const launchedProfile = titleProfile(reading.titles[0] ?? "");
-  const moved = await bringForward(chrome, reading, target);
+  const moved = await bringForward(chrome, reading, target, record);
   record.event("press.launch", {
     lastProfile: last,
     target,

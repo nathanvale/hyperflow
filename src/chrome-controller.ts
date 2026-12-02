@@ -99,24 +99,26 @@ function run(argv) {
 }`;
 
 const openProfileScript = `ObjC.import("Foundation");${chromeWindows}
+function windowIds() {
+  try { return Application("Google Chrome").windows.id().map(String); } catch (error) { return null; }
+}
 function run(argv) {
   const purpose = "hyperflow-chrome-open-profile";
   const process = chromeProcess();
-  const before = standardWindows(process).length;
+  const shown = standardWindows(process).length;
+  const before = windowIds();
   process.menuBars[0].menuBarItems.byName("Profiles").menus[0].menuItems.byName(argv[0]).click();
   const began = Date.now();
   let windows = standardWindows(process);
-  while (windows.length <= before && Date.now() - began < 1500) {
+  let now = windowIds();
+  const grew = () => windows.length > shown && (before === null || now === null || now.length > before.length);
+  while (!grew() && Date.now() - began < 1500) {
     $.NSThread.sleepForTimeInterval(0.1);
     windows = standardWindows(process);
+    now = windowIds();
   }
-  if (windows.length <= before) return JSON.stringify({ purpose, done: false });
-  let opened = null;
-  try {
-    const front = Application("Google Chrome").windows[0];
-    if (windows[0].title.startsWith(front.name() + " - Google Chrome")) opened = String(front.id());
-  } catch (error) {}
-  return JSON.stringify({ purpose, done: true, after: windows[0].title, opened });
+  if (windows.length <= shown) return JSON.stringify({ purpose, done: false });
+  return JSON.stringify({ purpose, done: true, after: windows[0].title, before, now });
 }`;
 
 const raiseScript = `
@@ -146,6 +148,7 @@ export type ChromeStep =
       readonly done: true;
       readonly after: string | null;
       readonly opened?: string;
+      readonly unrecorded?: string;
     }
   | {
       readonly observed: boolean;
@@ -265,19 +268,33 @@ function stepOf(outcome: ProgramOutcome, action: string): ChromeStep {
     };
   const value = parsed(outcome);
   const after = field(value, "after");
-  const opened = field(value, "opened");
   return field(value, "done") === true
     ? {
         observed: true,
         done: true,
         after: typeof after === "string" ? after : null,
-        ...(typeof opened === "string" ? { opened } : {}),
       }
     : {
         observed: true,
         done: false,
         vanished: true,
         failure: `Chrome could not ${action}`,
+      };
+}
+
+function openedWindow(
+  value: unknown,
+): { readonly opened: string } | { readonly unrecorded: string } {
+  const before = texts(field(value, "before"));
+  const now = texts(field(value, "now"));
+  if (before === null || now === null)
+    return { unrecorded: "Chrome's window ids could not be read" };
+  const created = now.filter((id) => !before.includes(id));
+  const [only] = created;
+  return created.length === 1 && only !== undefined
+    ? { opened: only }
+    : {
+        unrecorded: `${String(created.length)} new windows appeared after the profile click`,
       };
 }
 
@@ -293,10 +310,9 @@ export function chromeController(run: ProgramRun): ChromeController {
       return chromeWindowsRead(parsed(outcome));
     },
     async openProfile(profile) {
-      return stepOf(
-        await script(openProfileScript, [profile]),
-        "open a window for that profile",
-      );
+      const outcome = await script(openProfileScript, [profile]);
+      const step = stepOf(outcome, "open a window for that profile");
+      return step.done ? { ...step, ...openedWindow(parsed(outcome)) } : step;
     },
     async showing() {
       const outcome = await script(runningScript, []);
