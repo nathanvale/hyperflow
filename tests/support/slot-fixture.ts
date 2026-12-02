@@ -28,7 +28,6 @@ export type WorldOptions = {
   readonly windowCount?: number;
   readonly chrome?: {
     readonly version: string;
-    readonly profiles: readonly string[] | null;
     readonly titles: readonly string[];
   };
   readonly timeoutMilliseconds?: number;
@@ -108,9 +107,7 @@ export function makeSlotFixture(options: WorldOptions = {}): SlotFixture {
   const chromeFile = join(root, "chrome.json");
   writeFileSync(
     chromeFile,
-    JSON.stringify(
-      options.chrome ?? { version: "1", profiles: null, titles: [] },
-    ),
+    JSON.stringify(options.chrome ?? { version: "1", titles: [] }),
   );
   mkdirSync(join(configHome, "hyperflow"), { recursive: true });
   mkdirSync(bin, { recursive: true });

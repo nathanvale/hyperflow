@@ -73,22 +73,22 @@ A slot that holds only Google Chrome can opt in to a profile cycle:
 { "workspaces": { "3": { "apps": ["Google Chrome"], "profiles": true } } }
 ```
 
-Repeated presses then visit every window of the current profile, then move to
-the next profile in the order of Chrome's Profiles menu, and round again. A
-profile with no window is opened by choosing it in that menu. Windows whose
-title names no profile (Incognito, Guest, DevTools) form a last group; with only
-one profile, Chrome adds no name and every window belongs to it.
+Repeated presses then visit every open window of the current profile, then the
+open windows of the next profile (profiles in name order), and round again. Only
+windows that already exist are visited: a profile with no open window is
+skipped, and no window is ever opened. Windows whose title names no profile
+(Incognito, Guest, DevTools, or every window when only one profile exists) form
+one last group.
 
-This relies on observed Chrome behaviour, not a documented contract: the
-profile name at the end of each window title (`... - Google Chrome – <profile>`)
-and the Profiles menu in the menu bar. Both are read on every press. When the
-menu is missing, or several profiles exist but no title names one, the press
-fails with `DOMAIN_HYPERFLOW_CHROME_PROFILES_UNREADABLE`, and the press record
-holds the Chrome version. Profile names are never stored in this repository.
+The profile is read from the end of each window title
+(`... - Google Chrome – <profile>`). That is observed Chrome behaviour, not a
+documented contract; when it is missing, windows simply fall into the last
+group. The press record holds the Chrome version. Profile names are never
+stored in this repository.
 
-Counting which windows of a profile were visited needs a little memory: one
-file per slot in `$XDG_STATE_HOME/hyperflow/profile-cycle/`, holding the profile,
-the presses made in it, and the time. A pause of more than 5 seconds between
+Counting which windows of a profile were visited needs a little state: one file
+per slot in `$XDG_STATE_HOME/hyperflow/profile-cycle/`, holding the profile, the
+presses made in it, and the time. A pause of more than 5 seconds between
 presses starts the count again in the current profile.
 
 ## State

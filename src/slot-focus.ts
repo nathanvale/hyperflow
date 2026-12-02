@@ -220,29 +220,6 @@ export function slotFocus(
         },
         independentObservable: "hyperflow.slot-focus:no-windows",
       }),
-      station(causes, {
-        ...stationWords,
-        commandIdentity: identity,
-        causeCode: "DOMAIN_HYPERFLOW_CHROME_PROFILES_UNREADABLE",
-        trigger:
-          "A profile slot found no Profiles menu in Chrome, or no window title naming its profile.",
-        repairAction:
-          "Check that this Chrome version still shows a Profiles menu and the profile name in window titles, or remove profiles from the slot.",
-        guidance: {
-          handoff: {
-            owner: "human",
-            reason: "Chrome profiles could not be read.",
-            inspect: [
-              {
-                kind: "instruction",
-                text: "Run slot presses to see the Chrome version and reason, then remove profiles from the slot or update HyperFlow.",
-              },
-            ],
-          },
-        },
-        independentObservable:
-          "hyperflow.slot-focus:chrome-profiles-unreadable",
-      }),
     ],
     run: async (input, context) => {
       const stopped = () => context.signal.aborted;

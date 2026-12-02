@@ -60,11 +60,11 @@ The diagnostic file one press writes, one line for each event from the start of 
 _Avoid_: log, trace
 
 **Chrome profile**:
-A Google Chrome profile, with its own windows, that Chrome lists in its Profiles menu and names at the end of each window title.
+A Google Chrome profile, with its own windows, named at the end of each of its window titles.
 _Avoid_: Chrome account, Chrome user
 
 **Profile cycle**:
-A window cycle for a slot that opts in with `profiles`, which visits every window of the current Chrome profile before moving to the next profile, opening that profile's window from Chrome's Profiles menu when it has none. It is a kind of window cycle.
+A window cycle for a slot that opts in with `profiles`, which visits every open window of the current Chrome profile before moving to the next profile's open windows. It never opens a window. It is a kind of window cycle.
 _Avoid_: profile switch
 
 **Press line**:

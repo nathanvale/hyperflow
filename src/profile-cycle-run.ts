@@ -14,61 +14,41 @@ export type ProfileCycleOutcome =
   | {
       readonly ok: false;
       readonly observed: boolean;
-      readonly unreadable: boolean;
       readonly message: string;
     };
 
 export async function cycleProfiles(
   chrome: ChromeController,
-  memoryFolder: string,
+  stateFolder: string,
   slot: string,
   record: PressRecord,
 ): Promise<ProfileCycleOutcome> {
   const reading = await chrome.readWindows();
   if (!reading.readable)
-    return {
-      ok: false,
-      observed: true,
-      unreadable: false,
-      message: reading.reason,
-    };
+    return { ok: false, observed: true, message: reading.reason };
   const now = Date.now();
-  const memory = await readProfileCycleState(memoryFolder, slot);
-  const move = planProfileMove(reading, memory, now, pressGapMilliseconds);
+  const state = await readProfileCycleState(stateFolder, slot);
+  const move = planProfileMove(reading, state, now, pressGapMilliseconds);
   record.event("press.profile", {
     chromeVersion: reading.version,
-    profiles: reading.profiles === null ? null : reading.profiles.length,
     windows: reading.titles.length,
-    move: move.kind,
-    profile: move.kind === "unreadable" ? null : move.profile,
-    windowsInProfile: move.kind === "raise" ? move.windowsInProfile : 0,
-    presses: move.kind === "unreadable" ? null : move.memory.presses,
-    reason: move.kind === "unreadable" ? move.reason : null,
+    profile: move?.profile ?? null,
+    windowsInProfile: move?.windowsInProfile ?? 0,
+    presses: move?.state.presses ?? null,
   });
-  if (move.kind === "unreadable")
+  if (move === undefined)
     return {
       ok: false,
       observed: true,
-      unreadable: true,
-      message: `${move.reason} (Chrome ${reading.version ?? "version unknown"}).`,
+      message: "Google Chrome has no standard window to cycle",
     };
-  const step =
-    move.kind === "raise"
-      ? await chrome.raiseWindow(move.title, move.index)
-      : await chrome.openProfile(move.profile);
+  const step = await chrome.raiseWindow(move.title, move.index);
   if (!step.done)
-    return {
-      ok: false,
-      observed: step.observed,
-      unreadable: false,
-      message: step.failure,
-    };
-  await recordProfileCycleState(memoryFolder, slot, move.memory);
+    return { ok: false, observed: step.observed, message: step.failure };
+  await recordProfileCycleState(stateFolder, slot, move.state);
   const profile = titleText(move.profile ?? "no profile");
-  const windows =
-    move.kind === "raise" ? ` (${String(move.windowsInProfile)} windows)` : "";
   return {
     ok: true,
-    line: `Chrome, ${profile}${windows}: ${titleText(step.after)}`,
+    line: `Chrome, ${profile} (${String(move.windowsInProfile)} windows): ${titleText(step.after)}`,
   };
 }

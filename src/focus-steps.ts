@@ -11,7 +11,6 @@ export type FocusStepsOutcome = {
   readonly observed: boolean;
   readonly succeeded: boolean;
   readonly failure?: string | undefined;
-  readonly profilesUnreadable?: string | undefined;
   readonly cycle?: WindowCycleOutcome | undefined;
   readonly profileLine?: string | undefined;
   readonly front?: FrontmostAfterPress | undefined;
@@ -51,7 +50,6 @@ async function profileStep(
         observed: moved.observed,
         succeeded: false,
         failure: moved.message,
-        profilesUnreadable: moved.unreadable ? moved.message : undefined,
       };
 }
 
@@ -101,11 +99,6 @@ export function pressProblem(
   slot: string,
   frontmost: string,
 ) {
-  if (done.profilesUnreadable !== undefined)
-    return {
-      causeCode: "DOMAIN_HYPERFLOW_CHROME_PROFILES_UNREADABLE" as const,
-      message: `Chrome profiles could not be read: ${done.profilesUnreadable}`,
-    };
   if (done.cycle?.windows === 0)
     return {
       causeCode: "DOMAIN_HYPERFLOW_APP_NO_WINDOWS" as const,
