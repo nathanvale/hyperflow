@@ -4,7 +4,7 @@ import type { SlotMap } from "./rules.ts";
 
 export type SlotMapFolders = {
   readonly configHome: string;
-  readonly home: string;
+  readonly home: string | undefined;
 };
 
 export type SlotMapRead =
@@ -25,9 +25,10 @@ export async function readSlotMap(
   folders: SlotMapFolders,
 ): Promise<SlotMapRead> {
   const folder = join(folders.configHome, "hyperflow");
-  const selector = await textOf(
-    join(folders.home, ".dotfiles_state", "work-profile"),
-  );
+  const selector =
+    folders.home === undefined
+      ? undefined
+      : await textOf(join(folders.home, ".dotfiles_state", "work-profile"));
   const name = selector === undefined ? undefined : workProfileName(selector);
   const overlay =
     name === undefined ? undefined : join(folder, `workspaces.${name}.json`);

@@ -57,7 +57,13 @@ must hold exactly one lowercase slug (letters, digits and single hyphens, up to
 32 characters). If `workspaces.<slug>.json` sits beside the base file, it
 replaces the base file. Anything else keeps the base file. The ambient
 `WORK_PROFILE` variable is never read. That file lives under `$HOME` because
-`.zshrc` owns it; everything else follows XDG.
+`.zshrc` owns it, so it is the one path that does not follow XDG. HyperFlow only
+reads it and never writes it. A relative or unset `$HOME` is ignored, so the
+file is not read and the base slot map is used.
+
+An unset, empty or relative `$XDG_CONFIG_HOME` or `$XDG_STATE_HOME` is ignored
+and the default under `$HOME` is used. If neither is usable, the command stops
+and says to set `$HOME` or both variables to absolute paths.
 
 ## State
 
