@@ -219,7 +219,8 @@ was seen to answer.
   ```
 
   Add `HYPERFLOW_CAPTURE=1` to rewrite the window snapshots from what the Mac
-  shows.
+  shows. While capturing, the checks against recorded snapshots are skipped,
+  so a new case can be captured; the Mac is still compared with the fake.
 - Model path replay compares where each press lands with the press model in
   `press-model/`. It runs on demand and needs Java and `tla2tools.jar`:
 
