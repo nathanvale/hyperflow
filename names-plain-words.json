@@ -2,91 +2,113 @@
   "words": [
     {
       "word": "argument",
-      "reason": "The kernel's command input declaration."
+      "reason": "The kernel's command input declaration.",
+      "approved": "nathanvale/hyperflow#1"
     },
     {
       "word": "bin",
-      "reason": "The conventional folder for the launcher script."
+      "reason": "The conventional folder for the launcher script.",
+      "approved": "nathanvale/hyperflow#1"
     },
     {
       "word": "causes",
-      "reason": "The kernel's cause table."
+      "reason": "The kernel's cause table.",
+      "approved": "nathanvale/hyperflow#1"
     },
     {
       "word": "changed",
-      "reason": "The kernel's nothing-changed effect constant."
+      "reason": "The kernel's nothing-changed effect constant.",
+      "approved": "nathanvale/hyperflow#1"
     },
     {
       "word": "completed",
-      "reason": "The kernel's completed transaction state."
+      "reason": "The kernel's completed transaction state.",
+      "approved": "nathanvale/hyperflow#1"
     },
     {
       "word": "found",
-      "reason": "A slot that was found in the slot map."
+      "reason": "A slot that was found in the slot map.",
+      "approved": "nathanvale/hyperflow#1"
     },
     {
       "word": "from",
-      "reason": "Ordinary English, as in text to slot map."
+      "reason": "Ordinary English, as in text to slot map.",
+      "approved": "nathanvale/hyperflow#1"
     },
     {
       "word": "hyperflow",
-      "reason": "The repository and command-line tool name, one lowercase word."
+      "reason": "The repository and command-line tool name, one lowercase word.",
+      "approved": "nathanvale/hyperflow#1"
     },
     {
       "word": "input",
-      "reason": "The kernel's command input declaration."
+      "reason": "The kernel's command input declaration.",
+      "approved": "nathanvale/hyperflow#1"
     },
     {
       "word": "list",
-      "reason": "The slot list command verb."
+      "reason": "The slot list command verb.",
+      "approved": "nathanvale/hyperflow#1"
     },
     {
       "word": "no",
-      "reason": "The kernel's empty input declaration, noInput."
+      "reason": "The kernel's empty input declaration, noInput.",
+      "approved": "nathanvale/hyperflow#1"
     },
     {
       "word": "nothing",
-      "reason": "The kernel's nothing-changed effect constant."
+      "reason": "The kernel's nothing-changed effect constant.",
+      "approved": "nathanvale/hyperflow#1"
     },
     {
       "word": "outcome",
-      "reason": "The kernel's transaction outcome, and a program's outcome."
+      "reason": "The kernel's transaction outcome, and a program's outcome.",
+      "approved": "nathanvale/hyperflow#1"
     },
     {
       "word": "pending",
-      "reason": "The kernel's report command word for unfinished changes."
+      "reason": "The kernel's report command word for unfinished changes.",
+      "approved": "nathanvale/hyperflow#1"
     },
     {
       "word": "program",
-      "reason": "The kernel's programs add-on word for a started program."
+      "reason": "The kernel's programs add-on word for a started program.",
+      "approved": "nathanvale/hyperflow#1"
     },
     {
       "word": "read",
-      "reason": "Ordinary English: reading the slot map file."
+      "reason": "Ordinary English: reading the slot map file.",
+      "approved": "nathanvale/hyperflow#1"
     },
     {
       "word": "result",
-      "reason": "Ordinary English: the result of a focus step."
+      "reason": "Ordinary English: the result of a focus step.",
+      "approved": "nathanvale/hyperflow#1"
     },
     {
       "word": "setup",
-      "reason": "The kernel's run setup."
+      "reason": "The kernel's run setup.",
+      "approved": "nathanvale/hyperflow#1"
     },
     {
       "word": "station",
-      "reason": "The kernel's word for a declared result."
+      "reason": "The kernel's word for a declared result.",
+      "approved": "nathanvale/hyperflow#1"
     },
     {
       "word": "succeeded",
-      "reason": "The kernel's success cause constant."
+      "reason": "The kernel's success cause constant.",
+      "approved": "nathanvale/hyperflow#1"
     },
     {
       "word": "unchanged",
-      "reason": "The kernel's unchanged result word."
+      "reason": "The kernel's unchanged result word.",
+      "approved": "nathanvale/hyperflow#1"
     },
     {
       "word": "with",
-      "reason": "Ordinary English, as in run program with."
+      "reason": "Ordinary English, as in run program with.",
+      "approved": "nathanvale/hyperflow#1"
     }
   ]
 }
