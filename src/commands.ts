@@ -4,31 +4,31 @@ import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { stateAddon } from "agent-cli-kernel/addons/state";
 import { causes } from "./causes.ts";
 import type { ProgramSetup } from "./program-runner.ts";
-import type { SlotConfigPlace } from "./slot-config-store.ts";
+import type { SlotMapFolders } from "./slot-map-file.ts";
 import { slotFocus } from "./slot-focus.ts";
 import { slotList } from "./slot-list.ts";
 import { slotPending } from "./slot-pending.ts";
 import { slotPlan } from "./slot-plan.ts";
 
-export type HyperflowPlace = SlotConfigPlace & {
+export type HyperflowFolders = SlotMapFolders & {
   readonly stateHome: string;
   readonly osascript: string;
   readonly open: string;
   readonly programTimeoutMilliseconds: number;
 };
 
-export function hyperflowCli(place: HyperflowPlace) {
+export function hyperflowCli(folders: HyperflowFolders) {
   const state = stateAddon({
-    root: join(place.stateHome, "hyperflow"),
+    root: join(folders.stateHome, "hyperflow"),
     report: "hyperflow.slot-pending",
   });
   const programs = (): ProgramSetup => programSetup;
   const contract = contractFor({
     cli: "hyperflow",
     commands: [
-      slotFocus(place, programs, state),
-      slotPlan(place, programs),
-      slotList(place),
+      slotFocus(folders, programs, state),
+      slotPlan(folders, programs),
+      slotList(folders),
       slotPending(state),
     ],
     causes,
@@ -37,10 +37,10 @@ export function hyperflowCli(place: HyperflowPlace) {
   });
   const programSetup: ProgramSetup = {
     paths: {
-      osascript: contract.boundary.path(place.osascript),
-      open: contract.boundary.path(place.open),
+      osascript: contract.boundary.path(folders.osascript),
+      open: contract.boundary.path(folders.open),
     },
-    timeoutMilliseconds: place.programTimeoutMilliseconds,
+    timeoutMilliseconds: folders.programTimeoutMilliseconds,
   };
   return {
     contract,

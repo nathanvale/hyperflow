@@ -8,7 +8,7 @@ export type SlotMap = {
   readonly processNames: ReadonlyMap<string, string>;
 };
 
-export type ParsedSlotMap =
+export type SlotMapFromText =
   | { readonly ok: true; readonly map: SlotMap }
   | { readonly ok: false; readonly problem: string };
 
@@ -24,15 +24,15 @@ const builtInProcessNames: ReadonlyMap<string, string> = new Map([
   ["Codex", "ChatGPT"],
 ]);
 
-const profileSlugGrammar = /^[a-z0-9]([a-z0-9]|-[a-z0-9]){0,31}$/;
-const profileSlugLength = 32;
+const profileNameGrammar = /^[a-z0-9]([a-z0-9]|-[a-z0-9]){0,31}$/;
+const profileNameLength = 32;
 
-export function workProfileSlug(selectorText: string): string | undefined {
-  const slug = selectorText.endsWith("\n")
+export function workProfileName(selectorText: string): string | undefined {
+  const name = selectorText.endsWith("\n")
     ? selectorText.slice(0, -1)
     : selectorText;
-  if (slug.length === 0 || slug.length > profileSlugLength) return undefined;
-  return profileSlugGrammar.test(slug) ? slug : undefined;
+  if (name.length === 0 || name.length > profileNameLength) return undefined;
+  return profileNameGrammar.test(name) ? name : undefined;
 }
 
 function field(value: unknown, key: string): unknown {
@@ -65,7 +65,7 @@ function processNamesOf(value: unknown): ReadonlyMap<string, string> {
   return names;
 }
 
-export function parseSlotMap(text: string): ParsedSlotMap {
+export function slotMapFromText(text: string): SlotMapFromText {
   let document: unknown;
   try {
     document = JSON.parse(text);

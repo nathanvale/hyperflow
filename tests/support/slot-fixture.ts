@@ -20,7 +20,7 @@ export type WorldOptions = {
   readonly timeoutMilliseconds?: number;
 };
 
-export type World = {
+export type SlotFixture = {
   readonly root: string;
   readonly home: string;
   readonly configHome: string;
@@ -28,7 +28,7 @@ export type World = {
   readonly run: (argv: readonly string[]) => Promise<ResultFields>;
   readonly again: (
     options?: Pick<WorldOptions, "openExit" | "openSleepSeconds">,
-  ) => World["run"];
+  ) => SlotFixture["run"];
   readonly readyFifo: string;
   readonly releaseFifo: string;
   readonly setFrontmost: (name: string) => void;
@@ -51,7 +51,7 @@ function configText(options: WorldOptions): string {
   return JSON.stringify({ workspaces });
 }
 
-export function makeWorld(options: WorldOptions = {}): World {
+export function makeSlotFixture(options: WorldOptions = {}): SlotFixture {
   const root = testFolder("hyperflow-");
   const home = join(root, "home");
   const configHome = join(home, ".config");

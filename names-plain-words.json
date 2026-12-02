@@ -2,11 +2,11 @@
   "words": [
     {
       "word": "argument",
-      "reason": "A positional command input, the kernel's own word."
+      "reason": "The kernel's command input declaration."
     },
     {
       "word": "bin",
-      "reason": "The folder for the bun launcher script."
+      "reason": "The conventional folder for the launcher script."
     },
     {
       "word": "causes",
@@ -14,15 +14,23 @@
     },
     {
       "word": "changed",
-      "reason": "Part of the kernel's unchanged and changed effect words."
+      "reason": "The kernel's nothing-changed effect constant."
     },
     {
       "word": "completed",
       "reason": "The kernel's completed transaction state."
     },
     {
+      "word": "found",
+      "reason": "A slot that was found in the slot map."
+    },
+    {
+      "word": "from",
+      "reason": "Ordinary English, as in text to slot map."
+    },
+    {
       "word": "hyperflow",
-      "reason": "This repository's own name."
+      "reason": "The repository and command-line tool name, one lowercase word."
     },
     {
       "word": "input",
@@ -30,103 +38,55 @@
     },
     {
       "word": "list",
-      "reason": "The slot list command and ordinary use."
-    },
-    {
-      "word": "load",
-      "reason": "Reading the slot map file."
-    },
-    {
-      "word": "loaded",
-      "reason": "The slot map after it was read."
-    },
-    {
-      "word": "lookup",
-      "reason": "Finding one slot in the slot map."
-    },
-    {
-      "word": "mac",
-      "reason": "The macOS adapter for the app controller."
+      "reason": "The slot list command verb."
     },
     {
       "word": "no",
-      "reason": "Ordinary negation in names such as no input."
+      "reason": "The kernel's empty input declaration, noInput."
     },
     {
       "word": "nothing",
-      "reason": "The kernel's nothing changed constant."
+      "reason": "The kernel's nothing-changed effect constant."
     },
     {
       "word": "outcome",
-      "reason": "The kernel's transaction outcome and a program's outcome."
-    },
-    {
-      "word": "parse",
-      "reason": "Reading the slot map text."
-    },
-    {
-      "word": "parsed",
-      "reason": "The result of reading the slot map text."
+      "reason": "The kernel's transaction outcome, and a program's outcome."
     },
     {
       "word": "pending",
-      "reason": "The report command for unfinished presses, the kernel's report word."
-    },
-    {
-      "word": "place",
-      "reason": "Where the config and state folders are."
-    },
-    {
-      "word": "profile",
-      "reason": "The work profile that selects a slot map overlay."
+      "reason": "The kernel's report command word for unfinished changes."
     },
     {
       "word": "program",
       "reason": "The kernel's programs add-on word for a started program."
     },
     {
-      "word": "setup",
-      "reason": "The kernel's run setup."
+      "word": "read",
+      "reason": "Ordinary English: reading the slot map file."
     },
     {
-      "word": "slug",
-      "reason": "The work profile selector's lowercase name."
+      "word": "result",
+      "reason": "Ordinary English: the result of a focus step."
+    },
+    {
+      "word": "setup",
+      "reason": "The kernel's run setup."
     },
     {
       "word": "station",
       "reason": "The kernel's word for a declared result."
     },
     {
-      "word": "step",
-      "reason": "One action in a focus plan."
-    },
-    {
-      "word": "store",
-      "reason": "The file adapter that reads the slot map."
-    },
-    {
       "word": "succeeded",
       "reason": "The kernel's success cause constant."
-    },
-    {
-      "word": "through",
-      "reason": "Running a program through the programs add-on."
-    },
-    {
-      "word": "tool",
-      "reason": "A program the app controller starts, osascript or open."
     },
     {
       "word": "unchanged",
       "reason": "The kernel's unchanged result word."
     },
     {
-      "word": "work",
-      "reason": "The work profile."
-    },
-    {
-      "word": "world",
-      "reason": "The test fixture folder with fake programs."
+      "word": "with",
+      "reason": "Ordinary English, as in run program with."
     }
   ]
 }

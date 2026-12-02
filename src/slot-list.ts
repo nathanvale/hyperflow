@@ -6,12 +6,12 @@ import {
   stationWords,
   succeededUnchanged,
 } from "./causes.ts";
-import { loadSlotMap } from "./slot-config-store.ts";
-import type { SlotConfigPlace } from "./slot-config-store.ts";
+import { readSlotMap } from "./slot-map-file.ts";
+import type { SlotMapFolders } from "./slot-map-file.ts";
 
 const identity = "hyperflow.slot-list" as const;
 
-export function slotList(place: SlotConfigPlace) {
+export function slotList(folders: SlotMapFolders) {
   return command({
     identity,
     route: ["slot", "list"],
@@ -45,7 +45,7 @@ export function slotList(place: SlotConfigPlace) {
       }),
     ],
     run: async (_input, context) => {
-      const loaded = await loadSlotMap(place);
+      const loaded = await readSlotMap(folders);
       if (!loaded.ok)
         return context.result(
           {

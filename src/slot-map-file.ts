@@ -1,13 +1,13 @@
 import { join } from "node:path";
-import { parseSlotMap, workProfileSlug } from "./rules.ts";
+import { slotMapFromText, workProfileName } from "./rules.ts";
 import type { SlotMap } from "./rules.ts";
 
-export type SlotConfigPlace = {
+export type SlotMapFolders = {
   readonly configHome: string;
   readonly home: string;
 };
 
-export type LoadedSlotMap =
+export type SlotMapRead =
   | { readonly ok: true; readonly map: SlotMap; readonly source: string }
   | { readonly ok: false; readonly source: string; readonly problem: string };
 
@@ -21,16 +21,16 @@ async function textOf(path: string): Promise<string | undefined> {
   }
 }
 
-export async function loadSlotMap(
-  place: SlotConfigPlace,
-): Promise<LoadedSlotMap> {
-  const folder = join(place.configHome, "hyperflow");
+export async function readSlotMap(
+  folders: SlotMapFolders,
+): Promise<SlotMapRead> {
+  const folder = join(folders.configHome, "hyperflow");
   const selector = await textOf(
-    join(place.home, ".dotfiles_state", "work-profile"),
+    join(folders.home, ".dotfiles_state", "work-profile"),
   );
-  const slug = selector === undefined ? undefined : workProfileSlug(selector);
+  const name = selector === undefined ? undefined : workProfileName(selector);
   const overlay =
-    slug === undefined ? undefined : join(folder, `workspaces.${slug}.json`);
+    name === undefined ? undefined : join(folder, `workspaces.${name}.json`);
   const overlayText = overlay === undefined ? undefined : await textOf(overlay);
   const source =
     overlay !== undefined && overlayText !== undefined
@@ -39,7 +39,7 @@ export async function loadSlotMap(
   const text = overlayText ?? (await textOf(source));
   if (text === undefined)
     return { ok: false, source, problem: "The slot map file is missing." };
-  const parsed = parseSlotMap(text);
+  const parsed = slotMapFromText(text);
   return parsed.ok
     ? { ok: true, map: parsed.map, source }
     : { ok: false, source, problem: parsed.problem };

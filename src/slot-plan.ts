@@ -8,12 +8,15 @@ import {
   succeededUnchanged,
 } from "./causes.ts";
 import type { ProgramSetup } from "./program-runner.ts";
-import type { SlotConfigPlace } from "./slot-config-store.ts";
-import { planSlot } from "./slot-lookup.ts";
+import type { SlotMapFolders } from "./slot-map-file.ts";
+import { planSlot } from "./plan-slot.ts";
 
 const identity = "hyperflow.slot-plan" as const;
 
-export function slotPlan(place: SlotConfigPlace, programs: () => ProgramSetup) {
+export function slotPlan(
+  folders: SlotMapFolders,
+  programs: () => ProgramSetup,
+) {
   return command({
     identity,
     route: ["slot", "plan"],
@@ -59,7 +62,7 @@ export function slotPlan(place: SlotConfigPlace, programs: () => ProgramSetup) {
     ],
     run: async (input, context) => {
       const planned = await planSlot(
-        place,
+        folders,
         input.slot,
         (request) => context.programs.inspect(request),
         programs(),

@@ -4,10 +4,10 @@ import type {
   ProgramRequest,
   ProgramResult,
 } from "agent-cli-kernel";
-import type { ProgramRun, ProgramTool } from "./app-controller.ts";
+import type { ProgramRun, ProgramName } from "./app-controller.ts";
 
 export type ProgramSetup = {
-  readonly paths: Readonly<Record<ProgramTool, ParsedPath>>;
+  readonly paths: Readonly<Record<ProgramName, ParsedPath>>;
   readonly timeoutMilliseconds: number;
 };
 
@@ -16,7 +16,7 @@ export type StartProgram = (request: ProgramRequest) => Promise<ProgramResult>;
 const outputLimitBytes = 4_096;
 const shutdownMilliseconds = 500;
 
-export function runnerThrough(
+export function runProgramWith(
   start: StartProgram,
   setup: ProgramSetup,
   stopped: () => boolean,

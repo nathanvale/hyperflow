@@ -1,12 +1,12 @@
-import { macAppController } from "./app-controller.ts";
-import { runnerThrough } from "./program-runner.ts";
+import { appController } from "./app-controller.ts";
+import { runProgramWith } from "./program-runner.ts";
 import type { ProgramSetup, StartProgram } from "./program-runner.ts";
 import { planFocus } from "./rules.ts";
 import type { FocusStep, Slot, SlotMap } from "./rules.ts";
-import { loadSlotMap } from "./slot-config-store.ts";
-import type { SlotConfigPlace } from "./slot-config-store.ts";
+import { readSlotMap } from "./slot-map-file.ts";
+import type { SlotMapFolders } from "./slot-map-file.ts";
 
-export type SlotLookup =
+export type SlotFound =
   | {
       readonly ok: true;
       readonly slot: Slot;
@@ -21,11 +21,11 @@ export type SlotLookup =
       readonly message: string;
     };
 
-async function lookUpSlot(
-  place: SlotConfigPlace,
+async function findSlot(
+  folders: SlotMapFolders,
   id: string,
-): Promise<SlotLookup> {
-  const loaded = await loadSlotMap(place);
+): Promise<SlotFound> {
+  const loaded = await readSlotMap(folders);
   if (!loaded.ok)
     return {
       ok: false,
@@ -49,19 +49,19 @@ export type SlotPlan =
       readonly frontmost: string | undefined;
       readonly steps: readonly FocusStep[];
     }
-  | Extract<SlotLookup, { readonly ok: false }>;
+  | Extract<SlotFound, { readonly ok: false }>;
 
 export async function planSlot(
-  place: SlotConfigPlace,
+  folders: SlotMapFolders,
   id: string,
   inspect: StartProgram,
   setup: ProgramSetup,
   stopped: () => boolean,
 ): Promise<SlotPlan> {
-  const found = await lookUpSlot(place, id);
+  const found = await findSlot(folders, id);
   if (!found.ok) return found;
-  const frontmost = await macAppController(
-    runnerThrough(inspect, setup, stopped),
+  const frontmost = await appController(
+    runProgramWith(inspect, setup, stopped),
   ).frontmostProcess();
   return {
     ok: true,

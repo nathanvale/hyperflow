@@ -1,6 +1,6 @@
 import { changing, station } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
-import { macAppController } from "./app-controller.ts";
+import { appController } from "./app-controller.ts";
 import {
   causes,
   noInput,
@@ -9,10 +9,10 @@ import {
   stationWords,
   succeededCompleted,
 } from "./causes.ts";
-import { runnerThrough } from "./program-runner.ts";
+import { runProgramWith } from "./program-runner.ts";
 import type { ProgramSetup } from "./program-runner.ts";
-import type { SlotConfigPlace } from "./slot-config-store.ts";
-import { planSlot } from "./slot-lookup.ts";
+import type { SlotMapFolders } from "./slot-map-file.ts";
+import { planSlot } from "./plan-slot.ts";
 
 const identity = "hyperflow.slot-focus" as const;
 
@@ -26,7 +26,7 @@ const unresolvedRepair =
   "Run slot pending to see the slot and operation id, then check that app by hand. That slot stays blocked until a qualified close exists.";
 
 export function slotFocus(
-  place: SlotConfigPlace,
+  folders: SlotMapFolders,
   programs: () => ProgramSetup,
   state: ReturnType<typeof stateAddon>,
 ) {
@@ -185,7 +185,7 @@ export function slotFocus(
     run: async (input, context) => {
       const stopped = () => context.signal.aborted;
       const planned = await planSlot(
-        place,
+        folders,
         input.slot,
         (request) => context.programs.inspect(request),
         programs(),
@@ -210,8 +210,8 @@ export function slotFocus(
           const ran = await transaction.record(
             "slot.focus",
             async (recorded) => {
-              const controller = macAppController(
-                runnerThrough(
+              const controller = appController(
+                runProgramWith(
                   (request) => context.programs.domain(recorded).start(request),
                   programs(),
                   stopped,

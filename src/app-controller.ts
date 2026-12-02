@@ -1,6 +1,6 @@
 import type { FocusStep } from "./rules.ts";
 
-export type ProgramTool = "osascript" | "open";
+export type ProgramName = "osascript" | "open";
 
 export type ProgramOutcome = {
   readonly observed: boolean;
@@ -8,19 +8,19 @@ export type ProgramOutcome = {
   readonly stdout: string;
 };
 
-export type StepOutcome = {
+export type FocusStepResult = {
   readonly observed: boolean;
   readonly succeeded: boolean;
 };
 
 export type ProgramRun = (
-  tool: ProgramTool,
+  tool: ProgramName,
   args: readonly string[],
 ) => Promise<ProgramOutcome>;
 
 export type AppController = {
   readonly frontmostProcess: () => Promise<string | undefined>;
-  readonly perform: (step: FocusStep) => Promise<StepOutcome>;
+  readonly perform: (step: FocusStep) => Promise<FocusStepResult>;
 };
 
 const frontmostScript =
@@ -38,7 +38,7 @@ const restoreFinderScript = `tell application "Finder"
   activate
 end tell`;
 
-export function macAppController(run: ProgramRun): AppController {
+export function appController(run: ProgramRun): AppController {
   return {
     async frontmostProcess() {
       const outcome = await run("osascript", ["-e", frontmostScript]);
