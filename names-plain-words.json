@@ -5,6 +5,10 @@
       "reason": "A positional command input, the kernel's own word."
     },
     {
+      "word": "bin",
+      "reason": "The folder for the bun launcher script."
+    },
+    {
       "word": "causes",
       "reason": "The kernel's cause table."
     },
