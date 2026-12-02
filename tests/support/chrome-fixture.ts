@@ -40,16 +40,32 @@ if (script.includes("hyperflow-chrome-running")) {
   if (!state.running) {
     state.running = true;
     state.titles = [...state.launchTitles];
-    writeFileSync(stateFile, JSON.stringify(state));
-  }
+  } else if (state.titles.length === 0 && state.minimised.length === 0)
+    state.titles =
+      state.launchTitles.length > 0
+        ? [...state.launchTitles]
+        : [`New Tab - Google Chrome – ${state.profiles?.[0] ?? "Default"}`];
+  writeFileSync(stateFile, JSON.stringify(state));
 } else if (script.includes("hyperflow-chrome-read")) {
-  process.stdout.write(JSON.stringify(state));
+  const entry = (title: string, minimised: boolean) => ({
+    id: title,
+    title: title.replace(/^@/, "").split(" - Google Chrome")[0] ?? "",
+    minimised,
+    seenTitle: title.startsWith("@") ? null : title,
+  });
+  process.stdout.write(
+    JSON.stringify({
+      version: state.version,
+      profiles: state.profiles,
+      windows: [
+        ...state.titles.map((title) => entry(title, false)),
+        ...state.minimised.map((title) => entry(title, true)),
+      ],
+    }),
+  );
 } else if (script.includes("hyperflow-chrome-raise")) {
-  const [title = "", index = "0"] = argv;
-  const at =
-    state.titles[Number(index)] === title
-      ? Number(index)
-      : state.titles.lastIndexOf(title);
+  const [title = ""] = argv;
+  const at = state.titles.indexOf(title);
   appendFileSync(logFile, `chrome raise ${title}\n`);
   if (state.vanish !== null && state.vanish === title) {
     state.titles = state.titles.filter((item) => item !== title);
@@ -62,7 +78,7 @@ if (script.includes("hyperflow-chrome-running")) {
   else {
     const [moved = ""] = state.titles.splice(at, 1);
     state.titles.unshift(moved);
-    process.stdout.write(save(moved));
+    process.stdout.write(save(moved.replace(/^@/, "")));
   }
 } else if (script.includes("hyperflow-chrome-restore")) {
   const [title = ""] = argv;

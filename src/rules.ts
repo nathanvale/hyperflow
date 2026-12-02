@@ -131,7 +131,7 @@ export function planFocus(
     if (current < 0) return [activation(first)];
     if (first === "Finder")
       return [activation(first), { kind: "cycle-windows" }];
-    if (!hasWindow) return [{ kind: "reopen", app: first }];
+    if (!hasWindow && !profiles) return [{ kind: "reopen", app: first }];
     return profiles
       ? [{ kind: "cycle-profiles" }]
       : [{ kind: "cycle-windows" }];

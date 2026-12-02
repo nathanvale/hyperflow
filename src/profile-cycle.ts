@@ -2,13 +2,25 @@ export type ProfileCycleState = {
   readonly profile: string | null;
   readonly presses: number;
   readonly at: number;
+  readonly windowProfiles?: Readonly<Record<string, string>>;
+};
+
+export type ChromeWindow = {
+  readonly id: string;
+  readonly title: string;
+  readonly minimised: boolean;
+  readonly seenTitle: string | null;
 };
 
 export type ChromeWindows = {
   readonly version: string | null;
   readonly titles: readonly string[];
+  readonly ids: readonly string[];
   readonly minimised: readonly string[];
+  readonly minimisedIds: readonly string[];
   readonly profiles: readonly string[] | null;
+  readonly otherSpaces: number;
+  readonly unknownProfile: number;
 };
 
 export type ProfileMove =
@@ -40,6 +52,45 @@ export function titleProfile(title: string): string | null {
   if (at < 0) return null;
   const profile = title.slice(at + titleSuffix.length).trim();
   return profile.length > 0 ? profile : null;
+}
+
+function labelled(title: string, profile: string | undefined): string {
+  return profile === undefined || titleProfile(title) !== null
+    ? title
+    : `${title}${titleSuffix}${profile}`;
+}
+
+export function chromeWindowsFrom(
+  version: string | null,
+  profiles: readonly string[] | null,
+  entries: readonly ChromeWindow[],
+  known: Readonly<Record<string, string>>,
+): { readonly windows: ChromeWindows; readonly known: Record<string, string> } {
+  const learned: Record<string, string> = { ...known };
+  for (const entry of entries) {
+    const profile =
+      entry.seenTitle === null ? null : titleProfile(entry.seenTitle);
+    if (profile !== null) learned[entry.id] = profile;
+  }
+  const titleOf = (entry: ChromeWindow) =>
+    labelled(entry.seenTitle ?? entry.title, learned[entry.id]);
+  const showing = entries.filter((entry) => !entry.minimised);
+  const hidden = entries.filter((entry) => entry.minimised);
+  return {
+    windows: {
+      version,
+      profiles,
+      titles: showing.map(titleOf),
+      ids: showing.map((entry) => entry.id),
+      minimised: hidden.map(titleOf),
+      minimisedIds: hidden.map((entry) => entry.id),
+      otherSpaces: showing.filter((entry) => entry.seenTitle === null).length,
+      unknownProfile: showing.filter(
+        (entry) => entry.seenTitle === null && learned[entry.id] === undefined,
+      ).length,
+    },
+    known: learned,
+  };
 }
 
 function byName(a: string, b: string): number {
@@ -86,8 +137,15 @@ export function planProfileMove(
   if (counted < windowsHere) return move(rearmost, counted + 1);
   const hidden = windows.minimised.map(titleProfile);
   const order = profileOrder([...owners, ...hidden], windows.profiles);
-  const following = (order.indexOf(current) + 1) % order.length;
-  const next = following < order.length ? order[following] : undefined;
+  const start = order.indexOf(current);
+  const reachable = (profile: string | null) =>
+    owners.includes(profile) ||
+    hidden.includes(profile) ||
+    windows.unknownProfile === 0;
+  const next = order
+    .slice(start + 1)
+    .concat(order.slice(0, start + 1))
+    .find((profile) => reachable(profile));
   if (next === undefined || next === current) return move(rearmost, 1);
   const newest = owners.indexOf(next);
   if (newest >= 0) return move(newest, 1);

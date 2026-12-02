@@ -82,21 +82,70 @@ async function profileStep(
     place.slot,
     record,
   );
-  return moved.ok
-    ? { observed: true, succeeded: true, profileLine: moved.line }
-    : {
-        observed: moved.observed,
-        succeeded: false,
-        failure: moved.message,
-      };
+  if (moved.ok)
+    return { observed: true, succeeded: true, profileLine: moved.line };
+  if (moved.empty === true) return reopenIntoProfile(run, record, place);
+  return { observed: moved.observed, succeeded: false, failure: moved.message };
+}
+
+async function reopenIntoProfile(
+  run: ProgramRun,
+  record: PressRecord,
+  place: ProfileCycleFolder,
+): Promise<FocusStepsOutcome> {
+  const opened = await appController(run).perform({
+    kind: "reopen",
+    app: chromeApp,
+  });
+  if (!opened.succeeded)
+    return {
+      observed: opened.observed,
+      succeeded: false,
+      failure: opened.failure,
+    };
+  const launched = await profileLaunch(
+    chromeController(run),
+    place.folder,
+    place.slot,
+    record,
+  );
+  return launched.ok
+    ? {
+        observed: true,
+        succeeded: true,
+        profileLine: launched.line.replace(
+          "Chrome launched",
+          "Chrome reopened",
+        ),
+      }
+    : { observed: true, succeeded: false, failure: launched.message };
 }
 
 async function reopened(
   app: string,
-  controller: ReturnType<typeof appController>,
+  run: ProgramRun,
   record: PressRecord,
 ): Promise<FocusStepsOutcome> {
+  const controller = appController(run);
   const began = Date.now();
+  if (app === chromeApp) {
+    const chrome = await chromeController(run).readWindows();
+    if (chrome.readable && chrome.windows.length > 0) {
+      record.event("press.reopen", {
+        app,
+        windowAppeared: true,
+        windowsOnOtherSpaces: chrome.windows.filter(
+          (window) => window.seenTitle === null,
+        ).length,
+        waitedMilliseconds: Date.now() - began,
+      });
+      return {
+        observed: true,
+        succeeded: true,
+        front: { name: app, window: chrome.windows[0]?.title ?? null },
+      };
+    }
+  }
   const seen = await windowAfterReopen(controller);
   const front = seen.standard;
   record.event("press.reopen", {
@@ -154,10 +203,10 @@ async function chromeLaunch(
 
 async function plainStep(
   step: FocusStep,
-  controller: ReturnType<typeof appController>,
+  run: ProgramRun,
   record: PressRecord,
 ): Promise<FocusStepsOutcome> {
-  const outcome = await controller.perform(step);
+  const outcome = await appController(run).perform(step);
   if (outcome.cycle !== undefined) recordCycle(record, outcome.cycle);
   if (!outcome.succeeded)
     return {
@@ -166,7 +215,7 @@ async function plainStep(
       failure: outcome.failure,
       cycle: outcome.cycle,
     };
-  if (step.kind === "reopen") return reopened(step.app, controller, record);
+  if (step.kind === "reopen") return reopened(step.app, run, record);
   return { observed: true, succeeded: true, cycle: outcome.cycle };
 }
 
@@ -217,7 +266,7 @@ async function runSteps(
       step.kind === "cycle-profiles"
         ? await profileStep(run, record, place)
         : ((await chromeLaunch(step, run, record, place)) ??
-          (await plainStep(step, controller, record)));
+          (await plainStep(step, run, record)));
     if (!done.succeeded || done.front !== undefined) return done;
     cycle = done.cycle ?? cycle;
     profileLine = done.profileLine ?? profileLine;

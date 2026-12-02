@@ -1,6 +1,6 @@
 import { problemWith } from "./app-controller.ts";
 import type { ProgramOutcome, ProgramRun } from "./app-controller.ts";
-import type { ChromeWindows } from "./profile-cycle.ts";
+import type { ChromeWindow } from "./profile-cycle.ts";
 
 const chromeWindows = `
 function chromeProcess() {
@@ -36,11 +36,27 @@ function standardWindows(process) {
 const readScript = `${chromeWindows}
 function run() {
   const purpose = "hyperflow-chrome-read";
-  const titles = standardWindows(chromeProcess()).map((window) => window.title);
-  const minimised = minimisedWindows(chromeProcess()).map((window) => window.title);
+  const process = chromeProcess();
+  const seenTitles = listOf(() => process.windows.name());
+  const seenPositions = listOf(() => process.windows.position());
+  const seenSizes = listOf(() => process.windows.size());
+  const chrome = Application("Google Chrome");
+  const windows = listOf(() => chrome.windows()).map((window) => {
+    const bounds = window.bounds();
+    const seen = seenPositions.findIndex((position, at) =>
+      position[0] === bounds.x && position[1] === bounds.y &&
+      seenSizes[at][0] === bounds.width && seenSizes[at][1] === bounds.height);
+    return {
+      id: String(window.id()),
+      order: window.index(),
+      title: window.name(),
+      minimised: window.minimized(),
+      seenTitle: seen < 0 ? null : seenTitles[seen],
+    };
+  }).sort((one, two) => one.order - two.order);
   let profiles = null;
   try {
-    const items = chromeProcess().menuBars[0].menuBarItems.byName("Profiles").menus[0].menuItems.name();
+    const items = process.menuBars[0].menuBarItems.byName("Profiles").menus[0].menuItems.name();
     profiles = [];
     for (const item of items) {
       if (item === null || item === "") break;
@@ -48,8 +64,8 @@ function run() {
     }
   } catch (error) {}
   let version = null;
-  try { version = Application("Google Chrome").version(); } catch (error) {}
-  return JSON.stringify({ purpose, version, titles, minimised, profiles });
+  try { version = chrome.version(); } catch (error) {}
+  return JSON.stringify({ purpose, version, profiles, windows });
 }`;
 
 const runningScript = `
@@ -58,20 +74,16 @@ function run() {
   return JSON.stringify({ purpose, running: Application("Google Chrome").running() });
 }`;
 
-const restoreScript = `${chromeWindows}
+const restoreScript = `
 function run(argv) {
   const purpose = "hyperflow-chrome-restore";
-  const process = chromeProcess();
-  const windows = minimisedWindows(process);
-  const wanted = windows[Number(argv[1])];
-  let target = wanted !== undefined && wanted.title === argv[0] ? wanted : null;
-  if (target === null)
-    for (const window of windows) if (window.title === argv[0]) target = window;
-  if (target === null) return JSON.stringify({ purpose, done: false });
-  const window = process.windows[target.index];
-  window.attributes.byName("AXMinimized").value = false;
-  window.actions.byName("AXRaise").perform();
-  return JSON.stringify({ purpose, done: true, after: target.title });
+  const chrome = Application("Google Chrome");
+  const window = chrome.windows.byId(Number(argv[0]));
+  try { window.minimized = false; window.index = 1; } catch (error) {
+    return JSON.stringify({ purpose, done: false });
+  }
+  chrome.activate();
+  return JSON.stringify({ purpose, done: true, after: argv[1] });
 }`;
 
 const openProfileScript = `ObjC.import("Foundation");${chromeWindows}
@@ -90,22 +102,25 @@ function run(argv) {
   return JSON.stringify({ purpose, done: true, after: windows[0].title });
 }`;
 
-const raiseScript = `${chromeWindows}
+const raiseScript = `
 function run(argv) {
   const purpose = "hyperflow-chrome-raise";
-  const process = chromeProcess();
-  const windows = standardWindows(process);
-  const wanted = windows[Number(argv[1])];
-  let target = wanted !== undefined && wanted.title === argv[0] ? wanted : null;
-  if (target === null)
-    for (const window of windows) if (window.title === argv[0]) target = window;
-  if (target === null) return JSON.stringify({ purpose, done: false });
-  process.windows[target.index].actions.byName("AXRaise").perform();
-  return JSON.stringify({ purpose, done: true, after: target.title });
+  const chrome = Application("Google Chrome");
+  const window = chrome.windows.byId(Number(argv[0]));
+  try { window.index = 1; } catch (error) {
+    return JSON.stringify({ purpose, done: false });
+  }
+  chrome.activate();
+  return JSON.stringify({ purpose, done: true, after: argv[1] });
 }`;
 
 export type ChromeWindowsRead =
-  | ({ readonly readable: true } & ChromeWindows)
+  | {
+      readonly readable: true;
+      readonly version: string | null;
+      readonly profiles: readonly string[] | null;
+      readonly windows: readonly ChromeWindow[];
+    }
   | { readonly readable: false; readonly reason: string };
 
 export type ChromeStep =
@@ -123,10 +138,10 @@ export type ChromeStep =
 
 export type ChromeController = {
   readonly readWindows: () => Promise<ChromeWindowsRead>;
-  readonly raiseWindow: (title: string, index: number) => Promise<ChromeStep>;
+  readonly raiseWindow: (id: string, title: string) => Promise<ChromeStep>;
   readonly openProfile: (profile: string) => Promise<ChromeStep>;
   readonly isRunning: () => Promise<boolean | undefined>;
-  readonly restoreWindow: (title: string, index: number) => Promise<ChromeStep>;
+  readonly restoreWindow: (id: string, title: string) => Promise<ChromeStep>;
 };
 
 function parsed(outcome: ProgramOutcome): unknown {
@@ -148,6 +163,25 @@ function texts(value: unknown): readonly string[] | null {
   if (!Array.isArray(value)) return null;
   const items: unknown[] = value;
   return items.map((item) => (typeof item === "string" ? item : ""));
+}
+
+function windowsOf(value: unknown): readonly ChromeWindow[] {
+  if (!Array.isArray(value)) return [];
+  const items: unknown[] = value;
+  return items.flatMap((item) => {
+    const id = field(item, "id");
+    const title = field(item, "title");
+    const seenTitle = field(item, "seenTitle");
+    if (typeof id !== "string") return [];
+    return [
+      {
+        id,
+        title: typeof title === "string" ? title : "",
+        minimised: field(item, "minimised") === true,
+        seenTitle: typeof seenTitle === "string" ? seenTitle : null,
+      },
+    ];
+  });
 }
 
 function stepOf(outcome: ProgramOutcome, action: string): ChromeStep {
@@ -189,9 +223,8 @@ export function chromeController(run: ProgramRun): ChromeController {
       return {
         readable: true,
         version: typeof version === "string" ? version : null,
-        titles: texts(field(value, "titles")) ?? [],
-        minimised: texts(field(value, "minimised")) ?? [],
         profiles: texts(field(value, "profiles")),
+        windows: windowsOf(field(value, "windows")),
       };
     },
     async openProfile(profile) {
@@ -206,15 +239,15 @@ export function chromeController(run: ProgramRun): ChromeController {
       const running = field(parsed(outcome), "running");
       return typeof running === "boolean" ? running : undefined;
     },
-    async restoreWindow(title, index) {
+    async restoreWindow(id, title) {
       return stepOf(
-        await script(restoreScript, [title, String(index)]),
+        await script(restoreScript, [id, title]),
         "restore that window",
       );
     },
-    async raiseWindow(title, index) {
+    async raiseWindow(id, title) {
       return stepOf(
-        await script(raiseScript, [title, String(index)]),
+        await script(raiseScript, [id, title]),
         "raise that window",
       );
     },

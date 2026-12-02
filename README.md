@@ -91,6 +91,15 @@ title names no profile (Incognito, Guest, DevTools) form one last group.
 If the Profiles menu cannot be read, a profile with no window is skipped instead
 of opened.
 
+Windows on another Space, such as a full-screen window, are invisible to System
+Events, so the profile cycle lists windows through Chrome's own scripting, which
+sees every window with a stable id, and raises one by setting its index and
+activating Chrome. A window's profile comes from its title when System Events
+sees it on the current Space, and is remembered by window id in the slot's state.
+A window never seen there has an unknown profile: it is still cycled, in the last
+group, and while one exists the press does not open a new window for a profile
+that seems empty. The press record counts `windowsOnOtherSpaces`.
+
 - Chrome quit: the press launches Chrome, waits up to 3 s for its first window,
   then makes sure a window in the last profile HyperFlow landed on is in front
   (kept in the slot's state file, so it survives Chrome quitting). If Chrome's
