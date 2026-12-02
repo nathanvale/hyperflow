@@ -258,3 +258,56 @@ test("Chrome not in front but with windows is brought forward, and no window is 
   expect(fixture.log()).toEqual(["open -a Google Chrome"]);
   expect(fixture.chromeTitles()).toEqual([`A${suffix}Work`]);
 });
+
+function chromeQuit(launchTitles: string[], lastProfile: string | null) {
+  const fixture = makeSlotFixture({
+    config: JSON.stringify({
+      workspaces: { "3": { apps: ["Google Chrome"], profiles: true } },
+    }),
+    frontmost: "Ghostty",
+    chrome: {
+      version: "158.0",
+      titles: [],
+      profiles: ["Work", "Home"],
+      running: false,
+      launchTitles,
+    },
+  });
+  fixtures.push(fixture);
+  if (lastProfile !== null) {
+    const folder = join(fixture.stateHome, "hyperflow", "profile-cycle");
+    Bun.spawnSync(["mkdir", "-p", folder]);
+    writeFileSync(
+      join(folder, "3.json"),
+      JSON.stringify({ profile: lastProfile, presses: 1, at: 0 }),
+    );
+  }
+  return fixture;
+}
+
+test("Chrome quit: the launch opens a window in the last profile when Chrome restored another", async () => {
+  const fixture = chromeQuit([`New Tab${suffix}Work`], "Home");
+  expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
+    causeCode: "SUCCESS_COMPLETED",
+  });
+  expect(frontProfile(fixture)).toBe("Home");
+  expect(fixture.log()).toContain("chrome open-profile Home");
+  expect(recordText(fixture)).toContain('"action":"opened"');
+});
+
+test("Chrome quit: when Chrome's own launch restores the last profile, no menu click is made", async () => {
+  const fixture = chromeQuit([`New Tab${suffix}Home`], "Home");
+  await fixture.run(["slot", "focus", "3"]);
+  expect(frontProfile(fixture)).toBe("Home");
+  expect(fixture.log().some((line) => line.includes("open-profile"))).toBe(
+    false,
+  );
+  expect(recordText(fixture)).toContain('"action":"kept"');
+});
+
+test("Chrome quit with no remembered profile: the launch uses the first profile in the menu", async () => {
+  const fixture = chromeQuit([`New Tab${suffix}Home`], null);
+  await fixture.run(["slot", "focus", "3"]);
+  expect(frontProfile(fixture)).toBe("Work");
+  expect(fixture.log()).toContain("chrome open-profile Work");
+});

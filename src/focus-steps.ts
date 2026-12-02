@@ -4,6 +4,7 @@ import { chromeController } from "./chrome-controller.ts";
 import { pressLine } from "./press-line.ts";
 import type { FrontmostAfterPress } from "./press-line.ts";
 import type { PressRecord } from "./press-record.ts";
+import { profileLaunch } from "./profile-launch.ts";
 import { cycleProfiles } from "./profile-cycle-run.ts";
 import type { FocusStep } from "./rules.ts";
 
@@ -52,7 +53,10 @@ async function windowAfterReopen(
 export type ProfileCycleFolder = {
   readonly folder: string;
   readonly slot: string;
+  readonly profiles: boolean;
 };
+
+const chromeApp = "Google Chrome";
 
 function recordCycle(record: PressRecord, cycle: WindowCycleOutcome): void {
   record.event("press.cycle", {
@@ -114,6 +118,65 @@ async function reopened(
       };
 }
 
+async function chromeLaunch(
+  step: FocusStep,
+  run: ProgramRun,
+  record: PressRecord,
+  place: ProfileCycleFolder,
+): Promise<FocusStepsOutcome | undefined> {
+  if (!place.profiles || step.kind !== "activate" || step.app !== chromeApp)
+    return undefined;
+  const chrome = chromeController(run);
+  if ((await chrome.isRunning()) !== false) return undefined;
+  const opened = await appController(run).perform(step);
+  if (!opened.succeeded)
+    return {
+      observed: opened.observed,
+      succeeded: false,
+      failure: opened.failure,
+    };
+  const launched = await profileLaunch(
+    chrome,
+    place.folder,
+    place.slot,
+    record,
+  );
+  return launched.ok
+    ? { observed: true, succeeded: true, profileLine: launched.line }
+    : { observed: true, succeeded: false, failure: launched.message };
+}
+
+async function plainStep(
+  step: FocusStep,
+  controller: ReturnType<typeof appController>,
+  record: PressRecord,
+): Promise<FocusStepsOutcome> {
+  const outcome = await controller.perform(step);
+  if (outcome.cycle !== undefined) recordCycle(record, outcome.cycle);
+  if (!outcome.succeeded)
+    return {
+      observed: outcome.observed,
+      succeeded: false,
+      failure: outcome.failure,
+      cycle: outcome.cycle,
+    };
+  if (step.kind === "reopen") return reopened(step.app, controller, record);
+  return { observed: true, succeeded: true, cycle: outcome.cycle };
+}
+
+async function frontAfter(
+  controller: ReturnType<typeof appController>,
+): Promise<FocusStepsOutcome> {
+  const reading = await controller.frontmostProcess();
+  return {
+    observed: true,
+    succeeded: true,
+    front: reading.readable
+      ? { name: reading.name, window: reading.window }
+      : undefined,
+  };
+}
+
 export async function runFocusSteps(
   steps: readonly FocusStep[],
   run: ProgramRun,
@@ -124,36 +187,18 @@ export async function runFocusSteps(
   let cycle: WindowCycleOutcome | undefined;
   let profileLine: string | undefined;
   for (const step of steps) {
-    if (step.kind === "cycle-profiles") {
-      const moved = await profileStep(run, record, place);
-      if (!moved.succeeded) return moved;
-      profileLine = moved.profileLine;
-      continue;
-    }
-    const outcome = await controller.perform(step);
-    if (outcome.cycle !== undefined) {
-      cycle = outcome.cycle;
-      recordCycle(record, cycle);
-    }
-    if (!outcome.succeeded)
-      return {
-        observed: outcome.observed,
-        succeeded: false,
-        failure: outcome.failure,
-        cycle,
-      };
-    if (step.kind === "reopen") return reopened(step.app, controller, record);
+    const done =
+      step.kind === "cycle-profiles"
+        ? await profileStep(run, record, place)
+        : ((await chromeLaunch(step, run, record, place)) ??
+          (await plainStep(step, controller, record)));
+    if (!done.succeeded || done.front !== undefined) return done;
+    cycle = done.cycle ?? cycle;
+    profileLine = done.profileLine ?? profileLine;
   }
-  if (cycle !== undefined || profileLine !== undefined)
-    return { observed: true, succeeded: true, cycle, profileLine };
-  const reading = await controller.frontmostProcess();
-  return {
-    observed: true,
-    succeeded: true,
-    front: reading.readable
-      ? { name: reading.name, window: reading.window }
-      : undefined,
-  };
+  return cycle !== undefined || profileLine !== undefined
+    ? { observed: true, succeeded: true, cycle, profileLine }
+    : frontAfter(controller);
 }
 
 export function pressProblem(

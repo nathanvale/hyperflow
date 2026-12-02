@@ -288,7 +288,11 @@ export function slotFocus(
                   record,
                 ),
                 record,
-                { folder: profileMemoryFolder, slot: input.slot },
+                {
+                  folder: profileMemoryFolder,
+                  slot: input.slot,
+                  profiles: found.slot.profiles,
+                },
               );
               return { observed: done.observed, succeeded: done.succeeded };
             },

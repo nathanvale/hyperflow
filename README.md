@@ -91,6 +91,13 @@ title names no profile (Incognito, Guest, DevTools) form one last group.
 If the Profiles menu cannot be read, a profile with no window is skipped instead
 of opened.
 
+- Chrome quit: the press launches Chrome, waits up to 3 s for its first window,
+  then makes sure a window in the last profile HyperFlow landed on is in front
+  (kept in the slot's state file, so it survives Chrome quitting). If Chrome's
+  own launch already shows that profile, nothing more happens; otherwise the
+  press raises, restores or opens a window for it. With no remembered profile it
+  uses the first profile in the Profiles menu.
+
 The profile is read from the end of each window title
 (`... - Google Chrome – <profile>`). That is observed Chrome behaviour, not a
 documented contract; when it is missing, windows simply fall into the last
