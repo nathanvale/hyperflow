@@ -33,11 +33,13 @@ function activateLine(
   processNames: ReadonlyMap<string, string>,
 ): string {
   const apps = steps.map((step) =>
-    step.kind === "activate" ? step.app : "Finder",
+    step.kind === "activate" || step.kind === "reopen" ? step.app : "Finder",
   );
   const last = apps[apps.length - 1] ?? "";
   const expected = processNames.get(last) ?? last;
-  const named = apps.join(", ");
+  const named = steps.some((step) => step.kind === "reopen")
+    ? `${apps.join(", ")} reopened`
+    : apps.join(", ");
   return front !== undefined &&
     front.name === expected &&
     (front.window?.trim() ?? "") !== ""

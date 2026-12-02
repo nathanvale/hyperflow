@@ -203,7 +203,7 @@ export function appController(run: ProgramRun): AppController {
           cycle: undefined,
         };
       const outcome =
-        step.kind === "activate"
+        step.kind === "activate" || step.kind === "reopen"
           ? await run("open", ["-a", step.app])
           : step.kind === "cycle-windows"
             ? await run("osascript", [

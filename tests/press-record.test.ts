@@ -266,7 +266,61 @@ test("an activation names only the app when the app reports no window title", as
     slots: { "3": ["Google Chrome"] },
     frontmost: "Ghostty",
     windowBefore: "",
+    reopenMakesNoWindow: true,
   });
   await fixture.run(["slot", "focus", "3"]);
   expect(lastMessage(fixture)).toBe("Slot 3: Google Chrome");
+});
+
+test("a running app in front with no window is reopened, not cycled", async () => {
+  const fixture = fixtureWith({
+    slots: { "3": ["Google Chrome"] },
+    frontmost: "Google Chrome",
+    noWindow: true,
+  });
+  expect(await fixture.run(["slot", "plan", "3"])).toMatchObject({
+    data: { steps: ["reopen Google Chrome"] },
+  });
+  expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
+    causeCode: "SUCCESS_COMPLETED",
+  });
+  expect(fixture.log()).toEqual(["open -a Google Chrome"]);
+  expect(
+    JSON.stringify(recordFiles(fixture).map((file) => eventsOf(file))),
+  ).toContain("Slot 3: Google Chrome reopened: Reopened window");
+  expect(
+    JSON.stringify(recordFiles(fixture).map((file) => eventsOf(file))),
+  ).toContain('"windowAppeared":true');
+});
+
+test("a profile slot with no window is reopened, not profile-cycled", async () => {
+  const fixture = fixtureWith({
+    config: JSON.stringify({
+      workspaces: { "3": { apps: ["Google Chrome"], profiles: true } },
+    }),
+    frontmost: "Google Chrome",
+    noWindow: true,
+  });
+  expect(await fixture.run(["slot", "plan", "3"])).toMatchObject({
+    data: { steps: ["reopen Google Chrome"] },
+  });
+  expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
+    causeCode: "SUCCESS_COMPLETED",
+  });
+});
+
+test("a reopen that brings back no window fails with its own cause", async () => {
+  const fixture = fixtureWith({
+    slots: { "3": ["Google Chrome"] },
+    frontmost: "Google Chrome",
+    noWindow: true,
+    reopenMakesNoWindow: true,
+  });
+  expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
+    exitCode: 3,
+    causeCode: "DOMAIN_HYPERFLOW_APP_NO_WINDOWS",
+  });
+  expect(
+    JSON.stringify(recordFiles(fixture).map((file) => eventsOf(file))),
+  ).toContain("Google Chrome was reopened, but no window appeared.");
 });

@@ -15,6 +15,7 @@ export type SlotMapFromText =
 
 export type FocusStep =
   | { readonly kind: "activate"; readonly app: string }
+  | { readonly kind: "reopen"; readonly app: string }
   | { readonly kind: "cycle-windows" }
   | { readonly kind: "cycle-profiles" }
   | { readonly kind: "restore-finder" };
@@ -120,6 +121,7 @@ export function planFocus(
   frontmost: string | undefined,
   processNames: ReadonlyMap<string, string>,
   profiles = false,
+  hasWindow = true,
 ): readonly FocusStep[] {
   const processOf = (app: string) => processNames.get(app) ?? app;
   const current = apps.findIndex((app) => processOf(app) === frontmost);
@@ -129,6 +131,7 @@ export function planFocus(
     if (current < 0) return [activation(first)];
     if (first === "Finder")
       return [activation(first), { kind: "cycle-windows" }];
+    if (!hasWindow) return [{ kind: "reopen", app: first }];
     return profiles
       ? [{ kind: "cycle-profiles" }]
       : [{ kind: "cycle-windows" }];
