@@ -154,3 +154,37 @@ test("slot presses is empty before any press and ignores files that are not pres
     data: { presses: [] },
   });
 });
+
+test("a window cycle records the front window before and after, and the modifiers held", async () => {
+  const fixture = fixtureWith({
+    slots: { "3": ["Google Chrome"] },
+    frontmost: "Google Chrome",
+    windowBefore: "Tab A",
+    windowAfter: "Tab B",
+    modifiers: ["control"],
+  });
+  await fixture.run(["slot", "focus", "3"]);
+  const text = JSON.stringify(eventsOf(recordFiles(fixture)[0] ?? ""));
+  for (const fragment of [
+    '"event":"press.cycle"',
+    '"beforeWindow":"Tab A"',
+    '"afterWindow":"Tab B"',
+    '"windowChanged":true',
+    '"modifiersAtPress":["control"]',
+    '"modifiersAtStart":["control"]',
+  ])
+    expect(text).toContain(fragment);
+  expect(text).toContain("Slot 3: cycle-windows (Google Chrome).");
+});
+
+test("a window cycle that leaves the window unchanged says so in the record", async () => {
+  const fixture = fixtureWith({
+    slots: { "3": ["Google Chrome"] },
+    frontmost: "Google Chrome",
+    windowBefore: "Tab A",
+  });
+  await fixture.run(["slot", "focus", "3"]);
+  expect(JSON.stringify(eventsOf(recordFiles(fixture)[0] ?? ""))).toContain(
+    '"windowChanged":false',
+  );
+});

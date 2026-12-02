@@ -37,7 +37,7 @@ test("an app that is already in front steps to its next window and is not opened
     causeCode: "SUCCESS_COMPLETED",
   });
   expect(fixture.log()).toHaveLength(1);
-  expect(fixture.log()[0]).toContain('keystroke "n" using {option down}');
+  expect(fixture.log()[0]).toContain('keystroke("n"');
 });
 
 test("pressing the same slot again keeps stepping through windows", async () => {

@@ -217,6 +217,7 @@ export function slotFocus(
         );
       let unreadable: string | undefined;
       let steps: readonly FocusStep[] = [];
+      let frontmostName = "";
       let succeeded = false;
       let failure: string | undefined;
       const outcome = await state.transaction(
@@ -240,10 +241,13 @@ export function slotFocus(
             return;
           }
           steps = planned.steps;
+          frontmostName = planned.frontmost;
           record.event("press.plan", {
             slot: input.slot,
             apps: [...found.slot.apps],
             frontmost: planned.frontmost,
+            window: planned.window,
+            modifiers: [...planned.modifiers],
             steps: steps.map((step) =>
               step.kind === "activate" ? `activate ${step.app}` : step.kind,
             ),
@@ -261,6 +265,22 @@ export function slotFocus(
               );
               for (const step of steps) {
                 const stepOutcome = await controller.perform(step);
+                if (stepOutcome.cycle !== undefined)
+                  record.event("press.cycle", {
+                    beforeApp: planned.frontmost,
+                    beforeWindow: planned.window,
+                    afterApp: stepOutcome.cycle.after?.name ?? null,
+                    afterWindow: stepOutcome.cycle.after?.window ?? null,
+                    windowChanged:
+                      stepOutcome.cycle.after === null
+                        ? null
+                        : stepOutcome.cycle.after.name !== planned.frontmost ||
+                          stepOutcome.cycle.after.window !== planned.window,
+                    modifiersAtPress: [...planned.modifiers],
+                    modifiersAtStart: [...stepOutcome.cycle.modifiersAtStart],
+                    waitedMilliseconds: stepOutcome.cycle.waitedMilliseconds,
+                    modifiersAtSend: [...stepOutcome.cycle.modifiersAtSend],
+                  });
                 if (!stepOutcome.succeeded) {
                   failure = stepOutcome.failure;
                   return { observed: stepOutcome.observed, succeeded: false };
@@ -350,7 +370,11 @@ export function slotFocus(
         {
           message: `Slot ${input.slot}: ${steps
             .map((step) =>
-              step.kind === "activate" ? `activate ${step.app}` : step.kind,
+              step.kind === "activate"
+                ? `activate ${step.app}`
+                : step.kind === "cycle-windows"
+                  ? `cycle-windows (${frontmostName})`
+                  : step.kind,
             )
             .join(", ")}.`,
           data: { slot: input.slot, steps: steps.length },

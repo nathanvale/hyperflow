@@ -20,6 +20,9 @@ export type WorldOptions = {
   readonly frontmostGated?: boolean;
   readonly frontmostSleepSeconds?: number;
   readonly keystrokeFailure?: string;
+  readonly windowBefore?: string;
+  readonly windowAfter?: string;
+  readonly modifiers?: readonly string[];
   readonly timeoutMilliseconds?: number;
 };
 
@@ -84,12 +87,22 @@ export function makeSlotFixture(options: WorldOptions = {}): SlotFixture {
       : `echo '${options.keystrokeFailure}' >&2; exit 1`;
   const osascript = join(bin, "osascript");
   const open = join(bin, "open");
+  const modifierList = (options.modifiers ?? [])
+    .map((name) => `"${name}"`)
+    .join(",");
   writeFileSync(
     osascript,
     `#!/bin/sh
 case "$*" in
-*"first process whose frontmost"*) ${frontmostGate}sleep ${String(options.frontmostSleepSeconds ?? 0)}; cat '${frontFile}'; exit 0;;
-*keystroke*) ${keystrokeFailure} ;;
+*keystroke*)
+  ${keystrokeFailure}
+  printf 'osascript %s\\n' "$(printf '%s' "$*" | tr '\\n' ' ')" >> '${logFile}'
+  printf '{"modifiersAtStart":[${modifierList}],"waitedMilliseconds":0,"modifiersAtSend":[],"after":{"name":"%s","window":"${options.windowAfter ?? options.windowBefore ?? "Window A"}"}}\\n' "$(cat '${frontFile}')"
+  exit 0;;
+*"frontmost: true"*)
+  ${frontmostGate}sleep ${String(options.frontmostSleepSeconds ?? 0)}
+  printf '{"name":"%s","window":"${options.windowBefore ?? "Window A"}","modifiers":[${modifierList}]}\\n' "$(cat '${frontFile}')"
+  exit 0;;
 esac
 printf 'osascript %s\\n' "$(printf '%s' "$*" | tr '\\n' ' ')" >> '${logFile}'
 `,

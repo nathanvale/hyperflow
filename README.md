@@ -85,16 +85,31 @@ line for each event, with the oldest files pruned when the folder is full.
 | --- | --- |
 | `press.start` | the command and the slot |
 | `press.program` | each program the press ran: `osascript` or `open`, its arguments, exit code, whether it timed out, duration in milliseconds, and stderr (first 1000 characters) |
-| `press.plan` | the apps in the slot, the frontmost app read, and the focus steps planned |
+| `press.plan` | the apps in the slot, the frontmost app and its front window read, the modifier keys held when the press ran, and the focus steps planned |
+| `press.cycle` | for a window cycle: the app and front window before and after, whether the window changed, the modifiers held at the press and at the keystroke, and how long the cycle waited for them to be released |
 | `press.result` | the cause code, the message and the whole duration |
 
 A press that is killed mid-way keeps the lines it already wrote, so a hang
 shows its last program with no `press.result`.
 
 `hyperflow slot presses --last 10` shows the latest press records, newest
-first, with the same fields. In plain output the kernel adds one line,
-`Diagnostics: <file>`, to stdout; that is the kernel's own trailer for any
-command that has the add-on.
+first, with the same fields.
+
+Before it sends Option+N, a window cycle waits up to 1.5 seconds for any
+modifier key (such as the Control that Caps Lock sends) to be released, because
+macOS would otherwise see Control+Option+N instead of the shortcut. The record
+shows what was held and how long it waited. The "after" window is read 350 ms
+after the keystroke, because the window title lags the switch.
+
+### Output
+
+The kernel prints a success message, then its data as JSON, then a
+`Diagnostics: <file>` trailer, all to stdout. A script runner that shows the
+last output line would show `}` or the trailer. So `bin/hyperflow slot focus`,
+without `--json`, prints only the human line on success, such as
+`Slot 3: cycle-windows (Google Chrome).`, and on failure prints the record line
+and then the cause line last, both to stderr, with the same exit code. Run
+`bun run start -- slot focus 3`, or add `--json`, for the full kernel output.
 
 Programs get a 3 second limit. When System Events does not answer in time, for
 example while a permission prompt waits, the press is refused with

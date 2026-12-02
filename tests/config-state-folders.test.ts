@@ -162,7 +162,10 @@ test("with no usable HOME or XDG folders the CLI says how to repair it", () => {
 function pressFixture(root: string): string {
   const bin = join(root, "bin");
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, "osascript"), "#!/bin/sh\necho Finder\n");
+  writeFileSync(
+    join(bin, "osascript"),
+    `#!/bin/sh\necho '{"name":"Finder","window":null,"modifiers":[]}'\n`,
+  );
   writeFileSync(join(bin, "open"), "#!/bin/sh\nexit 0\n");
   chmodSync(join(bin, "osascript"), 0o755);
   chmodSync(join(bin, "open"), 0o755);
