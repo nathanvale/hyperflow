@@ -275,6 +275,19 @@ async function closeOwnTextEditDocuments(
 
 const settleMilliseconds = 500;
 
+async function newWindowsOnceSettled(
+  run: ProgramRun,
+  known: readonly string[],
+): Promise<readonly { readonly id: string }[]> {
+  const settled = Date.now() + settleMilliseconds;
+  for (;;) {
+    const made = (await probe(run, chromeApp)).windows.filter(
+      (w) => !known.includes(w.id),
+    );
+    if (made.length > 1 || Date.now() >= settled) return made;
+  }
+}
+
 async function openOwnChromeWindow(
   run: ProgramRun,
   profileDirectory: string,
@@ -295,10 +308,7 @@ async function openOwnChromeWindow(
   await waitUntil(run, chromeApp, (seen) =>
     seen.windows.some((w) => !known.includes(w.id)),
   );
-  await Bun.sleep(settleMilliseconds);
-  const made = (await probe(run, chromeApp)).windows.filter(
-    (w) => !known.includes(w.id),
-  );
+  const made = await newWindowsOnceSettled(run, known);
   const [only] = made;
   if (made.length !== 1 || only === undefined)
     throw new Error(

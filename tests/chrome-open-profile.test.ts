@@ -71,9 +71,9 @@ test("when two windows appear after the profile click, no profile is recorded fo
   expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
     causeCode: "SUCCESS_COMPLETED",
   });
-  const known = Object(savedWindowProfiles(fixture));
-  expect(Reflect.get(known, homeTab)).toBeUndefined();
-  expect(Reflect.get(known, restored)).toBeUndefined();
+  const known: unknown = savedWindowProfiles(fixture);
+  expect(Reflect.get(Object(known), homeTab)).toBeUndefined();
+  expect(Reflect.get(Object(known), restored)).toBeUndefined();
   expect(recordText(fixture)).toContain(
     '"unrecorded":"2 new windows appeared after the profile click"',
   );

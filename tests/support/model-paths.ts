@@ -131,6 +131,39 @@ export function groupOf(
   return "unexplained";
 }
 
+type OpenedWrong = {
+  readonly expected: string;
+  readonly found: string;
+  readonly seen: PressFound;
+};
+
+function checkOpened(
+  replay: Replay,
+  known: ReadonlySet<string>,
+  opened: readonly string[],
+): OpenedWrong | undefined {
+  const fresh = appOf(replay.world, chrome).windows.filter(
+    (w) => !known.has(w.id),
+  );
+  if (fresh.length !== opened.length)
+    return {
+      expected: `opens ${opened.join(",") || "nothing"}`,
+      found: `opened ${String(fresh.length)}`,
+      seen: { kind: "window count" },
+    };
+  const [model] = opened;
+  const [fake] = fresh;
+  if (model === undefined || fake === undefined) return undefined;
+  if (fake.profile !== ownerOf(model))
+    return {
+      expected: `opens ${model}`,
+      found: `opened one in ${String(fake.profile)}`,
+      seen: { kind: "landed", profile: String(fake.profile) },
+    };
+  link(replay, model, fake.id);
+  return undefined;
+}
+
 async function press(
   replay: Replay,
   at: number,
@@ -156,25 +189,13 @@ async function press(
   });
   if (result.causeCode !== "SUCCESS_COMPLETED")
     return diverged("success", result.message, { kind: "failed" });
-  const opened = added(after.open, before.open);
-  const fresh = appOf(world, chrome).windows.filter((w) => !known.has(w.id));
-  if (fresh.length !== opened.length)
-    return diverged(
-      `opens ${opened.join(",") || "nothing"}`,
-      `opened ${String(fresh.length)}`,
-      { kind: "window count" },
-    );
-  const [model] = opened;
-  const [fake] = fresh;
-  if (model !== undefined && fake !== undefined) {
-    if (fake.profile !== ownerOf(model))
-      return diverged(
-        `opens ${model}`,
-        `opened one in ${String(fake.profile)}`,
-        { kind: "landed", profile: String(fake.profile) },
-      );
-    link(replay, model, fake.id);
-  }
+  const openedWrong = checkOpened(
+    replay,
+    known,
+    added(after.open, before.open),
+  );
+  if (openedWrong !== undefined)
+    return diverged(openedWrong.expected, openedWrong.found, openedWrong.seen);
   const landed = seeDesk(world).landed;
   const found =
     landed === null ? "none" : (replay.modelOf.get(landed.id) ?? "?");

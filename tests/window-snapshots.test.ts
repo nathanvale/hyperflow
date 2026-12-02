@@ -12,9 +12,9 @@ test("capturing a new parity case is not stopped by its missing window snapshot"
     );
     const [newCase] = parityCases;
     const withoutNewCase = Object.fromEntries(
-      Object.entries(Object(recorded)).filter(
-        ([name]) => name !== newCase?.name,
-      ),
+      Object.entries(
+        typeof recorded === "object" && recorded !== null ? recorded : {},
+      ).filter(([name]) => name !== newCase?.name),
     );
     const snapshots = join(folder, "window-snapshots.json");
     writeFileSync(snapshots, JSON.stringify(withoutNewCase));

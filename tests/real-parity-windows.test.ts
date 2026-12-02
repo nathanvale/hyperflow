@@ -112,6 +112,13 @@ function fakeRun(mac: FakeMac): ProgramRun {
   };
 }
 
+async function failureOf(promise: Promise<unknown>): Promise<string> {
+  return promise.then(
+    () => "no failure",
+    (error: unknown) => String(error),
+  );
+}
+
 let home = "";
 const realHome = process.env.HOME;
 
@@ -131,7 +138,7 @@ test("a parity run refuses to start while TextEdit has documents, and leaves the
   const mac = fakeMac();
   mac.textEdit.running = true;
   mac.textEdit.documents = [unsaved];
-  await expect(realParityWindows(fakeRun(mac))).rejects.toThrow(
+  expect(await failureOf(realParityWindows(fakeRun(mac)))).toContain(
     "TextEdit has 1 open document",
   );
   expect(mac.textEdit.documents).toEqual([unsaved]);
@@ -152,7 +159,7 @@ test("cleanup leaves open a document the run did not open, and says so", async (
   await desk.open(textEdit, "w1");
   const yours: FakeDocument = { window: "60", modified: true, file: true };
   mac.textEdit.documents.push(yours);
-  await expect(desk.cleanUp()).rejects.toThrow("did not open");
+  expect(await failureOf(desk.cleanUp())).toContain("did not open");
   expect(mac.textEdit.documents).toEqual([yours]);
 });
 
@@ -160,7 +167,7 @@ test("a Chrome window is not taken as the run's own when two windows appeared", 
   const mac = fakeMac();
   mac.chrome.opens = 2;
   const desk = await realParityWindows(fakeRun(mac));
-  await expect(desk.open(chromeApp, "c1", "P1")).rejects.toThrow(
+  expect(await failureOf(desk.open(chromeApp, "c1", "P1"))).toContain(
     "2 new windows",
   );
   await desk.cleanUp();
@@ -172,7 +179,7 @@ test("a parity run will not open a Chrome window while Chrome is not running", a
   mac.chrome.running = false;
   mac.chrome.windows = [];
   const desk = await realParityWindows(fakeRun(mac));
-  await expect(desk.open(chromeApp, "c1", "P1")).rejects.toThrow(
+  expect(await failureOf(desk.open(chromeApp, "c1", "P1"))).toContain(
     "Chrome is not running",
   );
   expect(mac.chrome.windows).toEqual([]);
