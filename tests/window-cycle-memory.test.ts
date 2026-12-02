@@ -182,3 +182,68 @@ test("after reopening a Chrome window in a slot without profiles, a press steps 
     desk.dispose();
   }
 });
+
+function resultMessages(desk: FakeDesk): string[] {
+  const found: string[] = [];
+  for (const line of desk.events()) {
+    const entry: unknown = JSON.parse(line);
+    if (
+      typeof entry !== "object" ||
+      entry === null ||
+      Reflect.get(entry, "event") !== "press.result"
+    )
+      continue;
+    const facts: unknown = Reflect.get(entry, "facts");
+    const message: unknown =
+      typeof facts === "object" && facts !== null
+        ? Reflect.get(facts, "message")
+        : undefined;
+    if (typeof message === "string") found.push(message);
+  }
+  return found;
+}
+
+async function pressResultMessage(
+  desk: FakeDesk,
+  slot: string,
+): Promise<string | undefined> {
+  const before = resultMessages(desk);
+  await desk.press(slot);
+  const after = resultMessages(desk);
+  for (const seen of before) {
+    const index = after.indexOf(seen);
+    if (index >= 0) after.splice(index, 1);
+  }
+  return after[0];
+}
+
+test("keeping a window you brought forward names the slot's app and front window in its press line", async () => {
+  const appDesk = twoTextEditWindows();
+  const finderDesk = fakeDesk(
+    fakeWorld({
+      front: textEdit,
+      apps: {
+        [textEdit]: { windows: [{ tab: "Draft" }] },
+        Finder: { windows: [{ tab: "Home" }, { tab: "Downloads" }] },
+      },
+    }),
+    { F: { apps: ["Finder"], description: "Finder" } },
+  );
+  try {
+    await appDesk.press("5");
+    userBringsForward(appDesk.world, notes);
+    const appKept = await pressResultMessage(appDesk, "5");
+
+    await finderDesk.press("F");
+    userBringsForward(finderDesk.world, "1003");
+    const finderKept = await pressResultMessage(finderDesk, "F");
+
+    expect({ appKept, finderKept }).toEqual({
+      appKept: "Slot 5: TextEdit: Notes",
+      finderKept: "Slot F: Finder: Downloads",
+    });
+  } finally {
+    appDesk.dispose();
+    finderDesk.dispose();
+  }
+});

@@ -18,7 +18,7 @@ export type FocusStep =
   | { readonly kind: "reopen"; readonly app: string }
   | { readonly kind: "cycle-windows" }
   | { readonly kind: "cycle-profiles" }
-  | { readonly kind: "keep-window" }
+  | { readonly kind: "keep-window"; readonly app: string }
   | { readonly kind: "restore-finder" };
 
 export type WindowSystemStep = Exclude<
@@ -138,11 +138,13 @@ function frontAppSteps(
   if (app === "Finder")
     return [
       activation(app),
-      keepFront ? { kind: "keep-window" } : { kind: "cycle-windows" },
+      keepFront ? { kind: "keep-window", app } : { kind: "cycle-windows" },
     ];
   if (profiles) return [{ kind: "cycle-profiles" }];
   if (!hasWindow) return [{ kind: "reopen", app }];
-  return keepFront ? [{ kind: "keep-window" }] : [{ kind: "cycle-windows" }];
+  return keepFront
+    ? [{ kind: "keep-window", app }]
+    : [{ kind: "cycle-windows" }];
 }
 
 export function planFocus(
