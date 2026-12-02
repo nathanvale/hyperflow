@@ -104,7 +104,7 @@ One set of test cases that runs against the fake window system in every test run
 _Avoid_: contract test (the kernel glossary already uses "contract")
 
 **Window snapshot**:
-What one parity suite case saw on a real Mac, with window titles and profile names redacted, kept in `tests/window-snapshots/`. The fake window system must answer each case as its window snapshot says.
+What one parity suite case saw on a real Mac, with window titles and profile names redacted, kept in `tests/window-snapshots.json`. The fake window system must answer each case as its window snapshot says.
 _Avoid_: recording, fixture
 
 **Press rule**:
