@@ -22,6 +22,7 @@ export const causes = {
   ...commonCauses,
   DOMAIN_HYPERFLOW_UNKNOWN_SLOT: refusedWithNext,
   DOMAIN_HYPERFLOW_CONFIG_UNUSABLE: refusedWithNext,
+  DOMAIN_HYPERFLOW_FRONTMOST_UNREADABLE: refusedWithNext,
   DOMAIN_HYPERFLOW_SLOT_HELD: refusedWithHandoff,
   DOMAIN_HYPERFLOW_SLOT_UNRESOLVED: refusedWithHandoff,
   DOMAIN_HYPERFLOW_SLOT_UNAVAILABLE: refusedWithHandoff,

@@ -75,7 +75,7 @@ cli.ts ── commands.ts ──┬─ slot-focus / slot-plan / slot-list / slot
                         │
 rules.ts (pure)         │   parse the slot map, pick the work-profile slug,
                         │   plan the steps for a press
-slot-config-store.ts    │   config store: XDG folder, overlay, file read
+slot-map-file.ts        │   config store: XDG folder, overlay, file read
 app-controller.ts       │   app controller: frontmost app, one step at a time
 program-runner.ts       │   runs osascript and open through the kernel's programs add-on
 ```

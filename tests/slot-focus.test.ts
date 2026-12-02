@@ -281,3 +281,36 @@ test("runtime state goes under the state home, never /tmp", async () => {
   });
   expect([...entries].length).toBeGreaterThan(0);
 });
+
+test("a press blocked while reading the frontmost app still holds its slot", async () => {
+  const fixture = fixtureWith({
+    slots: { "3": ["Google Chrome"] },
+    frontmost: "Ghostty",
+    frontmostGated: true,
+  });
+  const first = fixture.run(["slot", "focus", "3"]);
+  await Bun.spawn(["cat", fixture.readyFifo], { stdout: "ignore" }).exited;
+  expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
+    causeCode: "DOMAIN_HYPERFLOW_SLOT_HELD",
+  });
+  await Bun.spawn(["sh", "-c", `echo go > '${fixture.releaseFifo}'`]).exited;
+  expect(await first).toMatchObject({ causeCode: "SUCCESS_COMPLETED" });
+});
+
+test("a press that cannot read the frontmost app is refused and opens nothing", async () => {
+  const fixture = fixtureWith({
+    slots: { "3": ["Google Chrome"] },
+    frontmost: "",
+  });
+  expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
+    exitCode: 3,
+    causeCode: "DOMAIN_HYPERFLOW_FRONTMOST_UNREADABLE",
+  });
+  expect(await fixture.run(["slot", "plan", "3"])).toMatchObject({
+    causeCode: "DOMAIN_HYPERFLOW_FRONTMOST_UNREADABLE",
+  });
+  expect(fixture.log()).toEqual([]);
+  expect(await fixture.run(["slot", "pending"])).toMatchObject({
+    data: { unfinished: [] },
+  });
+});

@@ -21,7 +21,7 @@ export type SlotFound =
       readonly message: string;
     };
 
-async function findSlot(
+export async function readSlot(
   folders: SlotMapFolders,
   id: string,
 ): Promise<SlotFound> {
@@ -46,23 +46,31 @@ export type SlotPlan =
   | {
       readonly ok: true;
       readonly slot: Slot;
-      readonly frontmost: string | undefined;
+      readonly frontmost: string;
       readonly steps: readonly FocusStep[];
     }
-  | Extract<SlotFound, { readonly ok: false }>;
+  | {
+      readonly ok: false;
+      readonly causeCode: "DOMAIN_HYPERFLOW_FRONTMOST_UNREADABLE";
+      readonly message: string;
+    };
 
 export async function planSlot(
-  folders: SlotMapFolders,
-  id: string,
+  found: Extract<SlotFound, { readonly ok: true }>,
   inspect: StartProgram,
   setup: () => ProgramSetup,
   stopped: () => boolean,
 ): Promise<SlotPlan> {
-  const found = await findSlot(folders, id);
-  if (!found.ok) return found;
   const frontmost = await appController(
     runProgramWith(inspect, setup(), stopped),
   ).frontmostProcess();
+  if (frontmost === undefined)
+    return {
+      ok: false,
+      causeCode: "DOMAIN_HYPERFLOW_FRONTMOST_UNREADABLE",
+      message:
+        "The frontmost app could not be read. Allow Automation for System Events.",
+    };
   return {
     ok: true,
     slot: found.slot,

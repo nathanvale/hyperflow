@@ -17,6 +17,7 @@ export type WorldOptions = {
   readonly openExit?: number;
   readonly openSleepSeconds?: number;
   readonly gated?: boolean;
+  readonly frontmostGated?: boolean;
   readonly timeoutMilliseconds?: number;
 };
 
@@ -69,20 +70,19 @@ export function makeSlotFixture(options: WorldOptions = {}): SlotFixture {
   writeFileSync(logFile, "");
   const readyFifo = join(root, "ready");
   const releaseFifo = join(root, "release");
-  if (options.gated === true)
+  if (options.gated === true || options.frontmostGated === true)
     for (const fifo of [readyFifo, releaseFifo])
       Bun.spawnSync(["mkfifo", fifo]);
-  const gate =
-    options.gated === true
-      ? `printf started > '${readyFifo}'\ncat '${releaseFifo}' > /dev/null\n`
-      : "";
+  const gateText = `printf started > '${readyFifo}'\ncat '${releaseFifo}' > /dev/null\n`;
+  const gate = options.gated === true ? gateText : "";
+  const frontmostGate = options.frontmostGated === true ? gateText : "";
   const osascript = join(bin, "osascript");
   const open = join(bin, "open");
   writeFileSync(
     osascript,
     `#!/bin/sh
 case "$*" in
-*"first process whose frontmost"*) cat '${frontFile}'; exit 0;;
+*"first process whose frontmost"*) ${frontmostGate}cat '${frontFile}'; exit 0;;
 esac
 printf 'osascript %s\\n' "$(printf '%s' "$*" | tr '\\n' ' ')" >> '${logFile}'
 `,

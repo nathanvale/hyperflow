@@ -1,8 +1,8 @@
 #!/bin/sh
-root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd) || exit 1
-PATH="$PATH:/usr/bin:/bin:/usr/sbin:/sbin"
-export PATH
 bun=$(command -v bun) || bun=""
+PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd) || exit 1
 if [ -z "$bun" ]; then
   for candidate in \
     "/opt/homebrew/bin/bun" \

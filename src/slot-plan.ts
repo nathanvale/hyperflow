@@ -9,7 +9,7 @@ import {
 } from "./causes.ts";
 import type { ProgramSetup } from "./program-runner.ts";
 import type { SlotMapFolders } from "./slot-map-file.ts";
-import { planSlot } from "./plan-slot.ts";
+import { readSlot, planSlot } from "./plan-slot.ts";
 
 const identity = "hyperflow.slot-plan" as const;
 
@@ -59,11 +59,31 @@ export function slotPlan(
         },
         independentObservable: "hyperflow.slot-plan:config-unusable",
       }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_HYPERFLOW_FRONTMOST_UNREADABLE",
+        trigger: "System Events did not name the frontmost app.",
+        repairAction:
+          "Allow Automation for System Events to the app that runs HyperFlow, then run this command again.",
+        guidance: {
+          next: {
+            kind: "instruction",
+            text: "Allow Automation for System Events, then run this command again.",
+          },
+        },
+        independentObservable: "hyperflow.slot-plan:frontmost-unreadable",
+      }),
     ],
     run: async (input, context) => {
+      const found = await readSlot(folders, input.slot);
+      if (!found.ok)
+        return context.result(
+          { commandIdentity: identity, causeCode: found.causeCode },
+          { message: found.message, data: null, effects: nothingChanged },
+        );
       const planned = await planSlot(
-        folders,
-        input.slot,
+        found,
         (request) => context.programs.inspect(request),
         programs,
         () => context.signal.aborted,
@@ -80,7 +100,7 @@ export function slotPlan(
           data: {
             slot: input.slot,
             apps: [...planned.slot.apps],
-            frontmost: planned.frontmost ?? null,
+            frontmost: planned.frontmost,
             steps: planned.steps.map((step) =>
               step.kind === "activate" ? `activate ${step.app}` : step.kind,
             ),
