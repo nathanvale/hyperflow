@@ -208,15 +208,15 @@ stderr, such as macOS refusing to send keystrokes. Neither holds the slot.
 ## Seams
 
 ```
-cli.ts ── commands.ts ──┬─ slot-focus / slot-plan / slot-list / slot-pending
+cli.ts ── commands.ts ──┬─ commands/slot-focus / slot-plan / slot-list / slot-pending
                         │
-rules.ts (pure)         │   parse the slot map, pick the work-profile slug,
+slot/rules.ts (pure)    │   parse the slot map, pick the work-profile slug,
                         │   plan the steps for a press
-slot-map-file.ts        │   config store: XDG folder, overlay, file read
-window-system.ts        │   window system: every question and step a press puts to macOS
-app-controller.ts       │   real window system: frontmost app, one step at a time
-chrome-controller.ts    │   real window system: Chrome windows across Spaces
-program-runner.ts       │   runs osascript and open through the kernel's programs add-on
+slot/slot-map-file.ts   │   config store: XDG folder, overlay, file read
+window-system/window-system.ts      │ window system: every question and step a press puts to macOS
+window-system/real-app-windows.ts   │ real window system: frontmost app, one step at a time
+window-system/chrome-controller.ts  │ real window system: Chrome windows across Spaces
+window-system/program-runner.ts     │ runs osascript and open through the kernel's programs add-on
 ```
 
 `planFocus` is a pure function from the slot's apps and the frontmost process

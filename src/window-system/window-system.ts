@@ -1,15 +1,15 @@
-import { realAppWindows } from "./app-controller.ts";
+import { realAppWindows } from "./real-app-windows.ts";
 import type {
   FocusStepResult,
   FrontmostApp,
   ProgramRun,
-} from "./app-controller.ts";
+} from "./real-app-windows.ts";
 import { chromeController } from "./chrome-controller.ts";
 import type { ChromeController } from "./chrome-controller.ts";
 import { runProgramWith } from "./program-runner.ts";
 import type { ProgramSetup, StartProgram } from "./program-runner.ts";
-import type { PressRecord } from "./press-record.ts";
-import type { WindowSystemStep } from "./rules.ts";
+import type { PressRecord } from "../shared/press-record.ts";
+import type { WindowSystemStep } from "../slot/rules.ts";
 
 export type WindowSystem = {
   readonly frontmost: () => Promise<FrontmostApp>;

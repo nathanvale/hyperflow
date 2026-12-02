@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import type { ProgramOutcome, ProgramRun } from "../src/app-controller.ts";
+import type { ProgramRun } from "../src/window-system/real-app-windows.ts";
+import type { ProgramOutcome } from "../src/window-system/rules.ts";
 import { chromeApp, textEdit } from "./support/parity-suite.ts";
 import { realParityWindows } from "./support/real-parity-windows.ts";
 import { testFolder } from "./support/test-folder.ts";

@@ -7,15 +7,15 @@ import {
   slotArgument,
   stationWords,
   succeededCompleted,
-} from "./causes.ts";
-import type { PressWindowSystem } from "./window-system.ts";
-import type { SlotMapFolders } from "./slot-map-file.ts";
-import { readCycleMemory } from "./cycle-memory.ts";
+} from "../shared/causes.ts";
+import type { PressWindowSystem } from "../window-system/window-system.ts";
+import type { SlotMapFolders } from "../slot/slot-map-file.ts";
+import { readCycleMemory } from "../shared/cycle-memory.ts";
 import { recordChromeSlotWindow } from "./profile-cycle-run.ts";
 import { openPress, planSlot } from "./plan-slot.ts";
 import { pressProblem, pressMessage, runFocusSteps } from "./focus-steps.ts";
 import type { FocusStepsOutcome } from "./focus-steps.ts";
-import type { FocusStep } from "./rules.ts";
+import type { FocusStep } from "../slot/rules.ts";
 
 const identity = "hyperflow.slot-focus" as const;
 

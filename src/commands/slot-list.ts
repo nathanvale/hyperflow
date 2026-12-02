@@ -5,9 +5,9 @@ import {
   nothingChanged,
   stationWords,
   succeededUnchanged,
-} from "./causes.ts";
-import { readSlotMap } from "./slot-map-file.ts";
-import type { SlotMapFolders } from "./slot-map-file.ts";
+} from "../shared/causes.ts";
+import { readSlotMap } from "../slot/slot-map-file.ts";
+import type { SlotMapFolders } from "../slot/slot-map-file.ts";
 
 const identity = "hyperflow.slot-list" as const;
 

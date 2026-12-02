@@ -119,3 +119,6 @@ The TLA+ model of presses and of what a person does between them, in `press-mode
 
 **Model path**:
 One run through the press model, exported from TLC, that tests replay against the fake window system to compare where each press lands.
+
+**Shared**:
+Low-level code in `src/shared/` used by more than one subject (causes, cycle memory and press record). It may import only rules.

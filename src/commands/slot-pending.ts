@@ -6,7 +6,7 @@ import {
   nothingChanged,
   stationWords,
   succeededUnchanged,
-} from "./causes.ts";
+} from "../shared/causes.ts";
 
 const identity = "hyperflow.slot-pending" as const;
 

@@ -1,6 +1,7 @@
-import { problemWith } from "./app-controller.ts";
-import type { ProgramOutcome, ProgramRun } from "./app-controller.ts";
-import type { ChromeWindow } from "./profile-cycle.ts";
+import type { ProgramRun } from "./real-app-windows.ts";
+import { problemWith } from "./rules.ts";
+import type { ProgramOutcome } from "./rules.ts";
+import type { ChromeWindow } from "../profile-cycle/rules.ts";
 
 const chromeWindows = `
 function chromeProcess() {

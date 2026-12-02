@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { windowNumberAt } from "../src/app-controller.ts";
-import type { SystemWindow } from "../src/app-controller.ts";
+import { windowNumberAt } from "../src/window-system/real-app-windows.ts";
+import type { SystemWindow } from "../src/window-system/real-app-windows.ts";
 
 const pid = 4242;
 const maximised = [0, 33, 1512, 949] as const;

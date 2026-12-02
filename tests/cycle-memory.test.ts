@@ -8,11 +8,14 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { readCycleMemory, recordCycleMemory } from "../src/cycle-memory.ts";
+import {
+  readCycleMemory,
+  recordCycleMemory,
+} from "../src/shared/cycle-memory.ts";
 import {
   readProfileCycleState,
   recordProfileCycleState,
-} from "../src/profile-cycle-state.ts";
+} from "../src/profile-cycle/profile-cycle-state.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 function folderWithReadOnlyFile(name: string) {

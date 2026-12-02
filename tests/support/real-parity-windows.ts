@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ProgramOutcome, ProgramRun } from "../../src/app-controller.ts";
-import { realWindowSystem } from "../../src/window-system.ts";
+import type { ProgramRun } from "../../src/window-system/real-app-windows.ts";
+import type { ProgramOutcome } from "../../src/window-system/rules.ts";
+import { realWindowSystem } from "../../src/window-system/window-system.ts";
 import type { ParityWindows } from "./parity-suite.ts";
 import { chromeApp, textEdit } from "./parity-suite.ts";
 

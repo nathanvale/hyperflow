@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { runInNewContext } from "node:vm";
-import { realAppWindows } from "../src/app-controller.ts";
-import type { ProgramOutcome, SystemWindow } from "../src/app-controller.ts";
+import { realAppWindows } from "../src/window-system/real-app-windows.ts";
+import type { SystemWindow } from "../src/window-system/real-app-windows.ts";
+import type { ProgramOutcome } from "../src/window-system/rules.ts";
 
 const pid = 4242;
 

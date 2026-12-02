@@ -1,5 +1,5 @@
-import type { WindowCycleOutcome } from "./app-controller.ts";
-import type { FocusStep } from "./rules.ts";
+import type { WindowCycleOutcome } from "../window-system/rules.ts";
+import type { FocusStep } from "../slot/rules.ts";
 
 const titleLimit = 60;
 

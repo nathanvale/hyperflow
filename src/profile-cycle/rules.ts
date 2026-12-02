@@ -1,4 +1,4 @@
-import { cycleMemoryChanged } from "./rules.ts";
+import { cycleMemoryChanged } from "../slot/rules.ts";
 export type LastChromeWindow = {
   readonly number: string | null;
   readonly bounds: string | null;
