@@ -63,7 +63,9 @@ export type PressRule =
   | "RestoresAMinimisedWindowOnlyWhenNoneIsVisible"
   | "BringsYouBackToTheWindowYouLeft"
   | "NeverOpensANewWindowWhileChromeHasOne"
-  | "ReopensChromeInYourLastProfile";
+  | "ReopensChromeInYourLastProfile"
+  | "KeepsAWindowYouBroughtForward"
+  | "ComesBackToYourLastProfile";
 
 export type CycleMemory = {
   readonly lastIn: Map<string | null, string>;
@@ -71,6 +73,7 @@ export type CycleMemory = {
   cycleProfile: string | null | undefined;
   seen: Set<string>;
   readonly learnable: Set<string>;
+  pressLanded: string | undefined;
 };
 
 export function freshMemory(): CycleMemory {
@@ -80,6 +83,7 @@ export function freshMemory(): CycleMemory {
     cycleProfile: undefined,
     seen: new Set(),
     learnable: new Set(),
+    pressLanded: undefined,
   };
 }
 
@@ -97,6 +101,7 @@ export function userFocused(memory: CycleMemory, desk: DeskSeen): void {
 }
 
 export function chromeQuit(memory: CycleMemory): void {
+  memory.pressLanded = undefined;
   memory.cycleProfile = undefined;
   memory.seen = new Set();
 }
@@ -110,6 +115,25 @@ type PressSeen = {
   readonly memory: CycleMemory;
   readonly defaultProfile: string | null;
 };
+
+function fromPressWindow(press: PressSeen): boolean {
+  const { from, memory } = press;
+  return (
+    from !== null &&
+    (memory.pressLanded === undefined || from.id === memory.pressLanded)
+  );
+}
+
+function comesBack(press: PressSeen): boolean {
+  const { before, from, landed, memory } = press;
+  return (
+    from !== null ||
+    !before.running ||
+    memory.lastProfile === null ||
+    showing(before, memory.lastProfile).length === 0 ||
+    landed.profile === memory.lastProfile
+  );
+}
 
 function seenBefore(press: PressSeen): Set<string> {
   const { from, memory } = press;
@@ -160,6 +184,7 @@ const pressRules: readonly (readonly [
     (press) => {
       const seen = seenBefore(press);
       return (
+        !fromPressWindow(press) ||
         !leftProfile(press) ||
         knownFromWindows(press).every((window) => seen.has(window.id))
       );
@@ -168,7 +193,7 @@ const pressRules: readonly (readonly [
   [
     "AOneWindowProfileMovesOn",
     (press) =>
-      press.from === null ||
+      !fromPressWindow(press) ||
       knownFromWindows(press).length !== 1 ||
       leftProfile(press),
   ],
@@ -190,6 +215,14 @@ const pressRules: readonly (readonly [
       ),
   ],
   ["BringsYouBackToTheWindowYouLeft", bringsYouBack],
+  [
+    "KeepsAWindowYouBroughtForward",
+    (press) =>
+      press.from === null ||
+      fromPressWindow(press) ||
+      press.landed.id === press.from.id,
+  ],
+  ["ComesBackToYourLastProfile", comesBack],
   [
     "NeverOpensANewWindowWhileChromeHasOne",
     (press) =>
@@ -251,6 +284,7 @@ export function judgePress(
     memory.seen = seen;
   } else memory.seen = new Set([landed.id]);
   memory.cycleProfile = landed.profile;
+  memory.pressLanded = landed.id;
   land(memory, landed);
   for (const window of after.windows)
     if (!before.windows.some((old) => old.id === window.id))

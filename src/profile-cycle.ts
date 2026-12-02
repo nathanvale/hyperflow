@@ -1,8 +1,10 @@
+import { cycleMemoryChanged } from "./rules.ts";
 export type ProfileCycleState = {
   readonly profile: string | null;
   readonly presses: number;
   readonly at: number;
   readonly visited?: readonly string[];
+  readonly landed?: string;
   readonly windowProfiles?: Readonly<Record<string, string>>;
 };
 
@@ -136,6 +138,15 @@ function restoreWhenAllMinimised(
   };
 }
 
+function visitedIn(
+  state: ProfileCycleState | undefined,
+  profile: string | null,
+): readonly string[] {
+  return state !== undefined && state.profile === profile
+    ? (state.visited ?? [])
+    : [];
+}
+
 export function planProfileMove(
   windows: ChromeWindows,
   state: ProfileCycleState | undefined,
@@ -158,13 +169,12 @@ export function planProfileMove(
   };
   const fresh = (index: number) => move(index, [ids[index] ?? ""]);
   const current = owners[0] ?? null;
+  const front = ids[0] ?? "";
+  const cycled = visitedIn(state, current);
+  if (cycleMemoryChanged(state?.landed, front))
+    return move(0, [...cycled.filter((id) => id !== front), front]);
   const rearmost = owners.lastIndexOf(current);
-  const visited = new Set([
-    ...(state !== undefined && state.profile === current
-      ? (state.visited ?? [])
-      : []),
-    ids[0] ?? "",
-  ]);
+  const visited = new Set([...cycled, front]);
   const unseen = owners.findLastIndex(
     (owner, index) => owner === current && !visited.has(ids[index] ?? ""),
   );

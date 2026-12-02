@@ -22,6 +22,7 @@ export type WindowCycleOutcome = {
   readonly raised: string | null;
   readonly before: string | null;
   readonly after: string | null;
+  readonly landedNumber?: string | null;
   readonly modifiers: readonly string[];
 };
 
@@ -38,6 +39,7 @@ export type FrontmostApp =
       readonly name: string;
       readonly window: string | null;
       readonly windowSubrole: string | null;
+      readonly windowNumber?: string | null;
       readonly modifiers: readonly string[];
     }
   | { readonly readable: false; readonly reason: string };
@@ -52,6 +54,51 @@ export type RealAppWindows = {
   readonly perform: (step: WindowSystemStep) => Promise<FocusStepResult>;
 };
 
+export type SystemWindow = {
+  readonly kCGWindowNumber: number;
+  readonly kCGWindowOwnerPID: number;
+  readonly kCGWindowLayer: number;
+  readonly kCGWindowBounds: {
+    readonly X: number;
+    readonly Y: number;
+    readonly Width: number;
+    readonly Height: number;
+  };
+};
+
+export function windowNumberAt(
+  listed: readonly SystemWindow[],
+  pid: number,
+  frames: readonly (readonly number[] | null)[],
+  index: number,
+): string | null {
+  const frame = frames[index];
+  if (frame === undefined || frame === null) return null;
+  const sameFrame = (other: readonly number[] | null) =>
+    other !== null &&
+    other[0] === frame[0] &&
+    other[1] === frame[1] &&
+    other[2] === frame[2] &&
+    other[3] === frame[3];
+  const rank = frames.slice(0, index).filter(sameFrame).length;
+  const twins = frames.filter(sameFrame).length;
+  const matches = listed.filter(
+    (item) =>
+      item.kCGWindowOwnerPID === pid &&
+      item.kCGWindowLayer === 0 &&
+      sameFrame([
+        item.kCGWindowBounds.X,
+        item.kCGWindowBounds.Y,
+        item.kCGWindowBounds.Width,
+        item.kCGWindowBounds.Height,
+      ]),
+  );
+  const match = matches[rank];
+  return matches.length === twins && match !== undefined
+    ? String(match.kCGWindowNumber)
+    : null;
+}
+
 const modifierNames = `
 function modifierNames() {
   const flags = Number($.NSEvent.modifierFlags);
@@ -62,21 +109,32 @@ function modifierNames() {
   if (flags & 0x100000) found.push("command");
   return found;
 }
+${windowNumberAt.toString()}
+function windowNumber(process, index) {
+  try {
+    const positions = process.windows.position();
+    const sizes = process.windows.size();
+    const minimised = process.windows.attributes.byName("AXMinimized").value();
+    const frames = positions.map((at, at_index) => minimised[at_index] === true ? null : [at[0], at[1], sizes[at_index][0], sizes[at_index][1]]);
+    const listed = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, 0)));
+    return windowNumberAt(listed, process.unixId(), frames, index);
+  } catch (error) { return null; }
+}
 function frontWindow() {
   const front = Application("System Events").processes.whose({ frontmost: true })[0];
   let window = null;
   let subrole = null;
   try { window = front.windows[0].name(); } catch (error) {}
   try { subrole = front.windows[0].subrole(); } catch (error) {}
-  return { name: front.name(), window: window, subrole: subrole };
+  return { name: front.name(), window: window, subrole: subrole, number: windowNumber(front, 0) };
 }
 `;
 
-const frontmostScript = `ObjC.import("AppKit");${modifierNames}
+const frontmostScript = `ObjC.import("AppKit");ObjC.import("CoreGraphics");${modifierNames}
 const front = frontWindow();
-JSON.stringify({ name: front.name, window: front.window, subrole: front.subrole, modifiers: modifierNames() });`;
+JSON.stringify({ name: front.name, window: front.window, subrole: front.subrole, number: front.number, modifiers: modifierNames() });`;
 
-const cycleWindowsScript = `ObjC.import("AppKit");${modifierNames}
+const cycleWindowsScript = `ObjC.import("AppKit");ObjC.import("CoreGraphics");${modifierNames}
 const front = Application("System Events").processes.whose({ frontmost: true })[0];
 function listOf(read) {
   try { return read(); } catch (error) { return []; }
@@ -90,17 +148,21 @@ subroles.forEach((subrole, index) => {
 });
 const before = titles.length > 0 ? titles[0] : null;
 let raised = null;
+let landed = standard.length > 0 ? standard[0] : null;
 if (standard.length > 1) {
   const rearmost = standard[standard.length - 1];
   raised = titles[rearmost] === undefined ? null : titles[rearmost];
-  front.windows[rearmost].actions.byName("AXRaise").perform();
+  landed = rearmost;
 }
+const landedNumber = landed === null ? null : windowNumber(front, landed);
+if (standard.length > 1) front.windows[landed].actions.byName("AXRaise").perform();
 JSON.stringify({
   app: front.name(),
   windows: standard.length,
   raised: raised,
   before: before,
   after: standard.length > 1 ? raised : before,
+  landedNumber: landedNumber,
   modifiers: modifierNames(),
 });`;
 
@@ -170,6 +232,7 @@ function cycleReading(text: string): WindowCycleOutcome | undefined {
     raised: titleOf(field(parsed, "raised")),
     before: titleOf(field(parsed, "before")),
     after: titleOf(field(parsed, "after")),
+    landedNumber: titleOf(field(parsed, "landedNumber")),
     modifiers: names(field(parsed, "modifiers")),
   };
 }
@@ -198,6 +261,7 @@ export function realAppWindows(run: ProgramRun): RealAppWindows {
               typeof field(parsed, "subrole") === "string"
                 ? String(field(parsed, "subrole"))
                 : null,
+            windowNumber: titleOf(field(parsed, "number")),
             modifiers: names(field(parsed, "modifiers")),
           };
     },

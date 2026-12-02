@@ -51,6 +51,7 @@ test("a press writes one record file with its plan, each program and its result"
       event: "press.plan",
       facts: { frontmost: "Ghostty", steps: ["activate Google Chrome"] },
     },
+    { event: "press.program", facts: { program: "osascript", exitCode: 0 } },
     {
       event: "press.program",
       facts: {

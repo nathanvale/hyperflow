@@ -1,6 +1,13 @@
 import { expect, test } from "bun:test";
 import { fakeDesk } from "./support/fake-press.ts";
-import { appOf, chrome } from "./support/fake-window-system.ts";
+import type { FakeDesk } from "./support/fake-press.ts";
+import {
+  appOf,
+  chrome,
+  fakeWorld,
+  userBringsForward,
+  userSwitchesAway,
+} from "./support/fake-window-system.ts";
 import {
   pressAndJudge,
   startingWorld,
@@ -64,7 +71,7 @@ test("opening windows mid-cycle still visits each one before the next profile", 
   ).toEqual([]);
 });
 
-test("after a restore, the next press moves on instead of revisiting it", async () => {
+test("after a restore and a window you open yourself, the next press keeps that window and the one after moves on", async () => {
   const desk = fakeDesk(startingWorld());
   const memory = freshMemory();
   try {
@@ -72,8 +79,14 @@ test("after a restore, the next press moves on instead of revisiting it", async 
     userActs(desk.world, memory, { kind: "minimise", window: 0 });
     await pressAndJudge(desk, memory);
     userActs(desk.world, memory, { kind: "open", profile: 0 });
+    const opened = seeDesk(desk.world).landed?.id;
     await pressAndJudge(desk, memory);
-    expect(seeDesk(desk.world).landed?.profile).toBe("Home");
+    const kept = seeDesk(desk.world).landed?.id;
+    await pressAndJudge(desk, memory);
+    expect({ kept, movedOn: seeDesk(desk.world).landed?.profile }).toEqual({
+      kept: opened,
+      movedOn: "Home",
+    });
   } finally {
     desk.dispose();
   }
@@ -118,6 +131,81 @@ test("after you open a window in another profile yourself and quit Chrome, a pre
     const judged = await pressAndJudge(desk, memory);
     expect(judged.broken).toEqual([]);
     expect(seeDesk(desk.world).landed?.profile).toBe("Home");
+  } finally {
+    desk.dispose();
+  }
+});
+
+function twoProfilesOneAway() {
+  return fakeWorld({
+    front: "Finder",
+    space: 2,
+    chromeProfiles: ["Work", "Home"],
+    apps: {
+      [chrome]: {
+        windows: [
+          { tab: "Inbox", profile: "Work", space: 2 },
+          { tab: "Recipes", profile: "Home", space: 1 },
+        ],
+      },
+      TextEdit: { windows: [{ tab: "Notes", space: 1 }] },
+    },
+  });
+}
+
+function chromeLanded(desk: FakeDesk) {
+  const landed = seeDesk(desk.world).landed;
+  return landed === null ? null : { id: landed.id, profile: landed.profile };
+}
+
+const awayWork = { id: "1001", profile: "Work" };
+const hereHome = { id: "1002", profile: "Home" };
+
+test("coming back to Chrome from another app lands on the window you left, and only the next press switches profile", async () => {
+  const desk = fakeDesk(twoProfilesOneAway());
+  try {
+    await desk.press("3");
+    const left = chromeLanded(desk);
+    await desk.press("5");
+    await desk.press("3");
+    const back = chromeLanded(desk);
+    await desk.press("3");
+    expect({ left, back, switched: chromeLanded(desk) }).toEqual({
+      left: awayWork,
+      back: awayWork,
+      switched: hereHome,
+    });
+  } finally {
+    desk.dispose();
+  }
+});
+
+test("a press on a Chrome window you brought forward yourself stays on it", async () => {
+  const desk = fakeDesk(twoProfilesOneAway());
+  try {
+    await desk.press("3");
+    userBringsForward(desk.world, hereHome.id);
+    await desk.press("3");
+    const kept = chromeLanded(desk);
+    await desk.press("3");
+    expect({ kept, next: chromeLanded(desk) }).toEqual({
+      kept: hereHome,
+      next: awayWork,
+    });
+  } finally {
+    desk.dispose();
+  }
+});
+
+test("coming back to Chrome lands on the window you brought forward yourself before you left", async () => {
+  const desk = fakeDesk(twoProfilesOneAway());
+  try {
+    await desk.press("3");
+    userBringsForward(desk.world, hereHome.id);
+    userSwitchesAway(desk.world);
+    desk.world.space = 2;
+    await desk.press("3");
+    expect(chromeLanded(desk)).toEqual(hereHome);
   } finally {
     desk.dispose();
   }

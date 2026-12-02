@@ -18,9 +18,20 @@ export type FocusStep =
   | { readonly kind: "reopen"; readonly app: string }
   | { readonly kind: "cycle-windows" }
   | { readonly kind: "cycle-profiles" }
+  | { readonly kind: "keep-window"; readonly app: string }
   | { readonly kind: "restore-finder" };
 
-export type WindowSystemStep = Exclude<FocusStep, { kind: "cycle-profiles" }>;
+export type WindowSystemStep = Exclude<
+  FocusStep,
+  { kind: "cycle-profiles" } | { kind: "keep-window" }
+>;
+
+export function cycleMemoryChanged(
+  landed: string | undefined,
+  front: string | undefined,
+): boolean {
+  return landed !== undefined && front !== undefined && front !== landed;
+}
 
 const profilesApp = "Google Chrome";
 
@@ -118,26 +129,40 @@ function activation(app: string): FocusStep {
     : { kind: "activate", app };
 }
 
+function frontAppSteps(
+  app: string,
+  profiles: boolean,
+  hasWindow: boolean,
+  keepFront: boolean,
+): readonly FocusStep[] {
+  if (app === "Finder")
+    return [
+      activation(app),
+      keepFront ? { kind: "keep-window", app } : { kind: "cycle-windows" },
+    ];
+  if (profiles) return [{ kind: "cycle-profiles" }];
+  if (!hasWindow) return [{ kind: "reopen", app }];
+  return keepFront
+    ? [{ kind: "keep-window", app }]
+    : [{ kind: "cycle-windows" }];
+}
+
 export function planFocus(
   apps: readonly string[],
   frontmost: string | undefined,
   processNames: ReadonlyMap<string, string>,
   profiles = false,
   hasWindow = true,
+  keepFront = false,
 ): readonly FocusStep[] {
   const processOf = (app: string) => processNames.get(app) ?? app;
   const current = apps.findIndex((app) => processOf(app) === frontmost);
   const first = apps[0];
   if (first === undefined) return [];
-  if (apps.length === 1) {
-    if (current < 0) return [activation(first)];
-    if (first === "Finder")
-      return [activation(first), { kind: "cycle-windows" }];
-    if (!hasWindow && !profiles) return [{ kind: "reopen", app: first }];
-    return profiles
-      ? [{ kind: "cycle-profiles" }]
-      : [{ kind: "cycle-windows" }];
-  }
+  if (apps.length === 1)
+    return current < 0
+      ? [activation(first)]
+      : frontAppSteps(first, profiles, hasWindow, keepFront);
   if (current >= 0) {
     const next = apps[(current + 1) % apps.length];
     return next === undefined ? [] : [activation(next)];

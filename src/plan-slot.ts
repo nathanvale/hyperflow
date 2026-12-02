@@ -1,6 +1,7 @@
 import type { DiagnosticsCapability } from "agent-cli-kernel";
 import { pressRecord } from "./press-record.ts";
-import { planFocus } from "./rules.ts";
+import { cycleMemoryWindow } from "./cycle-memory.ts";
+import { cycleMemoryChanged, planFocus } from "./rules.ts";
 import type { FocusStep, Slot, SlotMap } from "./rules.ts";
 import { readSlotMap } from "./slot-map-file.ts";
 import type { SlotMapFolders } from "./slot-map-file.ts";
@@ -74,6 +75,7 @@ export type SlotPlan =
 export async function planSlot(
   found: SlotFound,
   windows: WindowSystem,
+  landed?: string,
 ): Promise<SlotPlan> {
   if (!found.ok) return found;
   const reading = await windows.frontmost();
@@ -95,6 +97,10 @@ export async function planSlot(
       found.map.processNames,
       found.slot.profiles,
       reading.window !== null && reading.windowSubrole === "AXStandardWindow",
+      cycleMemoryChanged(
+        landed,
+        cycleMemoryWindow(reading.windowNumber, reading.window),
+      ),
     ),
   };
 }

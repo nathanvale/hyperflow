@@ -22,14 +22,26 @@ environment.
 | Slot | App in front? | Does |
 | --- | --- | --- |
 | One app | no | opens or activates it (`open -a`) |
-| One app | yes | raises its rearmost standard window (`AXRaise` through System Events); one window is left alone; no standard window fails with `DOMAIN_HYPERFLOW_APP_NO_WINDOWS` |
+| One app | yes, on the window a press last landed on | raises its rearmost standard window (`AXRaise` through System Events); one window is left alone; no standard window fails with `DOMAIN_HYPERFLOW_APP_NO_WINDOWS` |
+| One app | yes, on another window you brought forward yourself | keeps that window in front and remembers it, so the next press steps on |
 | Several apps | none of them | opens all, and ends on the first |
 | Several apps | one of them | activates the next one, and wraps |
 | One app | yes, with no window | reopens it (`open -a`, which sends macOS's reopen event); if no standard window (`AXStandardWindow`) appears within 1.5 s, fails with `DOMAIN_HYPERFLOW_APP_NO_WINDOWS`; a dialog or sheet does not count, and the press record holds the subrole it saw |
 | Finder | any | makes sure a window exists; steps windows when already in front |
 
 There is no remembered "current slot". The frontmost app is the truth, so the
-old `/tmp/hyperflow-current-workspace.txt` is gone. Pressing Caps + 3 once opens
+old `/tmp/hyperflow-current-workspace.txt` is gone. Each one-app slot does
+remember the window a press last landed on (cycle memory), in
+`$XDG_STATE_HOME/hyperflow/cycle-memory/<slot>.json`. The window is known by
+its macOS window number, found by matching the app's process id and the
+window's position and size in the system window list (public
+`CGWindowListCopyWindowInfo`, which needs no Screen Recording permission for
+numbers and bounds). Windows with the same frame, such as two maximised
+windows, are told apart by their front-to-back order, which both lists share.
+When the lists disagree, a hash of the window title stands in;
+a title that changes (another file or tab) then reads as another window, so
+one press keeps it instead of stepping on. Coming back to the app from another
+one activates it, and macOS brings its last-used window forward. Pressing Caps + 3 once opens
 Chrome, and pressing it again and again steps through Chrome's windows.
 
 `slot plan <slot>` shows the steps without running them. `slot list` shows the
@@ -120,10 +132,22 @@ group. The press record holds the Chrome version. Profile names are never
 stored in this repository.
 
 Counting which windows of a profile were visited needs a little state: one file
-per slot in `$XDG_STATE_HOME/hyperflow/profile-cycle/`, holding the profile and
-the presses made in it. There is no time limit: slow presses still move on. The
+per slot in `$XDG_STATE_HOME/hyperflow/profile-cycle/`, holding the profile, the
+windows visited in it, and the window a press last landed on (its Chrome window
+id, with the time). There is no time limit: slow presses still move on. The
 count restarts when a press finds Chrome not in front (another app was used, or
 Chrome was hidden or had no window), from the window that press brings forward.
+
+- Coming back to Chrome from another app: the press raises the Chrome window
+  you left, the front one in Chrome's own window order, even on another Space
+  or in full screen. Activating Chrome alone would pick a window on the current
+  Space instead. When Chrome has no window showing, the press falls back to
+  activating Chrome.
+- Chrome already in front: the press switches window or profile only when the
+  front window is the one a press last landed on. Any other front window, such
+  as one you clicked or opened yourself, becomes the window the press landed
+  on: that press keeps it in front, and the next press moves on.
+
 Coming back to Chrome by clicking it, not by the slot, is not seen, so the next
 press continues the count.
 
@@ -153,6 +177,7 @@ line for each event, with the oldest files pruned when the folder is full.
 | `press.program` | each program the press ran: `osascript` or `open`, its arguments, exit code, whether it timed out, duration in milliseconds, and stderr (first 1000 characters) |
 | `press.plan` | the apps in the slot, the frontmost app and its front window read, the modifier keys held when the press ran, and the focus steps planned |
 | `press.cycle` | for a window cycle: the app, how many standard windows it has, the window raised, the front window title before and after, whether it changed, and the modifier keys held |
+| `press.return` | coming back to Chrome from another app: whether the window you left was raised, and whether it was on another Space |
 | `press.result` | the cause code, the message and the whole duration |
 
 A press that is killed mid-way keeps the lines it already wrote, so a hang

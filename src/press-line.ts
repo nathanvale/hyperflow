@@ -6,6 +6,7 @@ const titleLimit = 60;
 export type FrontmostAfterPress = {
   readonly name: string;
   readonly window: string | null;
+  readonly number?: string | null;
 };
 
 export function titleText(title: string | null): string {
@@ -47,6 +48,19 @@ function activateLine(
     : named;
 }
 
+function keepLine(
+  app: string,
+  front: FrontmostAfterPress | undefined,
+  processNames: ReadonlyMap<string, string>,
+): string {
+  const expected = processNames.get(app) ?? app;
+  return front !== undefined &&
+    front.name === expected &&
+    (front.window?.trim() ?? "") !== ""
+    ? `${app}: ${titleText(front.window)}`
+    : app;
+}
+
 export function pressLine(
   slot: string,
   steps: readonly FocusStep[],
@@ -55,6 +69,10 @@ export function pressLine(
   front: FrontmostAfterPress | undefined,
   processNames: ReadonlyMap<string, string>,
 ): string {
-  const cycles = steps.some((step) => step.kind === "cycle-windows");
-  return `Slot ${slot}: ${cycles ? cycleLine(frontmost, cycle) : activateLine(steps, front, processNames)}`;
+  if (steps.some((step) => step.kind === "cycle-windows"))
+    return `Slot ${slot}: ${cycleLine(frontmost, cycle)}`;
+  const kept = steps.find((step) => step.kind === "keep-window");
+  if (kept !== undefined)
+    return `Slot ${slot}: ${keepLine(kept.app, front, processNames)}`;
+  return `Slot ${slot}: ${activateLine(steps, front, processNames)}`;
 }

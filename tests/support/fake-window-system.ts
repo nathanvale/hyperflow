@@ -232,7 +232,13 @@ function openApp(world: FakeWorld, app: string) {
   const owner = appOf(world, app);
   if (!owner.running) launch(world, app);
   else if (showingWindows(world, app).length === 0) reopen(world, app);
-  bringForward(world, app);
+  const here =
+    app === chrome
+      ? showingWindows(world, app).find(
+          (window) => window.space === world.space,
+        )
+      : undefined;
+  bringForward(world, app, here);
 }
 
 const done: FocusStepResult = {
@@ -267,6 +273,7 @@ function cycleWindows(world: FakeWorld): FocusStepResult {
       raised,
       before,
       after: standard.length > 1 ? raised : before,
+      landedNumber: (rearmost ?? standard[0])?.id ?? null,
       modifiers: [...world.modifiers],
     },
   };
@@ -294,6 +301,7 @@ function frontmost(world: FakeWorld): FrontmostApp {
         : first.minimised
           ? minimisedSubrole
           : first.subrole,
+    windowNumber: first?.id ?? null,
     modifiers: [...world.modifiers],
   };
 }
@@ -482,4 +490,10 @@ export function userQuits(world: FakeWorld, app: string): void {
 
 export function userQuitsChrome(world: FakeWorld): void {
   userQuits(world, chrome);
+}
+
+export function userBringsForward(world: FakeWorld, id: string): void {
+  const found = ownerOfWindow(world, id);
+  if (found === undefined || found.window.minimised) return;
+  bringForward(world, found.name, found.window);
 }

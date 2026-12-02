@@ -30,7 +30,7 @@ const probeScript = `function run(argv) {
   const running = app.running();
   if (!running) return JSON.stringify({ front, running, visible: false, windows: [], axFullScreen: [] });
   const process = se.processes.byName(argv[0]);
-  const minimisedKey = argv[0] === "TextEdit" ? "miniaturized" : "minimized";
+  const minimisedKey = { TextEdit: "miniaturized", Finder: "collapsed" }[argv[0]] ?? "minimized";
   const windows = app.windows().map((w) => ({ id: String(w.id()), minimised: w[minimisedKey]() }));
   let axFullScreen = [];
   try { axFullScreen = process.windows.attributes.byName("AXFullScreen").value(); } catch (error) {}

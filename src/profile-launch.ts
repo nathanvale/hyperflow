@@ -45,17 +45,19 @@ type BroughtForward = {
   readonly action: LaunchAction;
   readonly after: string | null;
   readonly opened?: string;
+  readonly landed?: string | undefined;
 };
 
 function broughtBy(
   action: LaunchAction,
   step: ChromeStep,
   missed: BroughtForward,
+  landed?: string,
 ): BroughtForward {
   if (!step.done) return missed;
   return step.opened === undefined
-    ? { action, after: step.after }
-    : { action, after: step.after, opened: step.opened };
+    ? { action, after: step.after, landed }
+    : { action, after: step.after, opened: step.opened, landed: step.opened };
 }
 
 async function bringForward(
@@ -67,23 +69,22 @@ async function bringForward(
   const front = reading.titles[0] ?? null;
   const owners = reading.titles.map(titleProfile);
   if (target === null || owners[0] === target)
-    return { action: "kept", after: front };
+    return { action: "kept", after: front, landed: reading.ids[0] };
   const missed = { action: "missed" as const, after: front };
   const showing = owners.indexOf(target);
   if (showing >= 0) {
-    const step = await chrome.raiseWindow(
-      reading.ids[showing] ?? "",
-      reading.titles[showing] ?? "",
-    );
-    return broughtBy("raised", step, missed);
+    const id = reading.ids[showing] ?? "";
+    const step = await chrome.raiseWindow(id, reading.titles[showing] ?? "");
+    return broughtBy("raised", step, missed, id);
   }
   const hidden = reading.minimised.map(titleProfile).indexOf(target);
   if (hidden >= 0) {
+    const id = reading.minimisedIds[hidden] ?? "";
     const step = await chrome.restoreWindow(
-      reading.minimisedIds[hidden] ?? "",
+      id,
       reading.minimised[hidden] ?? "",
     );
-    return broughtBy("restored", step, missed);
+    return broughtBy("restored", step, missed, id);
   }
   if (reading.profiles?.includes(target) !== true) return missed;
   const opened = await chrome.openProfile(target);
@@ -125,6 +126,7 @@ export async function profileLaunch(
     presses: 1,
     at: Date.now(),
     windowProfiles: withWindowProfile(read.known, moved.opened, target),
+    ...(moved.landed === undefined ? {} : { landed: moved.landed }),
   });
   return {
     ok: true,
