@@ -79,6 +79,10 @@ _Avoid_: visible window (a window on another Space is showing but not visible)
 What a slot keeps between presses: the window a press last landed on and when. A press steps to another window, or another profile, only from that window; any other front window of the app, such as one you clicked, becomes that window instead and stays in front. Coming back from another app lands on the window you left. A profile cycle also keeps the profile it is in, the windows it has visited there, and the profile of each window it has seen. It lives in the slot's state and restarts when the app leaves the front, never on a timer.
 _Avoid_: press count
 
+**Window number**:
+The number macOS gives a window for its whole life, read from the system window list and matched to an app's window by process id, frame and front-to-back order. Cycle memory knows a window by it. See also cycle memory.
+_Avoid_: window id (Chrome's own window id is a different number)
+
 **Last profile**:
 The Chrome profile you last used, whether a press landed on its window or you opened or brought forward one yourself. Chrome reopens in it after quitting; when Chrome opens its profile picker instead, the profile a press last landed on, kept in the slot's state, stands in for it.
 

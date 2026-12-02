@@ -54,6 +54,51 @@ export type RealAppWindows = {
   readonly perform: (step: WindowSystemStep) => Promise<FocusStepResult>;
 };
 
+export type SystemWindow = {
+  readonly kCGWindowNumber: number;
+  readonly kCGWindowOwnerPID: number;
+  readonly kCGWindowLayer: number;
+  readonly kCGWindowBounds: {
+    readonly X: number;
+    readonly Y: number;
+    readonly Width: number;
+    readonly Height: number;
+  };
+};
+
+export function windowNumberAt(
+  listed: readonly SystemWindow[],
+  pid: number,
+  frames: readonly (readonly number[] | null)[],
+  index: number,
+): string | null {
+  const frame = frames[index];
+  if (frame === undefined || frame === null) return null;
+  const sameFrame = (other: readonly number[] | null) =>
+    other !== null &&
+    other[0] === frame[0] &&
+    other[1] === frame[1] &&
+    other[2] === frame[2] &&
+    other[3] === frame[3];
+  const rank = frames.slice(0, index).filter(sameFrame).length;
+  const twins = frames.filter(sameFrame).length;
+  const matches = listed.filter(
+    (item) =>
+      item.kCGWindowOwnerPID === pid &&
+      item.kCGWindowLayer === 0 &&
+      sameFrame([
+        item.kCGWindowBounds.X,
+        item.kCGWindowBounds.Y,
+        item.kCGWindowBounds.Width,
+        item.kCGWindowBounds.Height,
+      ]),
+  );
+  const match = matches[rank];
+  return matches.length === twins && match !== undefined
+    ? String(match.kCGWindowNumber)
+    : null;
+}
+
 const modifierNames = `
 function modifierNames() {
   const flags = Number($.NSEvent.modifierFlags);
@@ -64,18 +109,15 @@ function modifierNames() {
   if (flags & 0x100000) found.push("command");
   return found;
 }
+${windowNumberAt.toString()}
 function windowNumber(process, index) {
   try {
-    const pid = process.unixId();
-    const at = process.windows[index].position();
-    const size = process.windows[index].size();
+    const positions = process.windows.position();
+    const sizes = process.windows.size();
+    const minimised = process.windows.attributes.byName("AXMinimized").value();
+    const frames = positions.map((at, at_index) => minimised[at_index] === true ? null : [at[0], at[1], sizes[at_index][0], sizes[at_index][1]]);
     const listed = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, 0)));
-    const matches = listed.filter((item) => {
-      const bounds = item.kCGWindowBounds;
-      return item.kCGWindowOwnerPID === pid && item.kCGWindowLayer === 0 &&
-        bounds.X === at[0] && bounds.Y === at[1] && bounds.Width === size[0] && bounds.Height === size[1];
-    });
-    return matches.length === 1 ? String(matches[0].kCGWindowNumber) : null;
+    return windowNumberAt(listed, process.unixId(), frames, index);
   } catch (error) { return null; }
 }
 function frontWindow() {

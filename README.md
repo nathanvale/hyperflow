@@ -36,8 +36,9 @@ remember the window a press last landed on (cycle memory), in
 its macOS window number, found by matching the app's process id and the
 window's position and size in the system window list (public
 `CGWindowListCopyWindowInfo`, which needs no Screen Recording permission for
-numbers and bounds). When that match finds no single window, such as two
-windows of the app with the same frame, a hash of the window title stands in;
+numbers and bounds). Windows with the same frame, such as two maximised
+windows, are told apart by their front-to-back order, which both lists share.
+When the lists disagree, a hash of the window title stands in;
 a title that changes (another file or tab) then reads as another window, so
 one press keeps it instead of stepping on. Coming back to the app from another
 one activates it, and macOS brings its last-used window forward. Pressing Caps + 3 once opens
