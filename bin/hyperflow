@@ -1,0 +1,21 @@
+#!/bin/sh
+bun=$(command -v bun) || bun=""
+PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd) || exit 1
+if [ -z "$bun" ]; then
+  for candidate in \
+    "/opt/homebrew/bin/bun" \
+    "/usr/local/bin/bun" \
+    "$HOME/.bun/bin/bun"; do
+    if [ -x "$candidate" ]; then
+      bun=$candidate
+      break
+    fi
+  done
+fi
+if [ -z "$bun" ]; then
+  echo "hyperflow: bun was not found. Install bun or add it to PATH." >&2
+  exit 127
+fi
+exec "$bun" "$root/src/cli.ts" "$@"
