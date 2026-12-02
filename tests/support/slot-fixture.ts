@@ -23,6 +23,9 @@ export type WorldOptions = {
   readonly frontmostSleepSeconds?: number;
   readonly cycleFailure?: string;
   readonly windowBefore?: string;
+  readonly noWindow?: boolean;
+  readonly reopenMakesNoWindow?: boolean;
+  readonly reopenSubrole?: string;
   readonly windowAfter?: string;
   readonly modifiers?: readonly string[];
   readonly windowCount?: number;
@@ -74,6 +77,7 @@ function osascriptScript(
     readonly frontmostGate: string;
     readonly cycleFailure: string;
     readonly chromeFile: string;
+    readonly windowFile: string;
   },
 ): string {
   const { frontFile, logFile, frontmostGate, cycleFailure } = files;
@@ -90,7 +94,9 @@ case "$*" in
   exit 0;;
 *"frontmost: true"*)
   ${frontmostGate}sleep ${String(options.frontmostSleepSeconds ?? 0)}
-  printf '{"name":"%s","window":"${options.windowBefore ?? "Window A"}","modifiers":[${modifierList}]}\\n' "$(cat '${frontFile}')"
+  window=$(cat '${files.windowFile}')
+  if [ -z "$window" ]; then window=null; else window="\\"$window\\""; fi
+  printf '{"name":"%s","window":%s,"subrole":"%s","modifiers":[${modifierList}]}\\n' "$(cat '${frontFile}')" "$window" "$(cat '${files.windowFile}.subrole' 2>/dev/null || printf AXStandardWindow)"
   exit 0;;
 esac
 printf 'osascript %s\\n' "$(printf '%s' "$*" | tr '\\n' ' ')" >> '${logFile}'
@@ -106,6 +112,11 @@ export function makeSlotFixture(options: WorldOptions = {}): SlotFixture {
   const logFile = join(root, "log.txt");
   const frontFile = join(root, "frontmost.txt");
   const chromeFile = join(root, "chrome.json");
+  const windowFile = join(root, "window.txt");
+  writeFileSync(
+    windowFile,
+    options.noWindow === true ? "" : (options.windowBefore ?? "Window A"),
+  );
   writeFileSync(
     chromeFile,
     JSON.stringify(options.chrome ?? { version: "1", titles: [] }),
@@ -144,11 +155,13 @@ export function makeSlotFixture(options: WorldOptions = {}): SlotFixture {
       frontmostGate,
       cycleFailure,
       chromeFile,
+      windowFile,
     }),
   );
   const openScript = (exitCode: number, sleepSeconds: number) => `#!/bin/sh
 printf 'open %s\\n' "$*" >> '${logFile}'
 if [ "$1" = "-a" ] && [ "${String(exitCode)}" = "0" ]; then printf '%s' "$2" > '${frontFile}'; fi
+if [ "$1" = "-a" ] && [ "${String(exitCode)}" = "0" ] && [ ! -s '${windowFile}' ] && [ "${String(options.reopenMakesNoWindow === true)}" = "false" ]; then printf 'Reopened window' > '${windowFile}'; printf '${options.reopenSubrole ?? "AXStandardWindow"}' > '${windowFile}.subrole'; fi
 ${gate}sleep ${String(sleepSeconds)}
 exit ${String(exitCode)}
 `;

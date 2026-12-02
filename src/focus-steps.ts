@@ -14,7 +14,40 @@ export type FocusStepsOutcome = {
   readonly cycle?: WindowCycleOutcome | undefined;
   readonly profileLine?: string | undefined;
   readonly front?: FrontmostAfterPress | undefined;
+  readonly reopenedWithoutWindow?: boolean;
 };
+
+const reopenWaitMilliseconds = 1_500;
+const standardWindow = "AXStandardWindow";
+const reopenPollMilliseconds = 250;
+
+type WindowSeen = FrontmostAfterPress & { readonly subrole: string | null };
+
+async function windowAfterReopen(
+  controller: ReturnType<typeof appController>,
+): Promise<{
+  readonly standard: WindowSeen | undefined;
+  readonly other: WindowSeen | undefined;
+}> {
+  const began = Date.now();
+  let other: WindowSeen | undefined;
+  for (;;) {
+    const reading = await controller.frontmostProcess();
+    if (reading.readable && reading.window !== null) {
+      const seen = {
+        name: reading.name,
+        window: reading.window,
+        subrole: reading.windowSubrole,
+      };
+      if (reading.windowSubrole === standardWindow)
+        return { standard: seen, other: undefined };
+      other = seen;
+    }
+    if (Date.now() - began >= reopenWaitMilliseconds)
+      return { standard: undefined, other };
+    await new Promise((resolve) => setTimeout(resolve, reopenPollMilliseconds));
+  }
+}
 
 export type ProfileCycleFolder = {
   readonly folder: string;
@@ -53,6 +86,34 @@ async function profileStep(
       };
 }
 
+async function reopened(
+  app: string,
+  controller: ReturnType<typeof appController>,
+  record: PressRecord,
+): Promise<FocusStepsOutcome> {
+  const began = Date.now();
+  const seen = await windowAfterReopen(controller);
+  const front = seen.standard;
+  record.event("press.reopen", {
+    app,
+    windowAppeared: front !== undefined,
+    windowSubrole: (front ?? seen.other)?.subrole ?? null,
+    waitedMilliseconds: Date.now() - began,
+  });
+  return front === undefined
+    ? {
+        observed: true,
+        succeeded: false,
+        failure: "no window appeared after reopening",
+        reopenedWithoutWindow: true,
+      }
+    : {
+        observed: true,
+        succeeded: true,
+        front: { name: front.name, window: front.window },
+      };
+}
+
 export async function runFocusSteps(
   steps: readonly FocusStep[],
   run: ProgramRun,
@@ -81,6 +142,7 @@ export async function runFocusSteps(
         failure: outcome.failure,
         cycle,
       };
+    if (step.kind === "reopen") return reopened(step.app, controller, record);
   }
   if (cycle !== undefined || profileLine !== undefined)
     return { observed: true, succeeded: true, cycle, profileLine };
@@ -99,6 +161,11 @@ export function pressProblem(
   slot: string,
   frontmost: string,
 ) {
+  if (done.reopenedWithoutWindow === true)
+    return {
+      causeCode: "DOMAIN_HYPERFLOW_APP_NO_WINDOWS" as const,
+      message: `${frontmost} was reopened, but no window appeared.`,
+    };
   if (done.cycle?.windows === 0)
     return {
       causeCode: "DOMAIN_HYPERFLOW_APP_NO_WINDOWS" as const,

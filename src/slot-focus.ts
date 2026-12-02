@@ -271,7 +271,9 @@ export function slotFocus(
             window: planned.window,
             modifiers: [...planned.modifiers],
             steps: steps.map((step) =>
-              step.kind === "activate" ? `activate ${step.app}` : step.kind,
+              step.kind === "activate" || step.kind === "reopen"
+                ? `${step.kind} ${step.app}`
+                : step.kind,
             ),
           });
           await transaction.record(

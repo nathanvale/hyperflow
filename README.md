@@ -25,6 +25,7 @@ environment.
 | One app | yes | raises its rearmost standard window (`AXRaise` through System Events); one window is left alone; no standard window fails with `DOMAIN_HYPERFLOW_APP_NO_WINDOWS` |
 | Several apps | none of them | opens all, and ends on the first |
 | Several apps | one of them | activates the next one, and wraps |
+| One app | yes, with no window | reopens it (`open -a`, which sends macOS's reopen event); if no standard window (`AXStandardWindow`) appears within 1.5 s, fails with `DOMAIN_HYPERFLOW_APP_NO_WINDOWS`; a dialog or sheet does not count, and the press record holds the subrole it saw |
 | Finder | any | makes sure a window exists; steps windows when already in front |
 
 There is no remembered "current slot". The frontmost app is the truth, so the
