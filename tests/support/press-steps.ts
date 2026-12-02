@@ -85,35 +85,69 @@ function hasFullScreenWindow(world: FakeWorld): boolean {
   return appOf(world, chrome).windows.some((window) => window.space > 1);
 }
 
+type ActContext = {
+  readonly world: FakeWorld;
+  readonly memory: CycleMemory;
+  readonly target: ReturnType<typeof windowAt>;
+  readonly twoFullScreenWindows: TwoFullScreenWindows;
+};
+
+function opensWindow({ world, memory }: ActContext, profile: number) {
+  const owner = appOf(world, chrome);
+  if (!owner.running || owner.hidden) return;
+  userOpensWindow(world, profiles[profile] ?? "Work");
+  userLanded(memory, seeDesk(world));
+}
+
+function makesFullScreen(context: ActContext) {
+  const { world, memory, target } = context;
+  if (target === undefined) return;
+  if (context.twoFullScreenWindows === "left out" && hasFullScreenWindow(world))
+    return;
+  userMakesFullScreen(world, target.id);
+  userLanded(memory, seeDesk(world));
+}
+
+function hides({ world }: ActContext) {
+  const owner = appOf(world, chrome);
+  if (owner.running && owner.windows.length > 0) userHidesChrome(world);
+}
+
+function quits({ world, memory }: ActContext) {
+  if (!appOf(world, chrome).running) return;
+  userQuitsChrome(world);
+  chromeQuit(memory);
+}
+
+const acts: Readonly<
+  Record<Exclude<Act["kind"], "press" | "open">, (context: ActContext) => void>
+> = {
+  close: ({ world, target }) => {
+    if (target !== undefined) userClosesWindow(world, target.id);
+  },
+  minimise: ({ world, target }) => {
+    if (target !== undefined) userMinimisesWindow(world, target.id);
+  },
+  "full-screen": makesFullScreen,
+  "switch-away": ({ world }) => userSwitchesAway(world),
+  hide: hides,
+  quit: quits,
+};
+
 export function userActs(
   world: FakeWorld,
   memory: CycleMemory,
   step: Act,
   twoFullScreenWindows: TwoFullScreenWindows = "left out",
 ): void {
-  const owner = appOf(world, chrome);
-  const target = windowAt(world, "window" in step ? step.window : 0);
-  if (step.kind === "open" && owner.running && !owner.hidden) {
-    userOpensWindow(world, profiles[step.profile] ?? "Work");
-    userLanded(memory, seeDesk(world));
-  } else if (step.kind === "close" && target !== undefined)
-    userClosesWindow(world, target.id);
-  else if (step.kind === "minimise" && target !== undefined)
-    userMinimisesWindow(world, target.id);
-  else if (
-    step.kind === "full-screen" &&
-    target !== undefined &&
-    (twoFullScreenWindows === "allowed" || !hasFullScreenWindow(world))
-  ) {
-    userMakesFullScreen(world, target.id);
-    userLanded(memory, seeDesk(world));
-  } else if (step.kind === "switch-away") userSwitchesAway(world);
-  else if (step.kind === "hide" && owner.running && owner.windows.length > 0)
-    userHidesChrome(world);
-  else if (step.kind === "quit" && owner.running) {
-    userQuitsChrome(world);
-    chromeQuit(memory);
-  }
+  const context: ActContext = {
+    world,
+    memory,
+    target: windowAt(world, "window" in step ? step.window : 0),
+    twoFullScreenWindows,
+  };
+  if (step.kind === "open") opensWindow(context, step.profile);
+  else if (step.kind !== "press") acts[step.kind](context);
 }
 
 export async function pressAndJudge(desk: FakeDesk, memory: CycleMemory) {
