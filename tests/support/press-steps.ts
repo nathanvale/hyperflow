@@ -19,6 +19,7 @@ import {
   judgePress,
   noteReadable,
   seeDesk,
+  userFocused,
   userLanded,
 } from "./press-rules.ts";
 import type { CycleMemory } from "./press-rules.ts";
@@ -122,11 +123,15 @@ function quits({ world, memory }: ActContext) {
 const acts: Readonly<
   Record<Exclude<Act["kind"], "press" | "open">, (context: ActContext) => void>
 > = {
-  close: ({ world, target }) => {
-    if (target !== undefined) userClosesWindow(world, target.id);
+  close: ({ world, memory, target }) => {
+    if (target === undefined) return;
+    userClosesWindow(world, target.id);
+    userFocused(memory, seeDesk(world));
   },
-  minimise: ({ world, target }) => {
-    if (target !== undefined) userMinimisesWindow(world, target.id);
+  minimise: ({ world, memory, target }) => {
+    if (target === undefined) return;
+    userMinimisesWindow(world, target.id);
+    userFocused(memory, seeDesk(world));
   },
   "full-screen": makesFullScreen,
   "switch-away": ({ world }) => userSwitchesAway(world),

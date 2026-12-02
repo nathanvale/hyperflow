@@ -173,22 +173,18 @@ function showingWindows(world: FakeWorld, app: string) {
   return appOf(world, app).windows.filter((window) => !window.minimised);
 }
 
+function focusWindow(owner: FakeApp, window: FakeWindow) {
+  owner.windows = [window, ...owner.windows.filter((item) => item !== window)];
+  if (window.profile !== null) owner.lastProfile = window.profile;
+}
+
 function bringForward(world: FakeWorld, app: string, window?: FakeWindow) {
   const owner = appOf(world, app);
   owner.hidden = false;
   world.front = app;
-  if (window !== undefined) {
-    owner.windows = [
-      window,
-      ...owner.windows.filter((item) => item !== window),
-    ];
-    world.space = window.space;
-    return;
-  }
-  const showing = showingWindows(world, app);
-  const key = showing[0];
+  const key = window ?? showingWindows(world, app)[0];
   if (key === undefined) return;
-  owner.windows = [key, ...owner.windows.filter((item) => item !== key)];
+  focusWindow(owner, key);
   world.space = key.space;
 }
 
@@ -437,8 +433,7 @@ function nextKeyWindow(world: FakeWorld, app: string): void {
   const key = owner.windows.find(
     (window) => !window.minimised && window.space === world.space,
   );
-  if (key !== undefined)
-    owner.windows = [key, ...owner.windows.filter((item) => item !== key)];
+  if (key !== undefined) focusWindow(owner, key);
 }
 
 export function userMinimisesWindow(world: FakeWorld, id: string): void {
@@ -479,9 +474,6 @@ export function userHidesChrome(world: FakeWorld): void {
 
 export function userQuits(world: FakeWorld, app: string): void {
   const owner = appOf(world, app);
-  owner.lastProfile =
-    owner.windows.find((window) => !window.minimised)?.profile ??
-    owner.lastProfile;
   owner.running = false;
   owner.hidden = false;
   owner.windows = [];

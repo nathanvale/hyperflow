@@ -306,14 +306,16 @@ function chromeQuit(
   return fixture;
 }
 
-test("Chrome quit: the launch opens a window in the last profile when Chrome restored another", async () => {
+test("Chrome quit: the launch keeps the profile Chrome restored, because Chrome reopens in the profile you last used", async () => {
   const fixture = chromeQuit([`New Tab${suffix}Work`], "Home");
   expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
     causeCode: "SUCCESS_COMPLETED",
   });
-  expect(frontProfile(fixture)).toBe("Home");
-  expect(fixture.log()).toContain("chrome open-profile Home");
-  expect(recordText(fixture)).toContain('"action":"opened"');
+  expect(frontProfile(fixture)).toBe("Work");
+  expect(fixture.log().some((line) => line.includes("open-profile"))).toBe(
+    false,
+  );
+  expect(recordText(fixture)).toContain('"action":"kept"');
 });
 
 test("Chrome quit: when Chrome's own launch restores the last profile, no menu click is made", async () => {
@@ -326,8 +328,8 @@ test("Chrome quit: when Chrome's own launch restores the last profile, no menu c
   expect(recordText(fixture)).toContain('"action":"kept"');
 });
 
-test("Chrome quit with no remembered profile: the launch uses the first profile in the menu", async () => {
-  const fixture = chromeQuit([`New Tab${suffix}Home`], null);
+test("Chrome quit into its profile picker with no remembered profile: the launch uses the first profile in the menu", async () => {
+  const fixture = chromeQuit(["Who's using Chrome?"], null);
   await fixture.run(["slot", "focus", "3"]);
   expect(frontProfile(fixture)).toBe("Work");
   expect(fixture.log()).toContain("chrome open-profile Work");

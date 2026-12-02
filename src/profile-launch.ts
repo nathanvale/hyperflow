@@ -104,8 +104,8 @@ export async function profileLaunch(
     return { ok: false, message: "Chrome launched, but no window appeared" };
   const last =
     (await readProfileCycleState(stateFolder, slot))?.profile ?? null;
-  const target = last ?? reading.profiles?.[0] ?? null;
   const launchedProfile = titleProfile(reading.titles[0] ?? "");
+  const target = launchedProfile ?? last ?? reading.profiles?.[0] ?? null;
   const moved = await bringForward(chrome, reading, target, record);
   record.event("press.launch", {
     lastProfile: last,

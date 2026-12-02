@@ -83,14 +83,17 @@ export function freshMemory(): CycleMemory {
   };
 }
 
-function land(memory: CycleMemory, window: WindowSeen, known: boolean) {
+function land(memory: CycleMemory, window: WindowSeen) {
   memory.lastIn.set(window.profile, window.id);
-  memory.lastProfile = known ? window.profile : null;
+  memory.lastProfile = window.profile;
 }
 
 export function userLanded(memory: CycleMemory, desk: DeskSeen): void {
-  if (desk.landed !== null)
-    memory.lastIn.set(desk.landed.profile, desk.landed.id);
+  if (desk.landed !== null) land(memory, desk.landed);
+}
+
+export function userFocused(memory: CycleMemory, desk: DeskSeen): void {
+  if (desk.landed !== null) memory.lastProfile = desk.landed.profile;
 }
 
 export function chromeQuit(memory: CycleMemory): void {
@@ -248,8 +251,7 @@ export function judgePress(
     memory.seen = seen;
   } else memory.seen = new Set([landed.id]);
   memory.cycleProfile = landed.profile;
-  const created = !before.windows.some((old) => old.id === landed.id);
-  land(memory, landed, created || memory.learnable.has(landed.id));
+  land(memory, landed);
   for (const window of after.windows)
     if (!before.windows.some((old) => old.id === window.id))
       memory.learnable.add(window.id);

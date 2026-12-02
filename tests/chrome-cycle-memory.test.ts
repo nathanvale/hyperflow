@@ -107,3 +107,18 @@ test.failing("with two full-screen Chrome windows, pressing visits both", async 
     desk.dispose();
   }
 });
+
+test("after you open a window in another profile yourself and quit Chrome, a press reopens Chrome in that profile", async () => {
+  const desk = fakeDesk(startingWorld());
+  const memory = freshMemory();
+  try {
+    await pressAndJudge(desk, memory);
+    userActs(desk.world, memory, { kind: "open", profile: 1 });
+    userActs(desk.world, memory, { kind: "quit" });
+    const judged = await pressAndJudge(desk, memory);
+    expect(judged.broken).toEqual([]);
+    expect(seeDesk(desk.world).landed?.profile).toBe("Home");
+  } finally {
+    desk.dispose();
+  }
+});

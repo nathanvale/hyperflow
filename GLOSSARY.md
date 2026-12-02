@@ -80,7 +80,7 @@ What a profile cycle keeps between presses: the profile it is in, the windows it
 _Avoid_: press count
 
 **Last profile**:
-The Chrome profile a press of the profile slot last landed on, kept in the slot's state so it survives Chrome quitting.
+The Chrome profile you last used, whether a press landed on its window or you opened or brought forward one yourself. Chrome reopens in it after quitting; when Chrome opens its profile picker instead, the profile a press last landed on, kept in the slot's state, stands in for it.
 
 **Press line**:
 The one human line a press prints last, naming the slot, the app and the window it brought to the front. See also press record.

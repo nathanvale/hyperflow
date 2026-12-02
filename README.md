@@ -104,14 +104,13 @@ A window never seen there has an unknown profile: it is still cycled, in the las
 group, and while one exists the press does not open a new window for a profile
 that seems empty. The press record counts `windowsOnOtherSpaces`.
 
-- Chrome quit: the press launches Chrome, waits up to 3 s for its first window,
-  then makes sure a window in the last profile HyperFlow landed on is in front
-  (kept in the slot's state file, so it survives Chrome quitting). If Chrome's
-  own launch already shows that profile, nothing more happens; otherwise the
-  press raises, restores or opens a window for it. With no remembered profile it
-  uses the first profile in the Profiles menu.
-  If Chrome comes up behind its profile picker, the press opens the last
-  profile's window from the Profiles menu; if it cannot, the press fails with
+- Chrome quit: the press launches Chrome and waits up to 3 s for its first
+  window. Chrome reopens in the profile you last used, including windows you
+  opened or clicked yourself, so the press keeps that window in front.
+  If Chrome comes up behind its profile picker, the press opens a window for
+  the profile a press last landed on (kept in the slot's state file, so it
+  survives Chrome quitting), or the first profile in the Profiles menu when
+  there is none; if it cannot, the press fails with
   `DOMAIN_HYPERFLOW_PROFILE_LAUNCH_MISSED`.
 
 The profile is read from the end of each window title
