@@ -35,6 +35,8 @@ export type WorldOptions = {
     readonly vanish?: string;
     readonly profiles?: readonly string[];
     readonly minimised?: readonly string[];
+    readonly running?: boolean;
+    readonly launchTitles?: readonly string[];
   };
   readonly timeoutMilliseconds?: number;
 };
@@ -163,6 +165,7 @@ export function makeSlotFixture(options: WorldOptions = {}): SlotFixture {
   const openScript = (exitCode: number, sleepSeconds: number) => `#!/bin/sh
 printf 'open %s\\n' "$*" >> '${logFile}'
 if [ "$1" = "-a" ] && [ "${String(exitCode)}" = "0" ]; then printf '%s' "$2" > '${frontFile}'; fi
+if [ "$2" = "Google Chrome" ]; then "${process.execPath}" "${chromeFixture}" '${chromeFile}' '${logFile}' -e hyperflow-chrome-launch; fi
 if [ "$1" = "-a" ] && [ "${String(exitCode)}" = "0" ] && [ ! -s '${windowFile}' ] && [ "${String(options.reopenMakesNoWindow === true)}" = "false" ]; then printf 'Reopened window' > '${windowFile}'; printf '${options.reopenSubrole ?? "AXStandardWindow"}' > '${windowFile}.subrole'; fi
 ${gate}sleep ${String(sleepSeconds)}
 exit ${String(exitCode)}

@@ -6,6 +6,8 @@ type ChromeState = {
   vanish: string | null;
   profiles: string[] | null;
   minimised: string[];
+  running: boolean;
+  launchTitles: string[];
 };
 
 const [stateFile = "", logFile = "", ...rest] = process.argv.slice(2);
@@ -23,6 +25,8 @@ const state: ChromeState = {
   vanish: String(Reflect.get(Object(parsed), "vanish") ?? "") || null,
   profiles: strings(Reflect.get(Object(parsed), "profiles")),
   minimised: strings(Reflect.get(Object(parsed), "minimised")) ?? [],
+  running: Reflect.get(Object(parsed), "running") !== false,
+  launchTitles: strings(Reflect.get(Object(parsed), "launchTitles")) ?? [],
 };
 
 function save(after: string | null) {
@@ -30,7 +34,15 @@ function save(after: string | null) {
   return JSON.stringify({ done: true, after });
 }
 
-if (script.includes("hyperflow-chrome-read")) {
+if (script.includes("hyperflow-chrome-running")) {
+  process.stdout.write(JSON.stringify({ running: state.running }));
+} else if (script.includes("hyperflow-chrome-launch")) {
+  if (!state.running) {
+    state.running = true;
+    state.titles = [...state.launchTitles];
+    writeFileSync(stateFile, JSON.stringify(state));
+  }
+} else if (script.includes("hyperflow-chrome-read")) {
   process.stdout.write(JSON.stringify(state));
 } else if (script.includes("hyperflow-chrome-raise")) {
   const [title = "", index = "0"] = argv;

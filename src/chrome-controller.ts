@@ -52,6 +52,12 @@ function run() {
   return JSON.stringify({ purpose, version, titles, minimised, profiles });
 }`;
 
+const runningScript = `
+function run() {
+  const purpose = "hyperflow-chrome-running";
+  return JSON.stringify({ purpose, running: Application("Google Chrome").running() });
+}`;
+
 const restoreScript = `${chromeWindows}
 function run(argv) {
   const purpose = "hyperflow-chrome-restore";
@@ -119,6 +125,7 @@ export type ChromeController = {
   readonly readWindows: () => Promise<ChromeWindowsRead>;
   readonly raiseWindow: (title: string, index: number) => Promise<ChromeStep>;
   readonly openProfile: (profile: string) => Promise<ChromeStep>;
+  readonly isRunning: () => Promise<boolean | undefined>;
   readonly restoreWindow: (title: string, index: number) => Promise<ChromeStep>;
 };
 
@@ -192,6 +199,12 @@ export function chromeController(run: ProgramRun): ChromeController {
         await script(openProfileScript, [profile]),
         "open a window for that profile",
       );
+    },
+    async isRunning() {
+      const outcome = await script(runningScript, []);
+      if (problemWith(outcome) !== undefined) return undefined;
+      const running = field(parsed(outcome), "running");
+      return typeof running === "boolean" ? running : undefined;
     },
     async restoreWindow(title, index) {
       return stepOf(

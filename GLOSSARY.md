@@ -67,6 +67,13 @@ _Avoid_: Chrome account, Chrome user
 A window cycle for a slot that opts in with `profiles`, which visits every open window of the current Chrome profile, then moves to the next profile, opening a window for a profile that has none. It is a kind of window cycle.
 _Avoid_: profile switch
 
+**Profile launch**:
+A press on the Chrome profile slot after Chrome was quit, which starts Chrome and brings a window in the last profile to the front. See also profile cycle.
+_Avoid_: cold start
+
+**Last profile**:
+The Chrome profile a press of the profile slot last landed on, kept in the slot's state so it survives Chrome quitting.
+
 **Press line**:
 The one human line a press prints last, naming the slot, the app and the window it brought to the front. See also press record.
 _Avoid_: toast, banner
