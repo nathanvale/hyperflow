@@ -29,6 +29,7 @@ export type WorldOptions = {
   readonly chrome?: {
     readonly version: string;
     readonly titles: readonly string[];
+    readonly vanish?: string;
   };
   readonly timeoutMilliseconds?: number;
 };

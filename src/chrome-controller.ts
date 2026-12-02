@@ -58,6 +58,7 @@ export type ChromeStep =
   | {
       readonly observed: boolean;
       readonly done: false;
+      readonly vanished: boolean;
       readonly failure: string;
     };
 
@@ -90,7 +91,12 @@ function texts(value: unknown): readonly string[] | null {
 function stepOf(outcome: ProgramOutcome, action: string): ChromeStep {
   const failure = problemWith(outcome);
   if (failure !== undefined)
-    return { observed: outcome.observed, done: false, failure };
+    return {
+      observed: outcome.observed,
+      done: false,
+      vanished: false,
+      failure,
+    };
   const value = parsed(outcome);
   const after = field(value, "after");
   return field(value, "done") === true
@@ -99,7 +105,12 @@ function stepOf(outcome: ProgramOutcome, action: string): ChromeStep {
         done: true,
         after: typeof after === "string" ? after : null,
       }
-    : { observed: true, done: false, failure: `Chrome could not ${action}` };
+    : {
+        observed: true,
+        done: false,
+        vanished: true,
+        failure: `Chrome could not ${action}`,
+      };
 }
 
 export function chromeController(run: ProgramRun): ChromeController {

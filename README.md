@@ -91,6 +91,10 @@ per slot in `$XDG_STATE_HOME/hyperflow/profile-cycle/`, holding the profile, the
 presses made in it, and the time. A pause of more than 5 seconds between
 presses starts the count again in the current profile.
 
+A press reads the windows, then raises one. If that window closes or changes its
+title in between, the press reads the windows again and picks once more instead
+of failing; only a second miss in a row fails the press.
+
 ## State
 
 Runtime state lives in `$XDG_STATE_HOME/hyperflow` (default

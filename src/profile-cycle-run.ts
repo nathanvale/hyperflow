@@ -1,5 +1,6 @@
 import type { ChromeController } from "./chrome-controller.ts";
 import { planProfileMove } from "./profile-cycle.ts";
+import type { ProfileMove } from "./profile-cycle.ts";
 import {
   readProfileCycleState,
   recordProfileCycleState,
@@ -17,15 +18,28 @@ export type ProfileCycleOutcome =
       readonly message: string;
     };
 
-export async function cycleProfiles(
+type Attempt =
+  | {
+      readonly kind: "raised";
+      readonly move: ProfileMove;
+      readonly step: { readonly after: string | null };
+    }
+  | { readonly kind: "vanished" }
+  | {
+      readonly kind: "failed";
+      readonly observed: boolean;
+      readonly message: string;
+    };
+
+async function planAndRaise(
   chrome: ChromeController,
   stateFolder: string,
   slot: string,
   record: PressRecord,
-): Promise<ProfileCycleOutcome> {
+): Promise<Attempt> {
   const reading = await chrome.readWindows();
   if (!reading.readable)
-    return { ok: false, observed: true, message: reading.reason };
+    return { kind: "failed", observed: true, message: reading.reason };
   const now = Date.now();
   const state = await readProfileCycleState(stateFolder, slot);
   const move = planProfileMove(reading, state, now, pressGapMilliseconds);
@@ -38,13 +52,37 @@ export async function cycleProfiles(
   });
   if (move === undefined)
     return {
-      ok: false,
+      kind: "failed",
       observed: true,
       message: "Google Chrome has no standard window to cycle",
     };
   const step = await chrome.raiseWindow(move.title, move.index);
-  if (!step.done)
-    return { ok: false, observed: step.observed, message: step.failure };
+  if (step.done) return { kind: "raised", move, step };
+  return step.observed && step.vanished
+    ? { kind: "vanished" }
+    : { kind: "failed", observed: step.observed, message: step.failure };
+}
+
+export async function cycleProfiles(
+  chrome: ChromeController,
+  stateFolder: string,
+  slot: string,
+  record: PressRecord,
+): Promise<ProfileCycleOutcome> {
+  const first = await planAndRaise(chrome, stateFolder, slot, record);
+  const done =
+    first.kind === "vanished"
+      ? await planAndRaise(chrome, stateFolder, slot, record)
+      : first;
+  if (done.kind === "vanished")
+    return {
+      ok: false,
+      observed: true,
+      message: "the chosen Chrome window closed or changed twice in a row",
+    };
+  if (done.kind === "failed")
+    return { ok: false, observed: done.observed, message: done.message };
+  const { move, step } = done;
   await recordProfileCycleState(stateFolder, slot, move.state);
   const profile = titleText(move.profile ?? "no profile");
   return {

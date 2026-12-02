@@ -12,13 +12,16 @@ afterAll(() => {
 
 const suffix = " - Google Chrome – ";
 
-function chromeWith(titles: string[]) {
+function chromeWith(titles: string[], vanish?: string) {
   const fixture = makeSlotFixture({
     config: JSON.stringify({
       workspaces: { "3": { apps: ["Google Chrome"], profiles: true } },
     }),
     frontmost: "Google Chrome",
-    chrome: { version: "158.0", titles },
+    chrome:
+      vanish === undefined
+        ? { version: "158.0", titles }
+        : { version: "158.0", titles, vanish },
   });
   fixtures.push(fixture);
   return fixture;
@@ -120,4 +123,18 @@ test("profiles on a slot that is not just Google Chrome is refused as a broken s
   expect(await fixture.run(["slot", "list"])).toMatchObject({
     causeCode: "DOMAIN_HYPERFLOW_CONFIG_UNUSABLE",
   });
+});
+
+test("a window that closes before the raise is skipped: the press picks again and raises another", async () => {
+  const fixture = chromeWith(
+    [`A${suffix}Work`, `B${suffix}Work`, `C${suffix}Work`],
+    `C${suffix}Work`,
+  );
+  expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
+    causeCode: "SUCCESS_COMPLETED",
+  });
+  expect(fixture.chromeTitles()[0]).toBe(`B${suffix}Work`);
+  expect(
+    fixture.log().filter((line) => line.startsWith("chrome raise")),
+  ).toEqual([`chrome raise C${suffix}Work`, `chrome raise B${suffix}Work`]);
 });

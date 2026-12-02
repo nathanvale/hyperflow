@@ -3,6 +3,7 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 type ChromeState = {
   version: string | null;
   titles: string[];
+  vanish: string | null;
 };
 
 const [stateFile = "", logFile = "", ...rest] = process.argv.slice(2);
@@ -17,6 +18,7 @@ const version: unknown = Reflect.get(Object(parsed), "version");
 const state: ChromeState = {
   version: typeof version === "string" ? version : null,
   titles: strings(Reflect.get(Object(parsed), "titles")) ?? [],
+  vanish: String(Reflect.get(Object(parsed), "vanish") ?? "") || null,
 };
 
 function save(after: string | null) {
@@ -33,6 +35,13 @@ if (script.includes("hyperflow-chrome-read")) {
       ? Number(index)
       : state.titles.lastIndexOf(title);
   appendFileSync(logFile, `chrome raise ${title}\n`);
+  if (state.vanish !== null && state.vanish === title) {
+    state.titles = state.titles.filter((item) => item !== title);
+    state.vanish = null;
+    writeFileSync(stateFile, JSON.stringify(state));
+    process.stdout.write(JSON.stringify({ done: false }));
+    process.exit(0);
+  }
   if (at < 0) process.stdout.write(JSON.stringify({ done: false }));
   else {
     const [moved = ""] = state.titles.splice(at, 1);
