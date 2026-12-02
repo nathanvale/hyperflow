@@ -62,6 +62,27 @@ export async function readChrome(
   return { readable: true, windows: built.windows, state, known: built.known };
 }
 
+export function withWindowProfile(
+  known: Readonly<Record<string, string>>,
+  opened: string | undefined,
+  profile: string | null,
+): Readonly<Record<string, string>> {
+  return opened === undefined || profile === null
+    ? known
+    : { ...known, [opened]: profile };
+}
+
+function landedOn(
+  move: ProfileMove,
+  reading: ChromeWindows,
+  opened: string | undefined,
+): readonly string[] {
+  if (move.kind === "raise") return move.state.visited ?? [];
+  const id =
+    move.kind === "restore" ? reading.minimisedIds[move.index] : opened;
+  return id === undefined ? [] : [id];
+}
+
 async function planAndRaise(
   chrome: ChromeController,
   stateFolder: string,
@@ -104,7 +125,18 @@ async function planAndRaise(
   if (step.done)
     return {
       kind: "raised",
-      move: { ...move, state: { ...move.state, windowProfiles: read.known } },
+      move: {
+        ...move,
+        state: {
+          ...move.state,
+          visited: landedOn(move, reading, step.opened),
+          windowProfiles: withWindowProfile(
+            read.known,
+            step.opened,
+            move.profile,
+          ),
+        },
+      },
       step,
     };
   return move.kind !== "open-profile" && step.observed && step.vanished
@@ -161,6 +193,10 @@ export async function startProfileCycle(
     profile: front,
     presses: 1,
     at: Date.now(),
+    visited:
+      read.readable && read.windows.ids[0] !== undefined
+        ? [read.windows.ids[0]]
+        : [],
     ...(read.readable ? { windowProfiles: read.known } : {}),
   });
 }

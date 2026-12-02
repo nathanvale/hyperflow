@@ -7,7 +7,7 @@ import {
   stationWords,
   succeededUnchanged,
 } from "./causes.ts";
-import type { ProgramSetup } from "./program-runner.ts";
+import type { PressWindowSystem } from "./window-system.ts";
 import type { SlotMapFolders } from "./slot-map-file.ts";
 import { openPress, planSlot } from "./plan-slot.ts";
 
@@ -15,7 +15,7 @@ const identity = "hyperflow.slot-plan" as const;
 
 export function slotPlan(
   folders: SlotMapFolders,
-  programs: () => ProgramSetup,
+  windowSystem: PressWindowSystem,
 ) {
   return command({
     identity,
@@ -84,10 +84,11 @@ export function slotPlan(
       );
       const planned = await planSlot(
         found,
-        (request) => context.programs.inspect(request),
-        programs,
-        () => context.signal.aborted,
-        record,
+        windowSystem(
+          (request) => context.programs.inspect(request),
+          () => context.signal.aborted,
+          record,
+        ),
       );
       if (!planned.ok) {
         record.result(planned.causeCode, planned.message);

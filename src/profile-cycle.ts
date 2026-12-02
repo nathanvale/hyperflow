@@ -2,6 +2,7 @@ export type ProfileCycleState = {
   readonly profile: string | null;
   readonly presses: number;
   readonly at: number;
+  readonly visited?: readonly string[];
   readonly windowProfiles?: Readonly<Record<string, string>>;
 };
 
@@ -38,7 +39,7 @@ export type ProfileMove =
       readonly kind: "restore";
       readonly title: string;
       readonly index: number;
-      readonly profile: string;
+      readonly profile: string | null;
       readonly state: ProfileCycleState;
     }
   | {
@@ -115,15 +116,36 @@ function profileOrder(
   return owners.includes(null) ? [...order, null] : order;
 }
 
+function restoreWhenAllMinimised(
+  windows: ChromeWindows,
+  state: ProfileCycleState | undefined,
+  now: number,
+): ProfileMove | undefined {
+  const hidden = windows.minimised.map(titleProfile);
+  const remembered = hidden.indexOf(state?.profile ?? null);
+  const index = remembered >= 0 ? remembered : 0;
+  const title = windows.minimised[index];
+  if (title === undefined) return undefined;
+  const profile = hidden[index] ?? null;
+  return {
+    kind: "restore",
+    title,
+    index,
+    profile,
+    state: { profile, presses: 1, at: now },
+  };
+}
+
 export function planProfileMove(
   windows: ChromeWindows,
   state: ProfileCycleState | undefined,
   now: number,
 ): ProfileMove | undefined {
   const { titles } = windows;
-  if (titles.length === 0) return undefined;
+  if (titles.length === 0) return restoreWhenAllMinimised(windows, state, now);
   const owners = titles.map(titleProfile);
-  const move = (index: number, presses: number): ProfileMove => {
+  const { ids } = windows;
+  const move = (index: number, visited: readonly string[]): ProfileMove => {
     const profile = owners[index] ?? null;
     return {
       kind: "raise",
@@ -131,15 +153,22 @@ export function planProfileMove(
       index,
       profile,
       windowsInProfile: owners.filter((owner) => owner === profile).length,
-      state: { profile, presses, at: now },
+      state: { profile, presses: visited.length, at: now, visited },
     };
   };
+  const fresh = (index: number) => move(index, [ids[index] ?? ""]);
   const current = owners[0] ?? null;
   const rearmost = owners.lastIndexOf(current);
-  const counted =
-    state !== undefined && state.profile === current ? state.presses : 1;
-  const windowsHere = owners.filter((owner) => owner === current).length;
-  if (counted < windowsHere) return move(rearmost, counted + 1);
+  const visited = new Set([
+    ...(state !== undefined && state.profile === current
+      ? (state.visited ?? [])
+      : []),
+    ids[0] ?? "",
+  ]);
+  const unseen = owners.findLastIndex(
+    (owner, index) => owner === current && !visited.has(ids[index] ?? ""),
+  );
+  if (unseen >= 0) return move(unseen, [...visited, ids[unseen] ?? ""]);
   const hidden = windows.minimised.map(titleProfile);
   const order = profileOrder([...owners, ...hidden], windows.profiles);
   const start = order.indexOf(current);
@@ -151,10 +180,10 @@ export function planProfileMove(
     .slice(start + 1)
     .concat(order.slice(0, start + 1))
     .find((profile) => reachable(profile));
-  if (next === undefined || next === current) return move(rearmost, 1);
+  if (next === undefined || next === current) return fresh(rearmost);
   const newest = owners.indexOf(next);
-  if (newest >= 0) return move(newest, 1);
-  if (next === null) return move(rearmost, 1);
+  if (newest >= 0) return fresh(newest);
+  if (next === null) return fresh(rearmost);
   const arrived = { profile: next, presses: 1, at: now };
   const restorable = hidden.indexOf(next);
   return restorable >= 0

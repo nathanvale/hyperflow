@@ -10,6 +10,7 @@
     "build:bundles": "bun scripts/build-bundles.ts",
     "check:bundles": "bun scripts/build-bundles.ts --check",
     "regenerate": "bun run build:bundles",
+    "model-paths": "bun scripts/model-paths.ts",
     "check:changesets": "bun scripts/check-gated-paths.ts && bun run --bun changeset status --since \"${BASE:-origin/main}\"",
     "check:recorded-health-sizes": "bun scripts/check-recorded-health-sizes.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -31,15 +32,16 @@
     "@biomejs/biome": "2.6.7",
     "@changesets/cli": "3.0.3",
     "@changesets/read": "1.0.1",
+    "@eslint/js": "10.0.1",
     "@types/bun": "1.4.4",
-    "fallow": "3.43.2",
-    "typescript": "npm:@typescript/typescript6@6.0.2",
     "@typescript/native": "npm:typescript@7.1.0-beta",
     "eslint": "10.15.0",
-    "@eslint/js": "10.0.1",
-    "typescript-eslint": "8.73.0",
+    "fallow": "3.43.2",
     "fallow-type-aware": "3.43.2",
-    "tiktoken": "1.0.22"
+    "fast-check": "4.11.0",
+    "tiktoken": "1.0.22",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript-eslint": "8.73.0"
   },
   "overrides": {
     "@typescript/old@npm:typescript@^6": "npm:typescript@6.0.2"

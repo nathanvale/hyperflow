@@ -1,0 +1,430 @@
+import { chromeWindowsRead } from "../../src/chrome-controller.ts";
+import type { ChromeStep } from "../../src/chrome-controller.ts";
+import type {
+  FocusStepResult,
+  FrontmostApp,
+} from "../../src/app-controller.ts";
+import type { WindowSystemStep } from "../../src/rules.ts";
+import type { WindowSystem } from "../../src/window-system.ts";
+
+export const chrome = "Google Chrome";
+const desktopSpace = 1;
+const fullScreenSpaces = 100;
+const standardWindow = "AXStandardWindow";
+const chromeSuffix = " - Google Chrome – ";
+const openPanel = "Open";
+
+export type FakeWindow = {
+  readonly id: string;
+  tab: string;
+  readonly profile: string | null;
+  subrole: string;
+  minimised: boolean;
+  space: number;
+  bounds: readonly [number, number, number, number];
+};
+
+export type ReopenHabit = "new-window" | "open-panel" | "restore-minimised";
+
+export type FakeApp = {
+  running: boolean;
+  hidden: boolean;
+  windows: FakeWindow[];
+  readonly reopen: ReopenHabit;
+  lastProfile: string | null;
+};
+
+export type FakeWorld = {
+  readonly apps: Map<string, FakeApp>;
+  front: string;
+  space: number;
+  modifiers: readonly string[];
+  readonly chromeProfiles: readonly string[] | null;
+  readonly chromeVersion: string;
+  nextId: number;
+  nextSpace: number;
+};
+
+export type FakeWindowSpec = {
+  readonly tab: string;
+  readonly profile?: string;
+  readonly minimised?: boolean;
+  readonly space?: number;
+  readonly subrole?: string;
+  readonly bounds?: readonly [number, number, number, number];
+};
+
+export type FakeAppSpec = {
+  readonly running?: boolean;
+  readonly hidden?: boolean;
+  readonly windows?: readonly FakeWindowSpec[];
+  readonly reopen?: ReopenHabit;
+  readonly launchProfile?: string | null;
+};
+
+export type FakeWorldSpec = {
+  readonly front?: string;
+  readonly space?: number;
+  readonly modifiers?: readonly string[];
+  readonly chromeProfiles?: readonly string[] | null;
+  readonly apps?: Readonly<Record<string, FakeAppSpec>>;
+};
+
+export function fakeWorld(spec: FakeWorldSpec = {}): FakeWorld {
+  const world: FakeWorld = {
+    apps: new Map(),
+    front: spec.front ?? "Finder",
+    space: spec.space ?? desktopSpace,
+    modifiers: spec.modifiers ?? [],
+    chromeProfiles: spec.chromeProfiles ?? null,
+    chromeVersion: "158.0",
+    nextId: 1000,
+    nextSpace: fullScreenSpaces,
+  };
+  for (const [name, app] of Object.entries(spec.apps ?? {})) {
+    world.apps.set(name, {
+      running: app.running ?? true,
+      hidden: app.hidden ?? false,
+      windows: [],
+      reopen: app.reopen ?? "new-window",
+      lastProfile: app.launchProfile ?? null,
+    });
+    for (const window of app.windows ?? [])
+      addWindow(world, name, window, "back");
+  }
+  return world;
+}
+
+export function appOf(world: FakeWorld, name: string): FakeApp {
+  const found = world.apps.get(name);
+  if (found !== undefined) return found;
+  const made: FakeApp = {
+    running: false,
+    hidden: false,
+    windows: [],
+    reopen: "new-window",
+    lastProfile: null,
+  };
+  world.apps.set(name, made);
+  return made;
+}
+
+function addWindow(
+  world: FakeWorld,
+  app: string,
+  spec: FakeWindowSpec,
+  place: "front" | "back" = "front",
+): FakeWindow {
+  world.nextId += 1;
+  const window: FakeWindow = {
+    id: String(world.nextId),
+    tab: spec.tab,
+    profile: spec.profile ?? null,
+    subrole: spec.subrole ?? standardWindow,
+    minimised: spec.minimised ?? false,
+    space:
+      spec.space ??
+      (world.space >= fullScreenSpaces ? desktopSpace : world.space),
+    bounds: spec.bounds ?? [world.nextId - 1000, 33, 1200, 800],
+  };
+  const owner = appOf(world, app);
+  owner.running = true;
+  if (place === "front") owner.windows.unshift(window);
+  else owner.windows.push(window);
+  return window;
+}
+
+function axTitle(world: FakeWorld, app: string, window: FakeWindow) {
+  return app === chrome &&
+    window.profile !== null &&
+    world.chromeProfiles !== null
+    ? `${window.tab}${chromeSuffix}${window.profile}`
+    : window.tab;
+}
+
+export function axWindows(
+  world: FakeWorld,
+  app: string,
+): readonly FakeWindow[] {
+  const owner = appOf(world, app);
+  if (!owner.running) return [];
+  const here = owner.windows.filter(
+    (window) => window.space === world.space && !window.minimised,
+  );
+  const minimised = owner.windows.filter((window) => window.minimised);
+  return [...here, ...minimised];
+}
+
+function showingWindows(world: FakeWorld, app: string) {
+  return appOf(world, app).windows.filter((window) => !window.minimised);
+}
+
+function bringForward(world: FakeWorld, app: string, window?: FakeWindow) {
+  const owner = appOf(world, app);
+  owner.hidden = false;
+  world.front = app;
+  if (window !== undefined) {
+    owner.windows = [
+      window,
+      ...owner.windows.filter((item) => item !== window),
+    ];
+    world.space = window.space;
+    return;
+  }
+  const showing = showingWindows(world, app);
+  const key = showing[0];
+  if (key === undefined) return;
+  owner.windows = [key, ...owner.windows.filter((item) => item !== key)];
+  world.space = key.space;
+}
+
+function launch(world: FakeWorld, app: string) {
+  const owner = appOf(world, app);
+  owner.running = true;
+  owner.hidden = false;
+  if (app === chrome)
+    addWindow(world, app, {
+      tab: "New Tab",
+      profile: owner.lastProfile ?? world.chromeProfiles?.[0] ?? "Default",
+    });
+  else if (owner.reopen === "open-panel")
+    addWindow(world, app, { tab: openPanel });
+  else addWindow(world, app, { tab: "Untitled" });
+}
+
+function reopen(world: FakeWorld, app: string) {
+  const owner = appOf(world, app);
+  const minimised = owner.windows.find((window) => window.minimised);
+  if (owner.reopen === "restore-minimised" && minimised !== undefined) {
+    minimised.minimised = false;
+    minimised.space = world.space;
+    bringForward(world, app, minimised);
+    return;
+  }
+  if (owner.reopen === "open-panel") {
+    addWindow(world, app, { tab: openPanel });
+    bringForward(world, app);
+    return;
+  }
+  addWindow(world, app, {
+    tab: "New Tab",
+    ...(app === chrome
+      ? {
+          profile: owner.lastProfile ?? world.chromeProfiles?.[0] ?? "Default",
+        }
+      : {}),
+  });
+  bringForward(world, app);
+}
+
+function openApp(world: FakeWorld, app: string) {
+  const owner = appOf(world, app);
+  if (!owner.running) launch(world, app);
+  else if (showingWindows(world, app).length === 0) reopen(world, app);
+  bringForward(world, app);
+}
+
+const done: FocusStepResult = {
+  observed: true,
+  succeeded: true,
+  failure: undefined,
+  cycle: undefined,
+};
+
+function cycleWindows(world: FakeWorld): FocusStepResult {
+  const listed = axWindows(world, world.front);
+  const standard = listed.filter(
+    (window) => window.subrole === standardWindow && !window.minimised,
+  );
+  const before =
+    listed[0] === undefined ? null : axTitle(world, world.front, listed[0]);
+  const rearmost =
+    standard.length > 1 ? standard[standard.length - 1] : undefined;
+  if (rearmost !== undefined) bringForward(world, world.front, rearmost);
+  const raised =
+    rearmost === undefined ? null : axTitle(world, world.front, rearmost);
+  return {
+    observed: true,
+    succeeded: standard.length > 0,
+    failure:
+      standard.length > 0
+        ? undefined
+        : "the app has no standard window to cycle",
+    cycle: {
+      app: world.front,
+      windows: standard.length,
+      raised,
+      before,
+      after: standard.length > 1 ? raised : before,
+      modifiers: [...world.modifiers],
+    },
+  };
+}
+
+function restoreFinder(world: FakeWorld): FocusStepResult {
+  const finder = appOf(world, "Finder");
+  finder.running = true;
+  const first = finder.windows[0];
+  if (first === undefined) addWindow(world, "Finder", { tab: "Home" });
+  else first.minimised = false;
+  bringForward(world, "Finder", finder.windows[0]);
+  return done;
+}
+
+function frontmost(world: FakeWorld): FrontmostApp {
+  const first = axWindows(world, world.front)[0];
+  return {
+    readable: true,
+    name: world.front,
+    window: first === undefined ? null : axTitle(world, world.front, first),
+    windowSubrole: first === undefined ? null : first.subrole,
+    modifiers: [...world.modifiers],
+  };
+}
+
+function chromeReading(world: FakeWorld) {
+  const owner = appOf(world, chrome);
+  const seen = axWindows(world, chrome).map((window) => ({
+    title: axTitle(world, chrome, window),
+    bounds: [...window.bounds],
+  }));
+  return {
+    version: world.chromeVersion,
+    profiles: world.chromeProfiles === null ? null : [...world.chromeProfiles],
+    windows: owner.windows.map((window, at) => ({
+      id: window.id,
+      order: at + 1,
+      title: window.tab,
+      minimised: window.minimised,
+      bounds: [...window.bounds],
+    })),
+    seen,
+  };
+}
+
+function chromeWindow(world: FakeWorld, id: string) {
+  return appOf(world, chrome).windows.find((window) => window.id === id);
+}
+
+const vanished: ChromeStep = {
+  observed: true,
+  done: false,
+  vanished: true,
+  failure: "Chrome could not raise that window",
+};
+
+export function fakeWindowSystem(world: FakeWorld): WindowSystem {
+  const perform = (step: WindowSystemStep): FocusStepResult => {
+    if (step.kind === "activate" || step.kind === "reopen") {
+      openApp(world, step.app);
+      return done;
+    }
+    return step.kind === "cycle-windows"
+      ? cycleWindows(world)
+      : restoreFinder(world);
+  };
+  return {
+    frontmost: () => Promise.resolve(frontmost(world)),
+    perform: (step) => Promise.resolve(perform(step)),
+    chrome: {
+      showing: () => {
+        const owner = appOf(world, chrome);
+        const minimised = owner.windows.filter((w) => w.minimised).length;
+        return Promise.resolve({
+          running: owner.running,
+          showing: owner.running ? owner.windows.length - minimised : null,
+          minimised: owner.running ? minimised : null,
+        });
+      },
+      readWindows: () =>
+        Promise.resolve(chromeWindowsRead(chromeReading(world))),
+      raiseWindow: (id, title) => {
+        const window = chromeWindow(world, id);
+        if (window === undefined) return Promise.resolve(vanished);
+        bringForward(world, chrome, window);
+        return Promise.resolve({ observed: true, done: true, after: title });
+      },
+      restoreWindow: (id, title) => {
+        const window = chromeWindow(world, id);
+        if (window === undefined) return Promise.resolve(vanished);
+        window.minimised = false;
+        bringForward(world, chrome, window);
+        return Promise.resolve({ observed: true, done: true, after: title });
+      },
+      openProfile: (profile) => {
+        const window = addWindow(world, chrome, { tab: "New Tab", profile });
+        bringForward(world, chrome, window);
+        return Promise.resolve({
+          observed: true,
+          done: true,
+          after: axTitle(world, chrome, window),
+          opened: window.id,
+        });
+      },
+    },
+  };
+}
+
+export function userOpensWindow(world: FakeWorld, profile: string): FakeWindow {
+  const window = addWindow(world, chrome, {
+    tab: `Tab ${String(world.nextId + 1)}`,
+    profile,
+  });
+  bringForward(world, chrome, window);
+  return window;
+}
+
+export function userClosesWindow(world: FakeWorld, id: string): void {
+  const owner = appOf(world, chrome);
+  const closing = owner.windows.find((window) => window.id === id);
+  owner.windows = owner.windows.filter((window) => window.id !== id);
+  if (closing !== undefined && closing.space >= fullScreenSpaces)
+    world.space = desktopSpace;
+  nextKeyWindow(world);
+}
+
+function nextKeyWindow(world: FakeWorld): void {
+  const owner = appOf(world, chrome);
+  const key = owner.windows.find(
+    (window) => !window.minimised && window.space === world.space,
+  );
+  if (key !== undefined)
+    owner.windows = [key, ...owner.windows.filter((item) => item !== key)];
+}
+
+export function userMinimisesWindow(world: FakeWorld, id: string): void {
+  const window = appOf(world, chrome).windows.find((item) => item.id === id);
+  if (window !== undefined && window.space < fullScreenSpaces)
+    window.minimised = true;
+  nextKeyWindow(world);
+}
+
+export function userMakesFullScreen(world: FakeWorld, id: string): void {
+  const window = appOf(world, chrome).windows.find((item) => item.id === id);
+  if (window === undefined || window.minimised) return;
+  world.nextSpace += 1;
+  window.space = world.nextSpace;
+  bringForward(world, chrome, window);
+}
+
+export function userSwitchesAway(world: FakeWorld): void {
+  world.front = "Finder";
+  world.space = desktopSpace;
+}
+
+export function userHidesChrome(world: FakeWorld): void {
+  appOf(world, chrome).hidden = true;
+  if (world.front === chrome) world.front = "Finder";
+  world.space = desktopSpace;
+}
+
+export function userQuitsChrome(world: FakeWorld): void {
+  const owner = appOf(world, chrome);
+  owner.lastProfile =
+    owner.windows.find((window) => !window.minimised)?.profile ??
+    owner.lastProfile;
+  owner.running = false;
+  owner.hidden = false;
+  owner.windows = [];
+  if (world.front === chrome) world.front = "Finder";
+}

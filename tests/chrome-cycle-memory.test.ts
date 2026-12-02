@@ -1,0 +1,79 @@
+import { expect, test } from "bun:test";
+import { fakeDesk } from "./support/fake-press.ts";
+import {
+  pressAndJudge,
+  startingWorld,
+  userActs,
+} from "./support/press-steps.ts";
+import type { Act } from "./support/press-steps.ts";
+import { freshMemory, seeDesk } from "./support/press-rules.ts";
+
+async function brokenRulesAfter(acts: readonly Act[]) {
+  const desk = fakeDesk(startingWorld());
+  const memory = freshMemory();
+  const broken: string[] = [];
+  try {
+    for (const step of acts)
+      if (step.kind === "press") {
+        const judged = await pressAndJudge(desk, memory);
+        if (judged.result.causeCode !== "SUCCESS_COMPLETED")
+          broken.push(judged.result.causeCode);
+        broken.push(...judged.broken);
+      } else userActs(desk.world, memory, step);
+    return broken;
+  } finally {
+    desk.dispose();
+  }
+}
+
+const press = { kind: "press" } as const;
+
+test("a press with Chrome in front and every window minimised restores one", async () => {
+  expect(
+    await brokenRulesAfter([press, { kind: "minimise", window: 0 }, press]),
+  ).toEqual([]);
+});
+
+test("a window a press opened keeps its profile after you leave its Space", async () => {
+  expect(
+    await brokenRulesAfter([
+      press,
+      press,
+      press,
+      { kind: "full-screen", window: 1 },
+      press,
+      { kind: "quit" },
+      press,
+    ]),
+  ).toEqual([]);
+});
+
+test("opening windows mid-cycle still visits each one before the next profile", async () => {
+  expect(
+    await brokenRulesAfter([
+      press,
+      { kind: "open", profile: 0 },
+      press,
+      { kind: "open", profile: 0 },
+      { kind: "open", profile: 0 },
+      press,
+      press,
+      press,
+    ]),
+  ).toEqual([]);
+});
+
+test("after a restore, the next press moves on instead of revisiting it", async () => {
+  const desk = fakeDesk(startingWorld());
+  const memory = freshMemory();
+  try {
+    await pressAndJudge(desk, memory);
+    userActs(desk.world, memory, { kind: "minimise", window: 0 });
+    await pressAndJudge(desk, memory);
+    userActs(desk.world, memory, { kind: "open", profile: 0 });
+    await pressAndJudge(desk, memory);
+    expect(seeDesk(desk.world).landed?.profile).toBe("Home");
+  } finally {
+    desk.dispose();
+  }
+});

@@ -71,6 +71,14 @@ _Avoid_: profile switch
 A press on the Chrome profile slot after Chrome was quit, which starts Chrome and brings a window in the last profile to the front. See also profile cycle.
 _Avoid_: cold start
 
+**Showing window**:
+A window that is open and not minimised, on any Space. A profile cycle visits every showing window of a profile before it moves on.
+_Avoid_: visible window (a window on another Space is showing but not visible)
+
+**Cycle memory**:
+What a profile cycle keeps between presses: the profile it is in, the windows it has visited there, and the profile of each window it has seen. It lives in the slot's state.
+_Avoid_: press count
+
 **Last profile**:
 The Chrome profile a press of the profile slot last landed on, kept in the slot's state so it survives Chrome quitting.
 
@@ -80,6 +88,22 @@ _Avoid_: toast, banner
 
 ### Roles in the code
 
-**App controller**:
-The part of HyperFlow that reads the frontmost app and carries out one focus step on the machine.
-_Avoid_: window manager
+**Window system**:
+Everything HyperFlow asks of macOS during a press: read the frontmost app, carry out a focus step, and read, raise, restore or open Chrome windows. Every press talks to the machine through it and nothing else.
+_Avoid_: window manager, app controller
+
+**Real window system**:
+The window system that runs `osascript` and `open` on a Mac. It is a kind of window system.
+
+**Fake window system**:
+A window system for tests that keeps its own apps, windows and Spaces, and answers the way macOS was seen to answer. It is a kind of window system.
+_Avoid_: mock, stub
+
+**Press rule**:
+One promise a press keeps whatever came before it, such as "a one-window profile moves on". The press model states each press rule, and property tests check each one after every press against the fake window system.
+
+**Press model**:
+The TLA+ model of presses and of what a person does between them, in `press-model/`. TLC checks every press rule on every state it reaches.
+
+**Model path**:
+One run through the press model, exported from TLC, that tests replay against the fake window system to compare where each press lands.

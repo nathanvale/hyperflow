@@ -1,4 +1,4 @@
-import type { FocusStep } from "./rules.ts";
+import type { WindowSystemStep } from "./rules.ts";
 
 export type ProgramName = "osascript" | "open";
 
@@ -47,9 +47,9 @@ export type ProgramRun = (
   args: readonly string[],
 ) => Promise<ProgramOutcome>;
 
-export type AppController = {
+export type RealAppWindows = {
   readonly frontmostProcess: () => Promise<FrontmostApp>;
-  readonly perform: (step: FocusStep) => Promise<FocusStepResult>;
+  readonly perform: (step: WindowSystemStep) => Promise<FocusStepResult>;
 };
 
 const modifierNames = `
@@ -174,7 +174,7 @@ function cycleReading(text: string): WindowCycleOutcome | undefined {
   };
 }
 
-export function appController(run: ProgramRun): AppController {
+export function realAppWindows(run: ProgramRun): RealAppWindows {
   return {
     async frontmostProcess() {
       const outcome = await run("osascript", [
@@ -202,13 +202,6 @@ export function appController(run: ProgramRun): AppController {
           };
     },
     async perform(step) {
-      if (step.kind === "cycle-profiles")
-        return {
-          observed: true,
-          succeeded: false,
-          failure: "a profile cycle runs through the Chrome controller",
-          cycle: undefined,
-        };
       const outcome =
         step.kind === "activate" || step.kind === "reopen"
           ? await run("open", ["-a", step.app])

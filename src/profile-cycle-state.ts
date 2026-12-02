@@ -32,7 +32,11 @@ export async function readProfileCycleState(
         : [];
     for (const [id, owner] of entries)
       if (typeof owner === "string") windowProfiles[id] = owner;
-    return { profile, presses, at, windowProfiles };
+    const listed: unknown = Reflect.get(parsed, "visited");
+    const visited = Array.isArray(listed)
+      ? listed.flatMap((id: unknown) => (typeof id === "string" ? [id] : []))
+      : [];
+    return { profile, presses, at, visited, windowProfiles };
   } catch {
     return undefined;
   }

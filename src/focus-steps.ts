@@ -1,12 +1,11 @@
-import { appController } from "./app-controller.ts";
-import type { ProgramRun, WindowCycleOutcome } from "./app-controller.ts";
-import { chromeController } from "./chrome-controller.ts";
+import type { WindowCycleOutcome } from "./app-controller.ts";
 import { pressLine } from "./press-line.ts";
 import type { FrontmostAfterPress } from "./press-line.ts";
 import type { PressRecord } from "./press-record.ts";
 import { profileLaunch } from "./profile-launch.ts";
 import { cycleProfiles, startProfileCycle } from "./profile-cycle-run.ts";
-import type { FocusStep } from "./rules.ts";
+import type { FocusStep, WindowSystemStep } from "./rules.ts";
+import type { WindowSystem } from "./window-system.ts";
 
 export type FocusStepsOutcome = {
   readonly observed: boolean;
@@ -25,16 +24,14 @@ const reopenPollMilliseconds = 250;
 
 type WindowSeen = FrontmostAfterPress & { readonly subrole: string | null };
 
-async function windowAfterReopen(
-  controller: ReturnType<typeof appController>,
-): Promise<{
+async function windowAfterReopen(windows: WindowSystem): Promise<{
   readonly standard: WindowSeen | undefined;
   readonly other: WindowSeen | undefined;
 }> {
   const began = Date.now();
   let other: WindowSeen | undefined;
   for (;;) {
-    const reading = await controller.frontmostProcess();
+    const reading = await windows.frontmost();
     if (reading.readable && reading.window !== null) {
       const seen = {
         name: reading.name,
@@ -72,28 +69,28 @@ function recordCycle(record: PressRecord, cycle: WindowCycleOutcome): void {
 }
 
 async function profileStep(
-  run: ProgramRun,
+  windows: WindowSystem,
   record: PressRecord,
   place: ProfileCycleFolder,
 ): Promise<FocusStepsOutcome> {
   const moved = await cycleProfiles(
-    chromeController(run),
+    windows.chrome,
     place.folder,
     place.slot,
     record,
   );
   if (moved.ok)
     return { observed: true, succeeded: true, profileLine: moved.line };
-  if (moved.empty === true) return reopenIntoProfile(run, record, place);
+  if (moved.empty === true) return reopenIntoProfile(windows, record, place);
   return { observed: moved.observed, succeeded: false, failure: moved.message };
 }
 
 async function reopenIntoProfile(
-  run: ProgramRun,
+  windows: WindowSystem,
   record: PressRecord,
   place: ProfileCycleFolder,
 ): Promise<FocusStepsOutcome> {
-  const opened = await appController(run).perform({
+  const opened = await windows.perform({
     kind: "reopen",
     app: chromeApp,
   });
@@ -104,7 +101,7 @@ async function reopenIntoProfile(
       failure: opened.failure,
     };
   const launched = await profileLaunch(
-    chromeController(run),
+    windows.chrome,
     place.folder,
     place.slot,
     record,
@@ -123,13 +120,12 @@ async function reopenIntoProfile(
 
 async function reopened(
   app: string,
-  run: ProgramRun,
+  windows: WindowSystem,
   record: PressRecord,
 ): Promise<FocusStepsOutcome> {
-  const controller = appController(run);
   const began = Date.now();
   if (app === chromeApp) {
-    const chrome = await chromeController(run).readWindows();
+    const chrome = await windows.chrome.readWindows();
     if (chrome.readable && chrome.windows.length > 0) {
       record.event("press.reopen", {
         app,
@@ -146,7 +142,7 @@ async function reopened(
       };
     }
   }
-  const seen = await windowAfterReopen(controller);
+  const seen = await windowAfterReopen(windows);
   const front = seen.standard;
   record.event("press.reopen", {
     app,
@@ -170,15 +166,22 @@ async function reopened(
 
 async function chromeLaunch(
   step: FocusStep,
-  run: ProgramRun,
+  windows: WindowSystem,
   record: PressRecord,
   place: ProfileCycleFolder,
 ): Promise<FocusStepsOutcome | undefined> {
   if (!place.profiles || step.kind !== "activate" || step.app !== chromeApp)
     return undefined;
-  const chrome = chromeController(run);
-  if ((await chrome.isRunning()) !== false) return undefined;
-  const opened = await appController(run).perform(step);
+  const chrome = windows.chrome;
+  const counted = await chrome.showing();
+  if (
+    counted?.running === true &&
+    counted.showing === 0 &&
+    (counted.minimised ?? 0) > 0
+  )
+    return profileStep(windows, record, place);
+  if (counted?.running !== false) return undefined;
+  const opened = await windows.perform(step);
   if (!opened.succeeded)
     return {
       observed: opened.observed,
@@ -202,11 +205,11 @@ async function chromeLaunch(
 }
 
 async function plainStep(
-  step: FocusStep,
-  run: ProgramRun,
+  step: WindowSystemStep,
+  windows: WindowSystem,
   record: PressRecord,
 ): Promise<FocusStepsOutcome> {
-  const outcome = await appController(run).perform(step);
+  const outcome = await windows.perform(step);
   if (outcome.cycle !== undefined) recordCycle(record, outcome.cycle);
   if (!outcome.succeeded)
     return {
@@ -215,14 +218,12 @@ async function plainStep(
       failure: outcome.failure,
       cycle: outcome.cycle,
     };
-  if (step.kind === "reopen") return reopened(step.app, run, record);
+  if (step.kind === "reopen") return reopened(step.app, windows, record);
   return { observed: true, succeeded: true, cycle: outcome.cycle };
 }
 
-async function frontAfter(
-  controller: ReturnType<typeof appController>,
-): Promise<FocusStepsOutcome> {
-  const reading = await controller.frontmostProcess();
+async function frontAfter(windows: WindowSystem): Promise<FocusStepsOutcome> {
+  const reading = await windows.frontmost();
   return {
     observed: true,
     succeeded: true,
@@ -234,46 +235,40 @@ async function frontAfter(
 
 export async function runFocusSteps(
   steps: readonly FocusStep[],
-  run: ProgramRun,
+  windows: WindowSystem,
   record: PressRecord,
   place: ProfileCycleFolder,
 ): Promise<FocusStepsOutcome> {
-  const done = await runSteps(steps, run, record, place);
+  const done = await runSteps(steps, windows, record, place);
   const broughtForward = steps.some(
     (step) => step.kind === "activate" || step.kind === "reopen",
   );
   if (done.succeeded && place.profiles && broughtForward)
-    await startProfileCycle(
-      chromeController(run),
-      place.folder,
-      place.slot,
-      record,
-    );
+    await startProfileCycle(windows.chrome, place.folder, place.slot, record);
   return done;
 }
 
 async function runSteps(
   steps: readonly FocusStep[],
-  run: ProgramRun,
+  windows: WindowSystem,
   record: PressRecord,
   place: ProfileCycleFolder,
 ): Promise<FocusStepsOutcome> {
-  const controller = appController(run);
   let cycle: WindowCycleOutcome | undefined;
   let profileLine: string | undefined;
   for (const step of steps) {
     const done =
       step.kind === "cycle-profiles"
-        ? await profileStep(run, record, place)
-        : ((await chromeLaunch(step, run, record, place)) ??
-          (await plainStep(step, run, record)));
+        ? await profileStep(windows, record, place)
+        : ((await chromeLaunch(step, windows, record, place)) ??
+          (await plainStep(step, windows, record)));
     if (!done.succeeded || done.front !== undefined) return done;
     cycle = done.cycle ?? cycle;
     profileLine = done.profileLine ?? profileLine;
   }
   return cycle !== undefined || profileLine !== undefined
     ? { observed: true, succeeded: true, cycle, profileLine }
-    : frontAfter(controller);
+    : frontAfter(windows);
 }
 
 export function pressProblem(
