@@ -31,6 +31,11 @@ export const causes = {
     outcome: "failed",
     transactionState: "completed",
   },
+  DOMAIN_HYPERFLOW_PROFILE_LAUNCH_MISSED: {
+    ...refusedWithHandoff,
+    outcome: "failed",
+    transactionState: "completed",
+  },
   DOMAIN_HYPERFLOW_APP_NO_WINDOWS: {
     ...refusedWithHandoff,
     outcome: "failed",

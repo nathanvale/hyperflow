@@ -16,6 +16,7 @@ export type FocusStepsOutcome = {
   readonly profileLine?: string | undefined;
   readonly front?: FrontmostAfterPress | undefined;
   readonly reopenedWithoutWindow?: boolean;
+  readonly launchMissed?: boolean;
 };
 
 const reopenWaitMilliseconds = 1_500;
@@ -143,7 +144,12 @@ async function chromeLaunch(
   );
   return launched.ok
     ? { observed: true, succeeded: true, profileLine: launched.line }
-    : { observed: true, succeeded: false, failure: launched.message };
+    : {
+        observed: true,
+        succeeded: false,
+        failure: launched.message,
+        launchMissed: launched.missed === true,
+      };
 }
 
 async function plainStep(
@@ -226,6 +232,11 @@ export function pressProblem(
   slot: string,
   frontmost: string,
 ) {
+  if (done.launchMissed === true)
+    return {
+      causeCode: "DOMAIN_HYPERFLOW_PROFILE_LAUNCH_MISSED" as const,
+      message: `${done.failure ?? "Chrome launched in another profile"}.`,
+    };
   if (done.reopenedWithoutWindow === true)
     return {
       causeCode: "DOMAIN_HYPERFLOW_APP_NO_WINDOWS" as const,

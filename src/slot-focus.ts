@@ -220,6 +220,27 @@ export function slotFocus(
         },
         independentObservable: "hyperflow.slot-focus:no-windows",
       }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_HYPERFLOW_PROFILE_LAUNCH_MISSED",
+        trigger:
+          "Chrome launched, but no window in the last profile could be brought to the front, for example behind its profile picker.",
+        repairAction: "Pick the profile in Chrome, then press the slot again.",
+        guidance: {
+          handoff: {
+            owner: "human",
+            reason: "Chrome launched in another profile or its profile picker.",
+            inspect: [
+              {
+                kind: "instruction",
+                text: "Run slot presses to see the launch, then pick the profile in Chrome.",
+              },
+            ],
+          },
+        },
+        independentObservable: "hyperflow.slot-focus:profile-launch-missed",
+      }),
     ],
     run: async (input, context) => {
       const stopped = () => context.signal.aborted;

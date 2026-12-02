@@ -97,6 +97,9 @@ of opened.
   own launch already shows that profile, nothing more happens; otherwise the
   press raises, restores or opens a window for it. With no remembered profile it
   uses the first profile in the Profiles menu.
+  If Chrome comes up behind its profile picker, the press opens the last
+  profile's window from the Profiles menu; if it cannot, the press fails with
+  `DOMAIN_HYPERFLOW_PROFILE_LAUNCH_MISSED`.
 
 The profile is read from the end of each window title
 (`... - Google Chrome – <profile>`). That is observed Chrome behaviour, not a
