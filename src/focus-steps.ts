@@ -193,7 +193,7 @@ async function chromeLaunch(
   const chrome = windows.chrome;
   const counted = await chrome.showing();
   if (counted?.running === true && (counted.showing ?? 0) > 0)
-    return (await raiseLastWindow(chrome, record))
+    return (await raiseLastWindow(chrome, record, place))
       ? { observed: true, succeeded: true }
       : undefined;
   if (!place.profiles) return undefined;

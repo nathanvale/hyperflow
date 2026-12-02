@@ -1,4 +1,10 @@
 import { cycleMemoryChanged } from "./rules.ts";
+export type LastChromeWindow = {
+  readonly number: string | null;
+  readonly bounds: string | null;
+  readonly title: string | null;
+};
+
 export type ProfileCycleState = {
   readonly profile: string | null;
   readonly presses: number;
@@ -14,6 +20,7 @@ export type ChromeWindow = {
   readonly minimised: boolean;
   readonly seenTitle: string | null;
   readonly ambiguous: boolean;
+  readonly bounds?: string;
 };
 
 export type ChromeWindows = {

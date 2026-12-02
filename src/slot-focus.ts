@@ -11,6 +11,7 @@ import {
 import type { PressWindowSystem } from "./window-system.ts";
 import type { SlotMapFolders } from "./slot-map-file.ts";
 import { readCycleMemory } from "./cycle-memory.ts";
+import { recordChromeSlotWindow } from "./profile-cycle-run.ts";
 import { openPress, planSlot } from "./plan-slot.ts";
 import { pressProblem, pressMessage, runFocusSteps } from "./focus-steps.ts";
 import type { FocusStepsOutcome } from "./focus-steps.ts";
@@ -300,6 +301,18 @@ export function slotFocus(
                 : step.kind,
             ),
           });
+          await recordChromeSlotWindow(
+            planned.frontmost,
+            steps,
+            found.map,
+            {
+              number: planned.windowNumber,
+              bounds: planned.windowBounds,
+              title: planned.window,
+            },
+            profileMemoryFolder,
+            memoryFolder,
+          );
           await transaction.record(
             "slot.focus",
             async (recorded) => {

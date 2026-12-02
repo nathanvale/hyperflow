@@ -40,6 +40,7 @@ export type FrontmostApp =
       readonly window: string | null;
       readonly windowSubrole: string | null;
       readonly windowNumber?: string | null;
+      readonly windowBounds?: string | null;
       readonly modifiers: readonly string[];
     }
   | { readonly readable: false; readonly reason: string };
@@ -110,15 +111,19 @@ function modifierNames() {
   return found;
 }
 ${windowNumberAt.toString()}
-function windowNumber(process, index) {
+function windowIdentity(process, index) {
   try {
     const positions = process.windows.position();
     const sizes = process.windows.size();
     const minimised = process.windows.attributes.byName("AXMinimized").value();
     const frames = positions.map((at, at_index) => minimised[at_index] === true ? null : [at[0], at[1], sizes[at_index][0], sizes[at_index][1]]);
+    const frame = frames[index] === undefined ? null : frames[index];
     const listed = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, 0)));
-    return windowNumberAt(listed, process.unixId(), frames, index);
-  } catch (error) { return null; }
+    return { number: windowNumberAt(listed, process.unixId(), frames, index), bounds: frame };
+  } catch (error) { return { number: null, bounds: null }; }
+}
+function windowNumber(process, index) {
+  return windowIdentity(process, index).number;
 }
 function frontWindow() {
   const front = Application("System Events").processes.whose({ frontmost: true })[0];
@@ -126,13 +131,14 @@ function frontWindow() {
   let subrole = null;
   try { window = front.windows[0].name(); } catch (error) {}
   try { subrole = front.windows[0].subrole(); } catch (error) {}
-  return { name: front.name(), window: window, subrole: subrole, number: windowNumber(front, 0) };
+  const identity = windowIdentity(front, 0);
+  return { name: front.name(), window: window, subrole: subrole, number: identity.number, bounds: identity.bounds };
 }
 `;
 
 const frontmostScript = `ObjC.import("AppKit");ObjC.import("CoreGraphics");${modifierNames}
 const front = frontWindow();
-JSON.stringify({ name: front.name, window: front.window, subrole: front.subrole, number: front.number, modifiers: modifierNames() });`;
+JSON.stringify({ name: front.name, window: front.window, subrole: front.subrole, number: front.number, bounds: front.bounds, modifiers: modifierNames() });`;
 
 const cycleWindowsScript = `ObjC.import("AppKit");ObjC.import("CoreGraphics");${modifierNames}
 const front = Application("System Events").processes.whose({ frontmost: true })[0];
@@ -222,6 +228,14 @@ function titleOf(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
+function boundsText(value: unknown): string | null {
+  if (!Array.isArray(value) || value.length !== 4) return null;
+  const items: unknown[] = value;
+  return items.every((item) => typeof item === "number")
+    ? items.map(String).join(",")
+    : null;
+}
+
 function cycleReading(text: string): WindowCycleOutcome | undefined {
   const parsed = json(text);
   const windows = field(parsed, "windows");
@@ -262,6 +276,7 @@ export function realAppWindows(run: ProgramRun): RealAppWindows {
                 ? String(field(parsed, "subrole"))
                 : null,
             windowNumber: titleOf(field(parsed, "number")),
+            windowBounds: boundsText(field(parsed, "bounds")),
             modifiers: names(field(parsed, "modifiers")),
           };
     },

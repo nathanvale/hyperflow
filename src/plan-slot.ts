@@ -60,6 +60,8 @@ export type SlotPlan =
       readonly slot: Slot;
       readonly frontmost: string;
       readonly window: string | null;
+      readonly windowNumber: string | null;
+      readonly windowBounds: string | null;
       readonly modifiers: readonly string[];
       readonly steps: readonly FocusStep[];
     }
@@ -90,6 +92,8 @@ export async function planSlot(
     slot: found.slot,
     frontmost: reading.name,
     window: reading.window,
+    windowNumber: reading.windowNumber ?? null,
+    windowBounds: reading.windowBounds ?? null,
     modifiers: reading.modifiers,
     steps: planFocus(
       found.slot.apps,
