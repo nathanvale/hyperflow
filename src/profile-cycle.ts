@@ -10,6 +10,7 @@ export type ChromeWindow = {
   readonly title: string;
   readonly minimised: boolean;
   readonly seenTitle: string | null;
+  readonly ambiguous: boolean;
 };
 
 export type ChromeWindows = {
@@ -21,6 +22,7 @@ export type ChromeWindows = {
   readonly profiles: readonly string[] | null;
   readonly otherSpaces: number;
   readonly unknownProfile: number;
+  readonly ambiguous: number;
 };
 
 export type ProfileMove =
@@ -84,7 +86,10 @@ export function chromeWindowsFrom(
       ids: showing.map((entry) => entry.id),
       minimised: hidden.map(titleOf),
       minimisedIds: hidden.map((entry) => entry.id),
-      otherSpaces: showing.filter((entry) => entry.seenTitle === null).length,
+      otherSpaces: showing.filter(
+        (entry) => entry.seenTitle === null && !entry.ambiguous,
+      ).length,
+      ambiguous: showing.filter((entry) => entry.ambiguous).length,
       unknownProfile: showing.filter(
         (entry) => entry.seenTitle === null && learned[entry.id] === undefined,
       ).length,

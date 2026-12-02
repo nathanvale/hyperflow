@@ -37,21 +37,22 @@ const readScript = `${chromeWindows}
 function run() {
   const purpose = "hyperflow-chrome-read";
   const process = chromeProcess();
-  const seenTitles = listOf(() => process.windows.name());
-  const seenPositions = listOf(() => process.windows.position());
-  const seenSizes = listOf(() => process.windows.size());
+  const titles = listOf(() => process.windows.name());
+  const positions = listOf(() => process.windows.position());
+  const sizes = listOf(() => process.windows.size());
+  const seen = titles.map((title, at) => ({
+    title: title,
+    bounds: [positions[at][0], positions[at][1], sizes[at][0], sizes[at][1]],
+  }));
   const chrome = Application("Google Chrome");
   const windows = listOf(() => chrome.windows()).map((window) => {
     const bounds = window.bounds();
-    const seen = seenPositions.findIndex((position, at) =>
-      position[0] === bounds.x && position[1] === bounds.y &&
-      seenSizes[at][0] === bounds.width && seenSizes[at][1] === bounds.height);
     return {
       id: String(window.id()),
       order: window.index(),
       title: window.name(),
       minimised: window.minimized(),
-      seenTitle: seen < 0 ? null : seenTitles[seen],
+      bounds: [bounds.x, bounds.y, bounds.width, bounds.height],
     };
   }).sort((one, two) => one.order - two.order);
   let profiles = null;
@@ -65,7 +66,7 @@ function run() {
   } catch (error) {}
   let version = null;
   try { version = chrome.version(); } catch (error) {}
-  return JSON.stringify({ purpose, version, profiles, windows });
+  return JSON.stringify({ purpose, version, profiles, windows, seen });
 }`;
 
 const runningScript = `
@@ -165,22 +166,58 @@ function texts(value: unknown): readonly string[] | null {
   return items.map((item) => (typeof item === "string" ? item : ""));
 }
 
-function windowsOf(value: unknown): readonly ChromeWindow[] {
-  if (!Array.isArray(value)) return [];
-  const items: unknown[] = value;
-  return items.flatMap((item) => {
+function boundsOf(value: unknown): string {
+  return Array.isArray(value) ? value.map(String).join(",") : "";
+}
+
+function listed(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function windowsOf(
+  windowsValue: unknown,
+  seenValue: unknown,
+): readonly ChromeWindow[] {
+  const seen = listed(seenValue).map((item) => ({
+    title:
+      typeof field(item, "title") === "string"
+        ? String(field(item, "title"))
+        : "",
+    bounds: boundsOf(field(item, "bounds")),
+  }));
+  const windows = listed(windowsValue).flatMap((item) => {
     const id = field(item, "id");
     const title = field(item, "title");
-    const seenTitle = field(item, "seenTitle");
-    if (typeof id !== "string") return [];
-    return [
-      {
-        id,
-        title: typeof title === "string" ? title : "",
-        minimised: field(item, "minimised") === true,
-        seenTitle: typeof seenTitle === "string" ? seenTitle : null,
-      },
-    ];
+    return typeof id === "string"
+      ? [
+          {
+            id,
+            title: typeof title === "string" ? title : "",
+            minimised: field(item, "minimised") === true,
+            bounds: boundsOf(field(item, "bounds")),
+          },
+        ]
+      : [];
+  });
+  return windows.map((window) => {
+    const candidates = seen.filter((item) => item.bounds === window.bounds);
+    const twins = windows.filter((other) => other.bounds === window.bounds);
+    const byTab = candidates.filter((item) =>
+      item.title.startsWith(`${window.title} - Google Chrome`),
+    );
+    const single =
+      candidates.length === 1 && twins.length === 1
+        ? candidates[0]
+        : byTab.length === 1
+          ? byTab[0]
+          : undefined;
+    return {
+      id: window.id,
+      title: window.title,
+      minimised: window.minimised,
+      seenTitle: single?.title ?? null,
+      ambiguous: single === undefined && candidates.length > 0,
+    };
   });
 }
 
@@ -224,7 +261,7 @@ export function chromeController(run: ProgramRun): ChromeController {
         readable: true,
         version: typeof version === "string" ? version : null,
         profiles: texts(field(value, "profiles")),
-        windows: windowsOf(field(value, "windows")),
+        windows: windowsOf(field(value, "windows"), field(value, "seen")),
       };
     },
     async openProfile(profile) {

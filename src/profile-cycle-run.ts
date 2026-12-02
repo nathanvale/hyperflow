@@ -78,6 +78,7 @@ async function planAndRaise(
     chromeVersion: reading.version,
     windows: reading.titles.length,
     windowsOnOtherSpaces: reading.otherSpaces,
+    ambiguousWindows: reading.ambiguous,
     profiles: reading.profiles === null ? null : reading.profiles.length,
     move: move?.kind ?? null,
     profile: move?.profile ?? null,

@@ -95,7 +95,11 @@ Windows on another Space, such as a full-screen window, are invisible to System
 Events, so the profile cycle lists windows through Chrome's own scripting, which
 sees every window with a stable id, and raises one by setting its index and
 activating Chrome. A window's profile comes from its title when System Events
-sees it on the current Space, and is remembered by window id in the slot's state.
+sees it on the current Space, matched by exact position and size, and is
+remembered by window id in the slot's state. When two windows share the same
+position and size, the match uses the active tab title as a second key; if that
+still leaves more than one candidate, the profile stays unknown rather than
+guessed, and the press record counts `ambiguousWindows`.
 A window never seen there has an unknown profile: it is still cycled, in the last
 group, and while one exists the press does not open a new window for a profile
 that seems empty. The press record counts `windowsOnOtherSpaces`.

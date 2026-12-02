@@ -135,7 +135,7 @@ async function reopened(
         app,
         windowAppeared: true,
         windowsOnOtherSpaces: chrome.windows.filter(
-          (window) => window.seenTitle === null,
+          (window) => window.seenTitle === null && !window.ambiguous,
         ).length,
         waitedMilliseconds: Date.now() - began,
       });

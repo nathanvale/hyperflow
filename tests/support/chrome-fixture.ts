@@ -8,6 +8,7 @@ type ChromeState = {
   minimised: string[];
   running: boolean;
   launchTitles: string[];
+  sameBounds: boolean;
 };
 
 const [stateFile = "", logFile = "", ...rest] = process.argv.slice(2);
@@ -27,6 +28,7 @@ const state: ChromeState = {
   minimised: strings(Reflect.get(Object(parsed), "minimised")) ?? [],
   running: Reflect.get(Object(parsed), "running") !== false,
   launchTitles: strings(Reflect.get(Object(parsed), "launchTitles")) ?? [],
+  sameBounds: Reflect.get(Object(parsed), "sameBounds") === true,
 };
 
 function save(after: string | null) {
@@ -47,20 +49,32 @@ if (script.includes("hyperflow-chrome-running")) {
         : [`New Tab - Google Chrome – ${state.profiles?.[0] ?? "Default"}`];
   writeFileSync(stateFile, JSON.stringify(state));
 } else if (script.includes("hyperflow-chrome-read")) {
-  const entry = (title: string, minimised: boolean) => ({
-    id: title,
-    title: title.replace(/^@/, "").split(" - Google Chrome")[0] ?? "",
-    minimised,
-    seenTitle: title.startsWith("@") ? null : title,
-  });
+  const boundsOf = (title: string) =>
+    state.sameBounds
+      ? [0, 0, 100, 100]
+      : [
+          [...title].reduce((sum, letter) => sum + letter.charCodeAt(0), 0),
+          0,
+          100,
+          100,
+        ];
+  const all = [
+    ...state.titles.map((title) => ({ title, minimised: false })),
+    ...state.minimised.map((title) => ({ title, minimised: true })),
+  ];
   process.stdout.write(
     JSON.stringify({
       version: state.version,
       profiles: state.profiles,
-      windows: [
-        ...state.titles.map((title) => entry(title, false)),
-        ...state.minimised.map((title) => entry(title, true)),
-      ],
+      windows: all.map(({ title, minimised }) => ({
+        id: title,
+        title: title.replace(/^@/, "").split(" - Google Chrome")[0] ?? "",
+        minimised,
+        bounds: boundsOf(title),
+      })),
+      seen: all
+        .filter(({ title }) => !title.startsWith("@"))
+        .map(({ title }) => ({ title, bounds: boundsOf(title) })),
     }),
   );
 } else if (script.includes("hyperflow-chrome-raise")) {

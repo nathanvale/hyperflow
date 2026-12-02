@@ -433,3 +433,51 @@ test("a window seen before keeps its profile while it is on another Space", asyn
   await fixture.run(["slot", "focus", "3"]);
   expect(recordText(fixture)).toContain("Slot 3: Chrome, Monash (1 windows)");
 });
+
+test("two windows with the same bounds and different profiles are not guessed: their profiles stay unknown", async () => {
+  const fixture = makeSlotFixture({
+    config: JSON.stringify({
+      workspaces: { "3": { apps: ["Google Chrome"], profiles: true } },
+    }),
+    frontmost: "Google Chrome",
+    chrome: {
+      version: "158.0",
+      titles: [`Same${suffix}Monash`, `Same${suffix}Home`],
+      profiles: ["Monash", "Home"],
+      sameBounds: true,
+    },
+  });
+  fixtures.push(fixture);
+  await fixture.run(["slot", "focus", "3"]);
+  const text = recordText(fixture);
+  expect(text).toContain('"ambiguousWindows":2');
+  const saved: unknown = JSON.parse(
+    readFileSync(
+      join(fixture.stateHome, "hyperflow", "profile-cycle", "3.json"),
+      "utf8",
+    ),
+  );
+  expect(saved).toMatchObject({ windowProfiles: {} });
+  expect(fixture.log().some((line) => line.includes("open-profile"))).toBe(
+    false,
+  );
+});
+
+test("same bounds but a distinct active tab title still learns each profile", async () => {
+  const fixture = makeSlotFixture({
+    config: JSON.stringify({
+      workspaces: { "3": { apps: ["Google Chrome"], profiles: true } },
+    }),
+    frontmost: "Google Chrome",
+    chrome: {
+      version: "158.0",
+      titles: [`Mail${suffix}Monash`, `Docs${suffix}Home`],
+      profiles: ["Monash", "Home"],
+      sameBounds: true,
+    },
+  });
+  fixtures.push(fixture);
+  await fixture.run(["slot", "focus", "3"]);
+  expect(recordText(fixture)).toContain('"ambiguousWindows":0');
+  expect(frontProfile(fixture)).toBe("Home");
+});
