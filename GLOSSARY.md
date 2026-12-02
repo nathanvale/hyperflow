@@ -48,7 +48,7 @@ One action in a focus plan: bring an app forward, restore a Finder window, or cy
 _Avoid_: action, task
 
 **Window cycle**:
-One move to the next window of the frontmost app, using the system's own "move focus to next window" command. It is a kind of focus step. Scope: it moves between windows of one app, never between apps.
+One move to the next window of the frontmost app, made by raising that app's rearmost standard window. It is a kind of focus step. Scope: it moves between windows of one app, never between apps, and it ignores minimised windows and windows that are not standard.
 _Avoid_: window switch, window rotation
 
 **Unfinished press**:

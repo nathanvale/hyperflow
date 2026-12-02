@@ -13,6 +13,7 @@ import { runProgramWith } from "./program-runner.ts";
 import type { ProgramSetup } from "./program-runner.ts";
 import type { SlotMapFolders } from "./slot-map-file.ts";
 import { openPress, planSlot } from "./plan-slot.ts";
+import type { WindowCycleOutcome } from "./app-controller.ts";
 import type { FocusStep } from "./rules.ts";
 
 const identity = "hyperflow.slot-focus" as const;
@@ -197,6 +198,27 @@ export function slotFocus(
         },
         independentObservable: "hyperflow.slot-focus:frontmost-unreadable",
       }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_HYPERFLOW_APP_NO_WINDOWS",
+        trigger: "The app in front has no standard window to cycle.",
+        repairAction:
+          "Open a window in that app, or press the slot while another app is in front so the app is brought forward.",
+        guidance: {
+          handoff: {
+            owner: "human",
+            reason: "The app in front has no standard window to cycle.",
+            inspect: [
+              {
+                kind: "instruction",
+                text: "Open a window in the app, then press the slot again.",
+              },
+            ],
+          },
+        },
+        independentObservable: "hyperflow.slot-focus:no-windows",
+      }),
     ],
     run: async (input, context) => {
       const stopped = () => context.signal.aborted;
@@ -218,6 +240,7 @@ export function slotFocus(
       let unreadable: string | undefined;
       let steps: readonly FocusStep[] = [];
       let frontmostName = "";
+      let cycle: WindowCycleOutcome | undefined;
       let succeeded = false;
       let failure: string | undefined;
       const outcome = await state.transaction(
@@ -265,22 +288,19 @@ export function slotFocus(
               );
               for (const step of steps) {
                 const stepOutcome = await controller.perform(step);
-                if (stepOutcome.cycle !== undefined)
+                if (stepOutcome.cycle !== undefined) {
+                  cycle = stepOutcome.cycle;
                   record.event("press.cycle", {
-                    beforeApp: planned.frontmost,
-                    beforeWindow: planned.window,
-                    afterApp: stepOutcome.cycle.after?.name ?? null,
-                    afterWindow: stepOutcome.cycle.after?.window ?? null,
+                    app: cycle.app,
+                    windows: cycle.windows,
+                    raised: cycle.raised,
+                    beforeWindow: cycle.before,
+                    afterWindow: cycle.after,
                     windowChanged:
-                      stepOutcome.cycle.after === null
-                        ? null
-                        : stepOutcome.cycle.after.name !== planned.frontmost ||
-                          stepOutcome.cycle.after.window !== planned.window,
-                    modifiersAtPress: [...planned.modifiers],
-                    modifiersAtStart: [...stepOutcome.cycle.modifiersAtStart],
-                    waitedMilliseconds: stepOutcome.cycle.waitedMilliseconds,
-                    modifiersAtSend: [...stepOutcome.cycle.modifiersAtSend],
+                      cycle.windows > 1 && cycle.before !== cycle.after,
+                    modifiers: [...cycle.modifiers],
                   });
+                }
                 if (!stepOutcome.succeeded) {
                   failure = stepOutcome.failure;
                   return { observed: stepOutcome.observed, succeeded: false };
@@ -353,6 +373,18 @@ export function slotFocus(
             transaction: outcome.proof,
           },
         );
+      if (!succeeded && cycle?.windows === 0)
+        return answer(
+          {
+            commandIdentity: identity,
+            causeCode: "DOMAIN_HYPERFLOW_APP_NO_WINDOWS",
+          },
+          {
+            message: `${frontmostName} has no standard window to cycle.`,
+            data: null,
+            transaction: outcome.proof,
+          },
+        );
       if (!succeeded)
         return answer(
           {
@@ -373,7 +405,9 @@ export function slotFocus(
               step.kind === "activate"
                 ? `activate ${step.app}`
                 : step.kind === "cycle-windows"
-                  ? `cycle-windows (${frontmostName})`
+                  ? cycle?.windows === 1
+                    ? `${frontmostName} has one window`
+                    : `cycle-windows (${frontmostName})`
                   : step.kind,
             )
             .join(", ")}.`,

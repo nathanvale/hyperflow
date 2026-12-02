@@ -19,10 +19,11 @@ export type WorldOptions = {
   readonly gated?: boolean;
   readonly frontmostGated?: boolean;
   readonly frontmostSleepSeconds?: number;
-  readonly keystrokeFailure?: string;
+  readonly cycleFailure?: string;
   readonly windowBefore?: string;
   readonly windowAfter?: string;
   readonly modifiers?: readonly string[];
+  readonly windowCount?: number;
   readonly timeoutMilliseconds?: number;
 };
 
@@ -57,6 +58,35 @@ function configText(options: WorldOptions): string {
   return JSON.stringify({ workspaces });
 }
 
+function osascriptScript(
+  options: WorldOptions,
+  files: {
+    readonly frontFile: string;
+    readonly logFile: string;
+    readonly frontmostGate: string;
+    readonly cycleFailure: string;
+  },
+): string {
+  const { frontFile, logFile, frontmostGate, cycleFailure } = files;
+  const modifierList = (options.modifiers ?? [])
+    .map((name) => `"${name}"`)
+    .join(",");
+  return `#!/bin/sh
+case "$*" in
+*AXRaise*)
+  ${cycleFailure}
+  printf 'osascript %s\\n' "$(printf '%s' "$*" | tr '\\n' ' ')" >> '${logFile}'
+  printf '{"app":"%s","windows":${String(options.windowCount ?? 2)},"raised":"Window B","before":"${options.windowBefore ?? "Window A"}","after":"${options.windowAfter ?? options.windowBefore ?? "Window A"}","modifiers":[${modifierList}]}\\n' "$(cat '${frontFile}')"
+  exit 0;;
+*"frontmost: true"*)
+  ${frontmostGate}sleep ${String(options.frontmostSleepSeconds ?? 0)}
+  printf '{"name":"%s","window":"${options.windowBefore ?? "Window A"}","modifiers":[${modifierList}]}\\n' "$(cat '${frontFile}')"
+  exit 0;;
+esac
+printf 'osascript %s\\n' "$(printf '%s' "$*" | tr '\\n' ' ')" >> '${logFile}'
+`;
+}
+
 export function makeSlotFixture(options: WorldOptions = {}): SlotFixture {
   const root = testFolder("hyperflow-");
   const home = join(root, "home");
@@ -81,31 +111,20 @@ export function makeSlotFixture(options: WorldOptions = {}): SlotFixture {
   const gateText = `printf started > '${readyFifo}'\ncat '${releaseFifo}' > /dev/null\n`;
   const gate = options.gated === true ? gateText : "";
   const frontmostGate = options.frontmostGated === true ? gateText : "";
-  const keystrokeFailure =
-    options.keystrokeFailure === undefined
+  const cycleFailure =
+    options.cycleFailure === undefined
       ? "true"
-      : `echo '${options.keystrokeFailure}' >&2; exit 1`;
+      : `echo '${options.cycleFailure}' >&2; exit 1`;
   const osascript = join(bin, "osascript");
   const open = join(bin, "open");
-  const modifierList = (options.modifiers ?? [])
-    .map((name) => `"${name}"`)
-    .join(",");
   writeFileSync(
     osascript,
-    `#!/bin/sh
-case "$*" in
-*keystroke*)
-  ${keystrokeFailure}
-  printf 'osascript %s\\n' "$(printf '%s' "$*" | tr '\\n' ' ')" >> '${logFile}'
-  printf '{"modifiersAtStart":[${modifierList}],"waitedMilliseconds":0,"modifiersAtSend":[],"after":{"name":"%s","window":"${options.windowAfter ?? options.windowBefore ?? "Window A"}"}}\\n' "$(cat '${frontFile}')"
-  exit 0;;
-*"frontmost: true"*)
-  ${frontmostGate}sleep ${String(options.frontmostSleepSeconds ?? 0)}
-  printf '{"name":"%s","window":"${options.windowBefore ?? "Window A"}","modifiers":[${modifierList}]}\\n' "$(cat '${frontFile}')"
-  exit 0;;
-esac
-printf 'osascript %s\\n' "$(printf '%s' "$*" | tr '\\n' ' ')" >> '${logFile}'
-`,
+    osascriptScript(options, {
+      frontFile,
+      logFile,
+      frontmostGate,
+      cycleFailure,
+    }),
   );
   const openScript = (exitCode: number, sleepSeconds: number) => `#!/bin/sh
 printf 'open %s\\n' "$*" >> '${logFile}'

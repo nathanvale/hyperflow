@@ -11,16 +11,18 @@ export type ProgramOutcome = {
   readonly durationMilliseconds: number;
 };
 
-export type AppWindow = {
+type AppWindow = {
   readonly name: string;
   readonly window: string | null;
 };
 
 export type WindowCycleOutcome = {
-  readonly modifiersAtStart: readonly string[];
-  readonly waitedMilliseconds: number | null;
-  readonly modifiersAtSend: readonly string[];
-  readonly after: AppWindow | null;
+  readonly app: string | null;
+  readonly windows: number;
+  readonly raised: string | null;
+  readonly before: string | null;
+  readonly after: string | null;
+  readonly modifiers: readonly string[];
 };
 
 export type FocusStepResult = {
@@ -73,15 +75,36 @@ JSON.stringify({ name: front.name, window: front.window, modifiers: modifierName
 
 const cycleWindowsScript = `ObjC.import("AppKit");
 ObjC.import("Foundation");${modifierNames}
-const modifiersAtStart = modifierNames();
-const began = Date.now();
-while (modifierNames().length > 0 && Date.now() - began < 1500)
-  $.NSThread.sleepForTimeInterval(0.02);
-const waitedMilliseconds = Date.now() - began;
-const modifiersAtSend = modifierNames();
-Application("System Events").keystroke("n", { using: "option down" });
-$.NSThread.sleepForTimeInterval(0.35);
-JSON.stringify({ modifiersAtStart, waitedMilliseconds, modifiersAtSend, after: frontWindow() });`;
+const front = Application("System Events").processes.whose({ frontmost: true })[0];
+const standard = [];
+for (const candidate of front.windows()) {
+  try {
+    if (
+      candidate.subrole() === "AXStandardWindow" &&
+      candidate.attributes.byName("AXMinimized").value() === false
+    )
+      standard.push(candidate);
+  } catch (error) {}
+}
+function frontTitle() {
+  try { return front.windows[0].name(); } catch (error) { return null; }
+}
+const before = frontTitle();
+let raised = null;
+if (standard.length > 1) {
+  const rearmost = standard[standard.length - 1];
+  try { raised = rearmost.name(); } catch (error) { raised = ""; }
+  rearmost.actions.byName("AXRaise").perform();
+  $.NSThread.sleepForTimeInterval(0.35);
+}
+JSON.stringify({
+  app: front.name(),
+  windows: standard.length,
+  raised: raised,
+  before: before,
+  after: frontTitle(),
+  modifiers: modifierNames(),
+});`;
 
 const restoreFinderScript = `tell application "Finder"
   if (count of Finder windows) is 0 then
@@ -135,15 +158,21 @@ function json(text: string): unknown {
   }
 }
 
+function titleOf(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
 function cycleReading(text: string): WindowCycleOutcome | undefined {
   const parsed = json(text);
-  if (parsed === undefined) return undefined;
-  const waited = field(parsed, "waitedMilliseconds");
+  const windows = field(parsed, "windows");
+  if (typeof windows !== "number") return undefined;
   return {
-    modifiersAtStart: names(field(parsed, "modifiersAtStart")),
-    waitedMilliseconds: typeof waited === "number" ? waited : null,
-    modifiersAtSend: names(field(parsed, "modifiersAtSend")),
-    after: readingOf(field(parsed, "after")),
+    app: titleOf(field(parsed, "app")),
+    windows,
+    raised: titleOf(field(parsed, "raised")),
+    before: titleOf(field(parsed, "before")),
+    after: titleOf(field(parsed, "after")),
+    modifiers: names(field(parsed, "modifiers")),
   };
 }
 
@@ -183,14 +212,19 @@ export function appController(run: ProgramRun): AppController {
               ])
             : await run("osascript", ["-e", restoreFinderScript]);
       const failure = problemWith(outcome);
+      const cycle =
+        step.kind === "cycle-windows" && failure === undefined
+          ? cycleReading(outcome.stdout.trim())
+          : undefined;
+      const noWindows =
+        cycle?.windows === 0
+          ? "the app has no standard window to cycle"
+          : undefined;
       return {
         observed: outcome.observed,
-        succeeded: failure === undefined,
-        failure,
-        cycle:
-          step.kind === "cycle-windows" && failure === undefined
-            ? cycleReading(outcome.stdout.trim())
-            : undefined,
+        succeeded: failure === undefined && noWindows === undefined,
+        failure: failure ?? noWindows,
+        cycle,
       };
     },
   };
