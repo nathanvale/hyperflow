@@ -35,7 +35,6 @@
     }
   },
   "chrome-full-screen-switch-away": {
-    "_source": "Taken from press records (2026-12-02 22:38Z) until HYPERFLOW_CAPTURE=1 replaces it. System Events frontmost() reads an empty window title and subrole AXUnknown for a full-screen Chrome window, while chrome.readWindows() reads the full window title from process.windows.name().",
     "frontInFullScreen": {
       "app": "Google Chrome",
       "window": "",
