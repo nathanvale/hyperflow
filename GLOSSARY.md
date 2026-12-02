@@ -1,29 +1,62 @@
-# Repository glossary
+# HyperFlow
 
-This file owns this repository's domain words.
-Follow [the glossary map](GLOSSARY-MAP.md) for context glossaries.
+The keyboard app launcher. A key press names a slot, and HyperFlow brings that slot's app forward or steps through its windows.
 
 ## Language
 
-Add terms as `**Term**:` followed by their meaning.
-Use `_Avoid_:` for words a name must refuse.
+### Slots
 
-### Domain words
+**HyperFlow**:
+The keyboard app launcher that turns one key press into one slot press.
+_Avoid_: workspace switcher
 
 **Slot**:
-A key on the keyboard launcher, such as `3` or `H3`, that names one app or a list of apps.
-_Avoid_: workspace (the slot map file keeps that word for compatibility).
+A named key position, such as `3` or `H3`, that holds one app or a list of apps. A slot is part of the slot map.
+_Avoid_: workspace (the slot map file keeps that word for compatibility), shortcut, hotkey
 
 **Slot map**:
-The JSON file in the XDG config folder that says which apps each slot holds, with its optional work-profile overlay.
+The user-edited record of every slot and its apps. It holds many slots; see also work profile.
+_Avoid_: workspaces file, launcher config
 
-**Focus plan**:
-The ordered steps one press of a slot will run: activate an app, restore a Finder window, or step to the next window.
+**Work profile**:
+A machine setting that says which overlay replaces the slot map on this machine. Scope: the setting is owned by the dotfiles shell setup; HyperFlow only reads it.
+_Avoid_: work mode
 
-**App controller**:
-The adapter that reads the frontmost app and performs one step of a focus plan through macOS.
+**Overlay**:
+A slot map for one work profile. An overlay is a kind of slot map, and it replaces the base slot map whole rather than adding to it.
+_Avoid_: override, patch
 
 **Process name**:
-The name System Events reports for an app when it differs from the name used to open it.
+The name macOS reports for a running app when it differs from the name used to open it, such as `Code` for Visual Studio Code. See also frontmost app.
 
-## Words that need a qualifier
+### Presses
+
+**Press**:
+One run of a slot, usually from one key press. A press brings the slot's app forward, or, when that app is already in front, steps through its windows.
+_Avoid_: invocation, trigger
+
+**Frontmost app**:
+The app that receives the keyboard right now. A press reads it to decide what to do; HyperFlow keeps no record of the last slot.
+_Avoid_: current workspace, active app
+
+**Focus plan**:
+The ordered focus steps one press will run, worked out from the slot's apps and the frontmost app.
+_Avoid_: workflow
+
+**Focus step**:
+One action in a focus plan: bring an app forward, restore a Finder window, or cycle to the next window. A focus step is part of a focus plan.
+_Avoid_: action, task
+
+**Window cycle**:
+One move to the next window of the frontmost app, using the system's own "move focus to next window" command. It is a kind of focus step. Scope: it moves between windows of one app, never between apps.
+_Avoid_: window switch, window rotation
+
+**Unfinished press**:
+A press whose program was never confirmed to have stopped. The next press of the same slot supersedes it, because bringing an app forward or cycling a window is safe to repeat.
+_Avoid_: stuck press
+
+### Roles in the code
+
+**App controller**:
+The part of HyperFlow that reads the frontmost app and carries out one focus step on the machine.
+_Avoid_: window manager
