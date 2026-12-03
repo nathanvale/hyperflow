@@ -5,7 +5,7 @@ import {
   nothingChanged,
   stationWords,
   succeededUnchanged,
-} from "../shared/causes.ts";
+} from "./causes.ts";
 import { readSlotMap } from "../slot/slot-map-file.ts";
 import type { SlotMapFolders } from "../slot/slot-map-file.ts";
 

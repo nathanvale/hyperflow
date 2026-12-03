@@ -7,7 +7,7 @@ import {
   slotArgument,
   stationWords,
   succeededCompleted,
-} from "../shared/causes.ts";
+} from "./causes.ts";
 import type { PressWindowSystem } from "../window-system/window-system.ts";
 import type { SlotMapFolders } from "../slot/slot-map-file.ts";
 import { readCycleMemory } from "../shared/cycle-memory.ts";

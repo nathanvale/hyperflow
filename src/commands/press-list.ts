@@ -1,11 +1,7 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { command } from "agent-cli-kernel";
-import {
-  noInput,
-  nothingChanged,
-  succeededUnchanged,
-} from "../shared/causes.ts";
+import { noInput, nothingChanged, succeededUnchanged } from "./causes.ts";
 import { pressSummary } from "../press/press-summary.ts";
 import type { PressSummary } from "../press/press-summary.ts";
 

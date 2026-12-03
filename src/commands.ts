@@ -3,7 +3,7 @@ import { contractFor } from "agent-cli-kernel";
 import { diagnosticsAddon } from "agent-cli-kernel/addons/diagnostics";
 import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { stateAddon } from "agent-cli-kernel/addons/state";
-import { causes } from "./shared/causes.ts";
+import { causes } from "./commands/causes.ts";
 import type { ProgramSetup } from "./window-system/program-runner.ts";
 import type { SlotMapFolders } from "./slot/slot-map-file.ts";
 import { realPressWindowSystem } from "./window-system/window-system.ts";
