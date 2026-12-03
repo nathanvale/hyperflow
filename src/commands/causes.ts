@@ -1,5 +1,6 @@
-import { commonCauses } from "agent-cli-kernel";
+import { commonCauses, station } from "agent-cli-kernel";
 import type { CauseTable } from "agent-cli-kernel";
+import type { StorageSettingOutcome } from "../storage/rules.ts";
 
 export const succeededUnchanged =
   "SUCCESS_UNCHANGED" satisfies keyof typeof commonCauses;
@@ -22,7 +23,21 @@ export const causes = {
   ...commonCauses,
   DOMAIN_HYPERFLOW_UNKNOWN_SLOT: refusedWithNext,
   DOMAIN_HYPERFLOW_CONFIG_UNUSABLE: refusedWithNext,
+  DOMAIN_HYPERFLOW_STORAGE_INVALID: refusedWithNext,
   DOMAIN_HYPERFLOW_FRONTMOST_UNREADABLE: refusedWithNext,
+  DOMAIN_HYPERFLOW_SETUP_HELD: refusedWithHandoff,
+  DOMAIN_HYPERFLOW_SETUP_UNRESOLVED: refusedWithHandoff,
+  DOMAIN_HYPERFLOW_SETUP_UNAVAILABLE: refusedWithHandoff,
+  DOMAIN_HYPERFLOW_SETUP_UNCONFIRMED: {
+    ...refusedWithHandoff,
+    outcome: "failed",
+    transactionState: "unknown",
+  },
+  DOMAIN_HYPERFLOW_SETUP_PARTIAL: {
+    ...refusedWithHandoff,
+    outcome: "failed",
+    transactionState: "partially-completed",
+  },
   DOMAIN_HYPERFLOW_SLOT_HELD: refusedWithHandoff,
   DOMAIN_HYPERFLOW_SLOT_UNRESOLVED: refusedWithHandoff,
   DOMAIN_HYPERFLOW_SLOT_UNAVAILABLE: refusedWithHandoff,
@@ -87,3 +102,37 @@ export const nothingChanged = {
   uncertain: [],
   inventoryComplete: true,
 } as const;
+
+export function storageSettingStation<const Identity extends string>(
+  commandIdentity: Identity,
+) {
+  return station(causes, {
+    ...stationWords,
+    commandIdentity,
+    causeCode: "DOMAIN_HYPERFLOW_STORAGE_INVALID",
+    trigger:
+      "HYPERFLOW_CONFIG_HOME or HYPERFLOW_STATE_HOME is empty or relative.",
+    repairAction:
+      "Set HYPERFLOW_CONFIG_HOME and HYPERFLOW_STATE_HOME to absolute paths or unset them, then run this command again.",
+    guidance: {
+      next: {
+        kind: "instruction",
+        text: "Set HYPERFLOW_CONFIG_HOME and HYPERFLOW_STATE_HOME to absolute paths or unset them, then run this command again.",
+      },
+    },
+    independentObservable: `${commandIdentity}:storage-invalid`,
+  });
+}
+
+export function storageSettingResult<const Identity extends string>(
+  commandIdentity: Identity,
+  problem: StorageSettingOutcome,
+) {
+  return [
+    {
+      commandIdentity,
+      causeCode: "DOMAIN_HYPERFLOW_STORAGE_INVALID" as const,
+    },
+    { message: problem.reason, data: null, effects: nothingChanged },
+  ] as const;
+}

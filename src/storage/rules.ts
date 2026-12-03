@@ -61,12 +61,65 @@ export function storagePathsFrom(bases: {
   };
 }
 
-export function storagePaths(
+type StorageSettingVariable = "HYPERFLOW_CONFIG_HOME" | "HYPERFLOW_STATE_HOME";
+
+export type StorageSettingOutcome = {
+  readonly variable: StorageSettingVariable;
+  readonly value: string;
+  readonly reason: string;
+};
+
+export type StoragePathsResult =
+  | { readonly ok: true; readonly paths: StoragePaths }
+  | {
+      readonly ok: false;
+      readonly kind: "invalid-setting";
+      readonly problem: StorageSettingOutcome;
+      readonly fallback: StoragePaths | undefined;
+    }
+  | { readonly ok: false; readonly kind: "missing-base" };
+
+type OverrideRead =
+  | { readonly kind: "unset" }
+  | { readonly kind: "valid"; readonly path: string }
+  | { readonly kind: "invalid"; readonly problem: StorageSettingOutcome };
+
+function readOverride(
   environment: Readonly<Record<string, string | undefined>>,
-): StoragePaths | undefined {
-  const configHome = xdgBaseFolder(environment, "config");
-  const stateHome = xdgBaseFolder(environment, "state");
-  if (configHome === undefined || stateHome === undefined) return undefined;
+  variable: StorageSettingVariable,
+): OverrideRead {
+  const raw = Object.hasOwn(environment, variable)
+    ? environment[variable]
+    : undefined;
+  if (raw === undefined) return { kind: "unset" };
+  if (raw.length === 0)
+    return {
+      kind: "invalid",
+      problem: {
+        variable,
+        value: raw,
+        reason: `${variable} must not be empty; set it to an absolute path or unset it.`,
+      },
+    };
+  if (!isAbsolute(raw))
+    return {
+      kind: "invalid",
+      problem: {
+        variable,
+        value: raw,
+        reason: `${variable} must be an absolute path, got "${raw}".`,
+      },
+    };
+  return { kind: "valid", path: normalize(raw) };
+}
+
+export function readStorageSetting(
+  environment: Readonly<Record<string, string | undefined>>,
+): StoragePathsResult {
+  const configOverride = readOverride(environment, "HYPERFLOW_CONFIG_HOME");
+  const stateOverride = readOverride(environment, "HYPERFLOW_STATE_HOME");
+  const xdgConfig = xdgBaseFolder(environment, "config");
+  const xdgState = xdgBaseFolder(environment, "state");
   const rawHome = Object.hasOwn(environment, "HOME")
     ? environment.HOME
     : undefined;
@@ -74,5 +127,36 @@ export function storagePaths(
     typeof rawHome === "string" && rawHome.length > 0 && isAbsolute(rawHome)
       ? normalize(rawHome)
       : undefined;
-  return storagePathsFrom({ configHome, stateHome, home });
+  const fallback =
+    xdgConfig !== undefined && xdgState !== undefined
+      ? storagePathsFrom({ configHome: xdgConfig, stateHome: xdgState, home })
+      : undefined;
+  if (configOverride.kind === "invalid")
+    return {
+      ok: false,
+      kind: "invalid-setting",
+      problem: configOverride.problem,
+      fallback,
+    };
+  if (stateOverride.kind === "invalid")
+    return {
+      ok: false,
+      kind: "invalid-setting",
+      problem: stateOverride.problem,
+      fallback,
+    };
+  const configHome =
+    configOverride.kind === "valid" ? configOverride.path : xdgConfig;
+  const stateHome =
+    stateOverride.kind === "valid" ? stateOverride.path : xdgState;
+  if (configHome === undefined || stateHome === undefined)
+    return { ok: false, kind: "missing-base" };
+  return { ok: true, paths: storagePathsFrom({ configHome, stateHome, home }) };
+}
+
+export function storagePaths(
+  environment: Readonly<Record<string, string | undefined>>,
+): StoragePaths | undefined {
+  const resolved = readStorageSetting(environment);
+  return resolved.ok ? resolved.paths : undefined;
 }

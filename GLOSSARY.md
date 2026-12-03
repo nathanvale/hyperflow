@@ -132,3 +132,18 @@ The XDG base-directory folders where HyperFlow keeps its config and state under 
 
 **Legacy path**:
 An older pre-namespace folder (`hyperflow` under config or state) that HyperFlow still reads as a fallback without moving or deleting existing files, recording a `storage.legacy-path` diagnostic. For slot maps, the legacy config folder is read only when the new config folder has neither `workspaces.json` nor the selected `workspaces.<name>.json`; for cycle state, the legacy file is read when the file is missing at the new path. Press records are not a legacy path: the kernel diagnostics add-on fixes their folder.
+
+**Storage setting**:
+An environment variable (`HYPERFLOW_CONFIG_HOME` or `HYPERFLOW_STATE_HOME`) holding an absolute base path that overrides the XDG base in `src/storage/rules.ts`. Relative or empty values are refused with `DOMAIN_HYPERFLOW_STORAGE_INVALID`. When the kernel's own storage-root setting lands, HyperFlow will switch to it without moving files.
+
+**Setup**:
+The idempotent command (`hyperflow setup`, in `src/commands/setup.ts`) that resolves storage, creates missing private folders (`0700`), writes a starter slot map when none exists at the new or legacy path, checks Accessibility permission, prints the Raycast scripts steps, and ends with the storage folder listing.
+
+**Starter slot map**:
+The small, valid `workspaces.json` written by `hyperflow setup` when no slot map exists at the new or legacy path. It includes a Google Chrome slot with Chrome profile grouping disabled by default, and neighbouring docs explain how to opt in with `"grouping": "chrome-profiles"`.
+
+**Accessibility permission**:
+The macOS Privacy & Security permission that allows HyperFlow's launcher to read and control other apps' windows, checked read-only through the window system port (`AXIsProcessTrusted`).
+
+**Raycast scripts**:
+The folder of thin shell wrappers (`raycast/`) that Raycast binds to hotkeys to run `bin/hyperflow slot focus <slot>`.

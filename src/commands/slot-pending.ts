@@ -5,12 +5,18 @@ import {
   noInput,
   nothingChanged,
   stationWords,
+  storageSettingResult,
+  storageSettingStation,
   succeededUnchanged,
 } from "./causes.ts";
+import type { StorageSettingOutcome } from "../storage/rules.ts";
 
 const identity = "hyperflow.slot-pending" as const;
 
-export function slotPending(state: ReturnType<typeof stateAddon>) {
+export function slotPending(
+  state: ReturnType<typeof stateAddon>,
+  storageProblem?: StorageSettingOutcome,
+) {
   return command({
     identity,
     route: ["slot", "pending"],
@@ -46,8 +52,13 @@ export function slotPending(state: ReturnType<typeof stateAddon>) {
         },
         independentObservable: "hyperflow.slot-pending:unreadable",
       }),
+      storageSettingStation(identity),
     ],
     run: async (_input, context) => {
+      if (storageProblem !== undefined)
+        return context.result(
+          ...storageSettingResult(identity, storageProblem),
+        );
       const report = state.report();
       if (!report.ok && report.reason !== "missing")
         return context.result(

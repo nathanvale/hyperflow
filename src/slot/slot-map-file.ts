@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { LegacyPathRecord, StoragePath } from "../storage/rules.ts";
 import { slotMapFromText, workProfileName } from "./rules.ts";
@@ -32,21 +32,25 @@ type PickedSlotMap =
       readonly problem: string;
     };
 
+function readProblem(error: unknown, action: string): string | undefined {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    Reflect.get(error, "code") === "ENOENT"
+  )
+    return undefined;
+  const detail = error instanceof Error ? error.message : String(error);
+  return `The slot map file cannot be ${action}: ${detail}`;
+}
+
 async function readText(path: string): Promise<FileRead> {
   try {
     return { kind: "ok", text: await readFile(path, "utf8") };
   } catch (error) {
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      Reflect.get(error, "code") === "ENOENT"
-    )
-      return { kind: "missing" };
-    const detail = error instanceof Error ? error.message : String(error);
-    return {
-      kind: "unreadable",
-      problem: `The slot map file cannot be read: ${detail}`,
-    };
+    const problem = readProblem(error, "read");
+    return problem === undefined
+      ? { kind: "missing" }
+      : { kind: "unreadable", problem };
   }
 }
 
@@ -81,16 +85,71 @@ async function pickSlotMapIn(
   return undefined;
 }
 
-export async function readSlotMap(
+export type SlotMapPathRead =
+  | { readonly kind: "found"; readonly path: string }
+  | { readonly kind: "missing" }
+  | {
+      readonly kind: "unreadable";
+      readonly path: string;
+      readonly problem: string;
+    };
+
+type PathAccess =
+  | { readonly kind: "found" }
+  | { readonly kind: "missing" }
+  | { readonly kind: "unreadable"; readonly problem: string };
+
+async function inspectPath(path: string): Promise<PathAccess> {
+  try {
+    await access(path);
+    return { kind: "found" };
+  } catch (error) {
+    const problem = readProblem(error, "inspected");
+    return problem === undefined
+      ? { kind: "missing" }
+      : { kind: "unreadable", problem };
+  }
+}
+
+async function selectedWorkProfile(
   folders: SlotMapFolders,
-  onLegacy?: LegacyPathRecord,
-): Promise<SlotMapRead> {
+): Promise<string | undefined> {
   const selector =
     folders.workProfileSelector === undefined
       ? undefined
       : await readText(folders.workProfileSelector);
-  const name =
-    selector?.kind === "ok" ? workProfileName(selector.text) : undefined;
+  return selector?.kind === "ok" ? workProfileName(selector.text) : undefined;
+}
+
+export async function readSlotMapPath(
+  folders: SlotMapFolders,
+): Promise<SlotMapPathRead> {
+  const name = await selectedWorkProfile(folders);
+  const fileNames =
+    name === undefined
+      ? ["workspaces.json"]
+      : [`workspaces.${name}.json`, "workspaces.json"];
+  for (const folder of [folders.config.current, folders.config.legacy]) {
+    for (const fileName of fileNames) {
+      const candidate = join(folder, fileName);
+      const checked = await inspectPath(candidate);
+      if (checked.kind === "found") return { kind: "found", path: candidate };
+      if (checked.kind === "unreadable")
+        return {
+          kind: "unreadable",
+          path: candidate,
+          problem: checked.problem,
+        };
+    }
+  }
+  return { kind: "missing" };
+}
+
+export async function readSlotMap(
+  folders: SlotMapFolders,
+  onLegacy?: LegacyPathRecord,
+): Promise<SlotMapRead> {
+  const name = await selectedWorkProfile(folders);
   const current = await pickSlotMapIn(folders.config.current, name);
   const picked = current ?? (await pickSlotMapIn(folders.config.legacy, name));
   if (picked === undefined)

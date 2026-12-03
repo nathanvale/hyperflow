@@ -1,9 +1,18 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { command } from "agent-cli-kernel";
-import { noInput, nothingChanged, succeededUnchanged } from "./causes.ts";
+import { command, station } from "agent-cli-kernel";
+import {
+  causes,
+  noInput,
+  nothingChanged,
+  stationWords,
+  storageSettingResult,
+  storageSettingStation,
+  succeededUnchanged,
+} from "./causes.ts";
 import { pressSummary } from "../press/press-summary.ts";
 import type { PressSummary } from "../press/press-summary.ts";
+import type { StorageSettingOutcome } from "../storage/rules.ts";
 
 const identity = "hyperflow.slot-presses" as const;
 const recordBytes = 1_000_000;
@@ -27,7 +36,10 @@ async function pressesIn(folder: string): Promise<readonly PressSummary[]> {
     .sort((a, b) => (a.time < b.time ? 1 : a.time > b.time ? -1 : 0));
 }
 
-export function pressList(pressRecords: string) {
+export function pressList(
+  pressRecords: string,
+  storageProblem?: StorageSettingOutcome,
+) {
   return command({
     identity,
     route: ["slot", "presses"],
@@ -47,7 +59,23 @@ export function pressList(pressRecords: string) {
       ],
     },
     capabilities: {},
+    stations: [
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: succeededUnchanged,
+        trigger: "Press records were read.",
+        repairAction: null,
+        guidance: { next: { kind: "done" } },
+        independentObservable: "hyperflow.slot-presses:listed",
+      }),
+      storageSettingStation(identity),
+    ],
     run: async (input, context) => {
+      if (storageProblem !== undefined)
+        return context.result(
+          ...storageSettingResult(identity, storageProblem),
+        );
       const limit = input["--last"] ?? 10;
       const presses = (await pressesIn(pressRecords)).slice(0, limit);
       return context.result(

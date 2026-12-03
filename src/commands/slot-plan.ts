@@ -7,8 +7,11 @@ import {
   nothingChanged,
   slotArgument,
   stationWords,
+  storageSettingResult,
+  storageSettingStation,
   succeededUnchanged,
 } from "./causes.ts";
+import type { StorageSettingOutcome } from "../storage/rules.ts";
 import type { PressWindowSystem } from "../window-system/window-system.ts";
 import type { SlotMapFolders } from "../slot/slot-map-file.ts";
 import { openPress, planSlot } from "./plan-slot.ts";
@@ -19,6 +22,7 @@ export function slotPlan(
   folders: SlotMapFolders,
   windowSystem: PressWindowSystem,
   memoryFolder: CycleMemoryPath,
+  storageProblem?: StorageSettingOutcome,
 ) {
   return command({
     identity,
@@ -77,8 +81,13 @@ export function slotPlan(
         },
         independentObservable: "hyperflow.slot-plan:frontmost-unreadable",
       }),
+      storageSettingStation(identity),
     ],
     run: async (input, context) => {
+      if (storageProblem !== undefined)
+        return context.result(
+          ...storageSettingResult(identity, storageProblem),
+        );
       const { record, onLegacy, found } = await openPress(
         folders,
         input.slot,

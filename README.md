@@ -7,6 +7,7 @@ Source packet: `https://github.com/nathanvale/hyperflow`
 ```sh
 bun install --frozen-lockfile
 bun run start -- --help
+bun run start -- setup
 bun run start -- slot focus 3
 bun run check
 ```
@@ -46,6 +47,24 @@ Chrome, and pressing it again and again steps through Chrome's windows.
 
 `slot plan <slot>` shows the steps without running them. `slot list` shows the
 slot map. `slot pending` lists presses that never finished.
+
+## Setup
+
+Run `hyperflow setup` (safe to re-run) to prepare a machine:
+
+```sh
+bun run start -- setup
+```
+
+It resolves storage, creates missing config and state folders with mode `0700`, writes a starter `workspaces.json` only when no slot map exists at the new or legacy path, checks Accessibility permission without changing security settings, prints the Raycast script folder and key-binding steps, and ends with the same storage folder table as `hyperflow storage show`.
+
+The starter slot map includes a Google Chrome slot (`"3"`) with profile cycling disabled by default. To opt in, add `"grouping": "chrome-profiles"` to that slot in `workspaces.json`.
+
+### Storage setting
+
+To place HyperFlow's config or state under a custom base folder, set `HYPERFLOW_CONFIG_HOME` or `HYPERFLOW_STATE_HOME` to an absolute path. Relative or empty values are refused with `DOMAIN_HYPERFLOW_STORAGE_INVALID`.
+
+Every HyperFlow path resolves through `src/storage/rules.ts`. When the CLI kernel's own storage-root setting lands, HyperFlow will switch to that kernel setting while keeping the same resolved folders, so no files will move.
 
 ## Config
 
@@ -274,10 +293,7 @@ success.
 
 ## Raycast
 
-Raycast needs one script file per shortcut. The files in
-`dotfiles/apps/raycast-script-commands/hyperflow-*.sh` are thin wrappers that run
-`bin/hyperflow slot focus <slot>`. The slot-to-app map exists only in the config
-file.
+Raycast needs one script file per shortcut. This repository ships starter scripts in `raycast/hyperflow-*.sh` that run `bin/hyperflow slot focus <slot>`. Add that folder in Raycast Settings > Extensions > Script Commands and bind a hotkey to each script. The slot-to-app map exists only in the config file.
 
 ## Adding a command
 

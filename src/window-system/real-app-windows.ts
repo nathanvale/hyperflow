@@ -35,9 +35,14 @@ export type ProgramRun = (
   args: readonly string[],
 ) => Promise<ProgramOutcome>;
 
+export type AccessibilityPermission =
+  | { readonly granted: true }
+  | { readonly granted: false; readonly reason: string };
+
 export type RealAppWindows = {
   readonly frontmostProcess: () => Promise<FrontmostApp>;
   readonly perform: (step: WindowSystemStep) => Promise<FocusStepResult>;
+  readonly accessibility: () => Promise<AccessibilityPermission>;
 };
 
 export type SystemWindow = {
@@ -169,6 +174,9 @@ JSON.stringify({
   modifiers: modifierNames(),
 });`;
 
+const accessibilityScript = `ObjC.import("ApplicationServices");
+JSON.stringify({ trusted: Boolean($.AXIsProcessTrusted()) });`;
+
 const restoreFinderScript = `tell application "Finder"
   if (count of Finder windows) is 0 then
     make new Finder window to home
@@ -291,6 +299,24 @@ export function realAppWindows(run: ProgramRun): RealAppWindows {
         failure: failure ?? noWindows,
         cycle,
       };
+    },
+    async accessibility() {
+      const outcome = await run("osascript", [
+        "-l",
+        "JavaScript",
+        "-e",
+        accessibilityScript,
+      ]);
+      const failure = problemWith(outcome);
+      if (failure !== undefined)
+        return { granted: false, reason: `Accessibility check: ${failure}` };
+      const parsed = json(outcome.stdout.trim());
+      return field(parsed, "trusted") === true
+        ? { granted: true }
+        : {
+            granted: false,
+            reason: "Accessibility permission is not granted.",
+          };
     },
   };
 }

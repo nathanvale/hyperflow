@@ -1,9 +1,11 @@
+import { resolve } from "node:path";
 import { contractFor } from "agent-cli-kernel";
 import { diagnosticsAddon } from "agent-cli-kernel/addons/diagnostics";
 import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { stateAddon } from "agent-cli-kernel/addons/state";
 import { causes } from "./commands/causes.ts";
 import { pressList } from "./commands/press-list.ts";
+import { setupCommand } from "./commands/setup.ts";
 import { slotFocus } from "./commands/slot-focus.ts";
 import { slotList } from "./commands/slot-list.ts";
 import { slotPending } from "./commands/slot-pending.ts";
@@ -11,9 +13,12 @@ import { slotPlan } from "./commands/slot-plan.ts";
 import { readStorage } from "./commands/storage.ts";
 import type { SlotMapFolders } from "./slot/slot-map-file.ts";
 import { storagePathsFrom } from "./storage/rules.ts";
+import type { StorageSettingOutcome } from "./storage/rules.ts";
 import type { ProgramSetup } from "./window-system/program-runner.ts";
 import { realPressWindowSystem } from "./window-system/window-system.ts";
 import type { PressWindowSystem } from "./window-system/window-system.ts";
+
+const defaultRaycastScripts = resolve(import.meta.dir, "../raycast");
 
 export type HyperflowFolders = {
   readonly configHome: string;
@@ -24,6 +29,8 @@ export type HyperflowFolders = {
   readonly open: string | undefined;
   readonly programTimeoutMilliseconds: number;
   readonly environment: Readonly<Record<string, string | undefined>>;
+  readonly raycastScripts?: string;
+  readonly storageProblem?: StorageSettingOutcome;
 };
 
 export function hyperflowCli(
@@ -54,21 +61,39 @@ export function hyperflowCli(
     };
   };
   const windowSystem = windowSystemFor ?? realPressWindowSystem(programs);
+  const diagnosticsEnvironment = {
+    ...folders.environment,
+    XDG_STATE_HOME: storage.stateHome,
+  };
   const contract = contractFor({
     cli: "hyperflow",
     commands: [
+      setupCommand(
+        storage,
+        slotMapFolders,
+        windowSystem,
+        state,
+        folders.raycastScripts ?? defaultRaycastScripts,
+        folders.storageProblem,
+      ),
       slotFocus(
         slotMapFolders,
         windowSystem,
         state,
         storage.profileCycle,
         storage.cycleMemory,
+        folders.storageProblem,
       ),
-      slotPlan(slotMapFolders, windowSystem, storage.cycleMemory),
-      slotList(slotMapFolders),
-      slotPending(state),
-      pressList(storage.pressRecords),
-      readStorage(storage),
+      slotPlan(
+        slotMapFolders,
+        windowSystem,
+        storage.cycleMemory,
+        folders.storageProblem,
+      ),
+      slotList(slotMapFolders, folders.storageProblem),
+      slotPending(state, folders.storageProblem),
+      pressList(storage.pressRecords, folders.storageProblem),
+      readStorage(storage, folders.storageProblem),
     ],
     causes,
     state: state.descriptor,
@@ -81,7 +106,7 @@ export function hyperflowCli(
         programs: programsAddon(),
         diagnostics: diagnosticsAddon({
           cli: "hyperflow",
-          environment: folders.environment,
+          environment: diagnosticsEnvironment,
         }),
       },
       emergencyRecord: state.emergencyRecord,

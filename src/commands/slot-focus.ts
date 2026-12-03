@@ -6,8 +6,11 @@ import {
   nothingChanged,
   slotArgument,
   stationWords,
+  storageSettingResult,
+  storageSettingStation,
   succeededCompleted,
 } from "./causes.ts";
+import type { StorageSettingOutcome } from "../storage/rules.ts";
 import type { PressWindowSystem } from "../window-system/window-system.ts";
 import type { SlotMapFolders } from "../slot/slot-map-file.ts";
 import { readCycleMemory } from "../shared/cycle-memory.ts";
@@ -35,6 +38,7 @@ export function slotFocus(
   state: ReturnType<typeof stateAddon>,
   profileMemoryFolder: CycleMemoryPath,
   memoryFolder: CycleMemoryPath,
+  storageProblem?: StorageSettingOutcome,
 ) {
   return changing({
     identity,
@@ -244,8 +248,13 @@ export function slotFocus(
         },
         independentObservable: "hyperflow.slot-focus:profile-launch-missed",
       }),
+      storageSettingStation(identity),
     ],
     run: async (input, context) => {
+      if (storageProblem !== undefined)
+        return context.result(
+          ...storageSettingResult(identity, storageProblem),
+        );
       const stopped = () => context.signal.aborted;
       const { record, onLegacy, found } = await openPress(
         folders,

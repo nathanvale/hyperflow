@@ -29,6 +29,7 @@ export type WorldOptions = {
   readonly windowAfter?: string;
   readonly modifiers?: readonly string[];
   readonly windowCount?: number;
+  readonly accessibility?: boolean;
   readonly chrome?: {
     readonly version: string;
     readonly titles: readonly string[];
@@ -95,6 +96,9 @@ function osascriptScript(
 PATH="/usr/bin:/bin:$PATH"
 case "$*" in
 *hyperflow-chrome-*) exec "${process.execPath}" "${chromeFixture}" '${files.chromeFile}' '${files.logFile}' "$@";;
+*AXIsProcessTrusted*)
+  printf '{"trusted":%s}\\n' "${String(options.accessibility ?? true)}"
+  exit 0;;
 *AXRaise*)
   ${cycleFailure}
   printf 'osascript %s\\n' "$(printf '%s' "$*" | tr '\\n' ' ')" >> '${logFile}'
