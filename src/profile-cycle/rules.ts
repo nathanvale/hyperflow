@@ -154,6 +154,20 @@ function visitedIn(
     : [];
 }
 
+function otherSpaceTarget(
+  ids: readonly string[],
+  owners: readonly (string | null)[],
+  state: ProfileCycleState | undefined,
+): number {
+  const landed = state?.landed === undefined ? -1 : ids.indexOf(state.landed);
+  if (landed >= 0) return landed;
+  const remembered =
+    state?.profile === undefined || state.profile === null
+      ? -1
+      : owners.indexOf(state.profile);
+  return remembered >= 0 ? remembered : 0;
+}
+
 export function planProfileMove(
   windows: ChromeWindows,
   state: ProfileCycleState | undefined,
@@ -175,6 +189,8 @@ export function planProfileMove(
     };
   };
   const fresh = (index: number) => move(index, [ids[index] ?? ""]);
+  if (windows.otherSpaces === titles.length)
+    return fresh(otherSpaceTarget(ids, owners, state));
   const current = owners[0] ?? null;
   const front = ids[0] ?? "";
   const cycled = visitedIn(state, current);

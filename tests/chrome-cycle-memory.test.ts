@@ -61,6 +61,46 @@ test("a window a press opened keeps its profile after you leave its Space", asyn
   ).toEqual([]);
 });
 
+test("coming back after switching away manually from a full-screen window lands on that profile", async () => {
+  expect(
+    await brokenRulesAfter([
+      press,
+      press,
+      { kind: "full-screen", window: 0 },
+      { kind: "switch-away" },
+      press,
+      { kind: "minimise", window: 0 },
+    ]),
+  ).toEqual([]);
+});
+
+test("coming back from a full-screen window after switching away manually and then quitting keeps every press rule", async () => {
+  expect(
+    await brokenRulesAfter([
+      press,
+      press,
+      { kind: "full-screen", window: 0 },
+      { kind: "switch-away" },
+      press,
+      { kind: "quit" },
+      press,
+    ]),
+  ).toEqual([]);
+});
+
+test("a press with Chrome in front after minimising the only window on this Space raises the full-screen window instead of moving on", async () => {
+  expect(
+    await brokenRulesAfter([
+      press,
+      { kind: "full-screen", window: 0 },
+      { kind: "open", profile: 0 },
+      { kind: "minimise", window: 0 },
+      press,
+      { kind: "full-screen", window: 0 },
+    ]),
+  ).toEqual([]);
+});
+
 test("opening windows mid-cycle still visits each one before the next profile", async () => {
   expect(
     await brokenRulesAfter([

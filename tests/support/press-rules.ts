@@ -130,7 +130,7 @@ function comesBack(press: PressSeen): boolean {
     from !== null ||
     !before.running ||
     memory.lastProfile === null ||
-    showing(before, memory.lastProfile).length === 0 ||
+    showing(before, memory.lastProfile, memory.learnable).length === 0 ||
     landed.profile === memory.lastProfile
   );
 }
