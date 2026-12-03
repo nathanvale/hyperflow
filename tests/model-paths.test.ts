@@ -66,3 +66,100 @@ test("a press that reopens Chrome in the expected profile on another window is n
     }),
   ).toBe("unexplained");
 });
+
+test("a normal-window model path across switch-away keeps lastIn for profile A with no divergence", async () => {
+  const divergence = await replayPath([
+    {
+      action: "YouLaunchChrome",
+      after: {
+        running: true,
+        hidden: false,
+        open: ["a1"],
+        mini: [],
+        fullScreen: [],
+        front: "a1",
+        lastProf: "A",
+        unseenMove: false,
+      },
+    },
+    {
+      action: "YouOpenAWindow",
+      after: {
+        running: true,
+        hidden: false,
+        open: ["a1", "a2"],
+        mini: [],
+        fullScreen: [],
+        front: "a2",
+        lastProf: "A",
+        unseenMove: false,
+      },
+    },
+    {
+      action: "YouPress",
+      after: {
+        running: true,
+        hidden: false,
+        open: ["a1", "a2"],
+        mini: [],
+        fullScreen: [],
+        front: "a2",
+        lastProf: "A",
+        unseenMove: false,
+      },
+    },
+    {
+      action: "YouPress",
+      after: {
+        running: true,
+        hidden: false,
+        open: ["a1", "a2", "b1"],
+        mini: [],
+        fullScreen: [],
+        front: "b1",
+        lastProf: "B",
+        unseenMove: false,
+      },
+    },
+    {
+      action: "YouSwitchToAnotherApp",
+      after: {
+        running: true,
+        hidden: false,
+        open: ["a1", "a2", "b1"],
+        mini: [],
+        fullScreen: [],
+        front: "none",
+        lastProf: "B",
+        unseenMove: false,
+      },
+    },
+    {
+      action: "YouPress",
+      after: {
+        running: true,
+        hidden: false,
+        open: ["a1", "a2", "b1"],
+        mini: [],
+        fullScreen: [],
+        front: "b1",
+        lastProf: "B",
+        unseenMove: false,
+      },
+    },
+    {
+      action: "YouPress",
+      after: {
+        running: true,
+        hidden: false,
+        open: ["a1", "a2", "b1"],
+        mini: [],
+        fullScreen: [],
+        front: "a2",
+        lastProf: "A",
+        unseenMove: false,
+      },
+    },
+  ]);
+  expect(divergence).toBeUndefined();
+});

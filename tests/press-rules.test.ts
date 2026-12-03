@@ -276,23 +276,153 @@ test("after an unseen move reorders another profile, a press resyncs cycle memor
   try {
     await pressAndJudge(desk, memory);
     userActs(desk.world, memory, { kind: "open", profile: 0 });
+    const [normalWork, fullScreenWork] = appOf(desk.world, chrome).windows;
+    if (normalWork === undefined || fullScreenWork === undefined)
+      throw new Error("Expected two Work windows.");
     userActs(desk.world, memory, { kind: "full-screen", window: 1 });
+    expect(memory.lastIn.get("Work")).toBe(fullScreenWork.id);
     userActs(desk.world, memory, { kind: "switch-away" });
     userActs(desk.world, memory, { kind: "open", profile: 1 });
+    const homeWindow = seeDesk(desk.world).landed;
+    if (homeWindow === null) throw new Error("Expected a Home window.");
     const first = await pressAndJudge(desk, memory);
+    const workAfterResync = memory.lastIn.get("Work");
+    const homeAfterResync = memory.lastIn.get("Home");
     const second = await pressAndJudge(desk, memory);
     const third = await pressAndJudge(desk, memory);
+    const landed = seeDesk(desk.world).landed;
     expect({
       first: first.broken,
       second: second.broken,
       third: third.broken,
-      landedProfile: seeDesk(desk.world).landed?.profile,
+      workAfterResync,
+      homeAfterResync,
+      landed:
+        landed === null ? null : { id: landed.id, profile: landed.profile },
+      workRemembered: memory.lastIn.get("Work"),
       unseenMove: memory.unseenMove,
     }).toEqual({
       first: [],
       second: [],
       third: [],
-      landedProfile: "Work",
+      workAfterResync: undefined,
+      homeAfterResync: homeWindow.id,
+      landed: { id: normalWork.id, profile: "Work" },
+      workRemembered: normalWork.id,
+      unseenMove: false,
+    });
+  } finally {
+    desk.dispose();
+  }
+});
+
+test("an unseen move involving a full-screen window in another profile keeps normal-window lastIn intact", async () => {
+  const world = fakeWorld({
+    front: chrome,
+    space: 1,
+    chromeProfiles: ["Work", "Home", "Club"],
+    apps: {
+      [chrome]: {
+        windows: [
+          { tab: "W1", profile: "Work", space: 1 },
+          { tab: "W2", profile: "Work", space: 1 },
+          { tab: "H1", profile: "Home", space: 1 },
+        ],
+      },
+    },
+  });
+  const [w1, w2, h1] = appOf(world, chrome).windows;
+  if (w1 === undefined || w2 === undefined || h1 === undefined)
+    throw new Error("Expected three Chrome windows.");
+  userMakesFullScreen(world, h1.id);
+  userBringsForward(world, w1.id);
+  const desk = fakeDesk(world);
+  const memory = freshMemory();
+  try {
+    await pressAndJudge(desk, memory);
+    await pressAndJudge(desk, memory);
+    expect(seeDesk(desk.world).landed?.id).toBe(h1.id);
+    expect(memory.lastIn.get("Work")).toBe(w2.id);
+    userActs(desk.world, memory, { kind: "close", window: 0 });
+    userActs(desk.world, memory, { kind: "open", profile: 2 });
+    expect(memory.unseenMove).toBe(true);
+    const kept = await pressAndJudge(desk, memory);
+    expect({
+      broken: kept.broken,
+      unseenMove: memory.unseenMove,
+      workRemembered: memory.lastIn.get("Work"),
+    }).toEqual({
+      broken: [],
+      unseenMove: false,
+      workRemembered: w2.id,
+    });
+    const switched = await pressAndJudge(desk, memory);
+    expect({
+      broken: switched.broken,
+      landed: seeDesk(desk.world).landed?.id,
+      workRemembered: memory.lastIn.get("Work"),
+    }).toEqual({
+      broken: [],
+      landed: w2.id,
+      workRemembered: w2.id,
+    });
+  } finally {
+    desk.dispose();
+  }
+});
+
+test("switching to a normal-window profile while unseenMove is set still judges BringsYouBackToTheWindowYouLeft", async () => {
+  const world = fakeWorld({
+    front: chrome,
+    space: 1,
+    chromeProfiles: ["Work", "Home", "Club"],
+    apps: {
+      [chrome]: {
+        windows: [
+          { tab: "W1", profile: "Work", space: 1 },
+          { tab: "W2", profile: "Work", space: 1 },
+          { tab: "H1", profile: "Home", space: 1 },
+          { tab: "C1", profile: "Club", space: 1 },
+          { tab: "C2", profile: "Club", space: 1 },
+        ],
+      },
+    },
+  });
+  const [, w2, h1] = appOf(world, chrome).windows;
+  if (w2 === undefined || h1 === undefined)
+    throw new Error("Expected five Chrome windows.");
+  const desk = fakeDesk(world);
+  const memory = freshMemory();
+  try {
+    await pressAndJudge(desk, memory);
+    await pressAndJudge(desk, memory);
+    expect(seeDesk(desk.world).landed?.id).toBe(h1.id);
+    userActs(desk.world, memory, { kind: "full-screen", window: 0 });
+    await pressAndJudge(desk, memory);
+    await pressAndJudge(desk, memory);
+    const clubFront = seeDesk(desk.world).landed;
+    expect(clubFront?.profile).toBe("Club");
+    expect(memory.lastIn.get("Work")).toBe(w2.id);
+    expect(memory.unseenMove).toBe(false);
+    const spaceOne = appOf(desk.world, chrome).windows.filter(
+      (window) => !window.minimised && window.space === 1,
+    );
+    const otherClubIndex = spaceOne.findIndex(
+      (window) => window.profile === "Club" && window.id !== clubFront?.id,
+    );
+    userActs(desk.world, memory, { kind: "minimise", window: otherClubIndex });
+    expect(memory.unseenMove).toBe(true);
+    expect(seeDesk(desk.world).landed?.id).toBe(clubFront?.id);
+    const switched = await pressAndJudge(desk, memory);
+    expect({
+      broken: switched.broken,
+      landed: seeDesk(desk.world).landed?.id,
+      workRemembered: memory.lastIn.get("Work"),
+      unseenMove: memory.unseenMove,
+    }).toEqual({
+      broken: [],
+      landed: w2.id,
+      workRemembered: w2.id,
       unseenMove: false,
     });
   } finally {

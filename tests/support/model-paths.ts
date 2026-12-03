@@ -6,6 +6,7 @@ import {
   fakeWorld,
   userClosesWindow,
   userHidesChrome,
+  userMakesFullScreen,
   userMinimisesWindow,
   userOpensWindow,
   userQuitsChrome,
@@ -19,8 +20,10 @@ export type ModelState = {
   readonly hidden: boolean;
   readonly open: readonly string[];
   readonly mini: readonly string[];
+  readonly fullScreen?: readonly string[];
   readonly front: string;
   readonly lastProf: string;
+  readonly unseenMove?: boolean;
 };
 
 export type ModelStep = {
@@ -32,6 +35,7 @@ export type DivergenceGroup =
   | "last profile counts windows you open"
   | "front window lost to a close or minimise"
   | "Chrome reopens in its own last profile"
+  | "unseen move involving a full-screen window"
   | "unexplained";
 
 export type Divergence = {
@@ -60,8 +64,10 @@ function stepOf(value: unknown): ModelStep {
       hidden: read("hidden") === true,
       open: namesOf(read("open")),
       mini: namesOf(read("mini")),
+      fullScreen: namesOf(read("fullScreen")),
       front: String(read("front")),
       lastProf: String(read("lastProf")),
+      unseenMove: read("unseenMove") === true,
     },
   };
 }
@@ -80,8 +86,10 @@ const startingState: ModelState = {
   hidden: false,
   open: [],
   mini: [],
+  fullScreen: [],
   front: "none",
   lastProf: "none",
+  unseenMove: false,
 };
 
 type Replay = {
@@ -128,6 +136,13 @@ export function groupOf(
   )
     return "last profile counts windows you open";
   if (history.focusLost) return "front window lost to a close or minimise";
+  if (
+    found.kind === "landed" &&
+    (before.unseenMove === true ||
+      (ownerOf(expected) === found.profile &&
+        (before.fullScreen ?? []).includes(expected)))
+  )
+    return "unseen move involving a full-screen window";
   return "unexplained";
 }
 
@@ -218,27 +233,42 @@ async function press(
   return undefined;
 }
 
-function userActs(replay: Replay, step: ModelStep, before: ModelState) {
-  const { world, fakeOf } = replay;
-  const { action, after } = step;
-  if (action === "YouOpenAWindow") {
+const userActionHandlers: Readonly<
+  Record<
+    string,
+    (replay: Replay, after: ModelState, before: ModelState) => void
+  >
+> = {
+  YouOpenAWindow: (replay, after, before) => {
     const [model = ""] = added(after.open, before.open);
-    link(replay, model, userOpensWindow(world, ownerOf(model)).id);
-  } else if (action === "YouCloseAWindow")
+    link(replay, model, userOpensWindow(replay.world, ownerOf(model)).id);
+  },
+  YouCloseAWindow: ({ world, fakeOf }, after, before) => {
     for (const gone of added(before.open, after.open))
       userClosesWindow(world, fakeOf.get(gone) ?? "");
-  else if (action === "YouMinimiseAWindow")
+  },
+  YouMinimiseAWindow: ({ world, fakeOf }, after, before) => {
     for (const hidden of added(after.mini, before.mini))
       userMinimisesWindow(world, fakeOf.get(hidden) ?? "");
-  else if (action === "YouHideChrome") userHidesChrome(world);
-  else if (action === "YouQuitChrome") userQuitsChrome(world);
-  else if (action === "YouSwitchToAnotherApp") userSwitchesAway(world);
+  },
+  YouMakeFullScreen: ({ world, fakeOf }, after, before) => {
+    for (const full of added(after.fullScreen ?? [], before.fullScreen ?? []))
+      userMakesFullScreen(world, fakeOf.get(full) ?? "");
+  },
+  YouHideChrome: ({ world }) => userHidesChrome(world),
+  YouQuitChrome: ({ world }) => userQuitsChrome(world),
+  YouSwitchToAnotherApp: ({ world }) => userSwitchesAway(world),
+};
+
+function userActs(replay: Replay, step: ModelStep, before: ModelState) {
+  const { action, after } = step;
+  userActionHandlers[action]?.(replay, after, before);
   const lostFront =
     (action === "YouCloseAWindow" || action === "YouMinimiseAWindow") &&
     before.front !== "none" &&
     after.front === "none";
   if (lostFront) {
-    userSwitchesAway(world);
+    userSwitchesAway(replay.world);
     replay.focusLost = true;
   }
 }
