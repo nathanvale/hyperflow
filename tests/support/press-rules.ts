@@ -1,10 +1,16 @@
-import { appOf, axWindows, chrome } from "./fake-window-system.ts";
+import {
+  appOf,
+  axWindows,
+  chrome,
+  isFullScreen,
+} from "./fake-window-system.ts";
 import type { FakeWorld } from "./fake-window-system.ts";
 
 export type WindowSeen = {
   readonly id: string;
   readonly profile: string | null;
   readonly minimised: boolean;
+  readonly fullScreen: boolean;
 };
 
 export type DeskSeen = {
@@ -27,6 +33,7 @@ export function seeDesk(world: FakeWorld): DeskSeen {
     id: window.id,
     profile: window.profile,
     minimised: window.minimised,
+    fullScreen: isFullScreen(window),
   }));
   const chromeFront = world.front === chrome && owner.running;
   const first = chromeFront ? axWindows(world, chrome)[0] : undefined;
@@ -104,6 +111,24 @@ export function userFocused(memory: CycleMemory, desk: DeskSeen): void {
 
 export function noteUnseenMove(memory: CycleMemory): void {
   memory.unseenMove = true;
+}
+
+function resyncMemory(
+  memory: CycleMemory,
+  after: DeskSeen,
+  landed: WindowSeen,
+): void {
+  if (memory.unseenMove) {
+    const fullScreen = new Set(
+      after.windows
+        .filter((window) => window.fullScreen)
+        .map((window) => window.id),
+    );
+    for (const [profile, id] of memory.lastIn)
+      if (fullScreen.has(id)) memory.lastIn.delete(profile);
+  }
+  land(memory, landed);
+  memory.unseenMove = false;
 }
 
 export function chromeQuit(memory: CycleMemory): void {
@@ -282,7 +307,6 @@ export function judgePress(
   defaultProfile: string | null,
 ): PressRule[] {
   const broken = brokenRules(before, after, memory, defaultProfile);
-  memory.unseenMove = false;
   const landed = after.landed;
   if (landed === null) return broken;
   const from = before.chromeFront ? before.landed : null;
@@ -296,7 +320,7 @@ export function judgePress(
   } else memory.seen = new Set([landed.id]);
   memory.cycleProfile = landed.profile;
   memory.pressLanded = landed.id;
-  land(memory, landed);
+  resyncMemory(memory, after, landed);
   for (const window of after.windows)
     if (!before.windows.some((old) => old.id === window.id))
       memory.learnable.add(window.id);

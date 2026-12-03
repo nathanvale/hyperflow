@@ -67,8 +67,10 @@ function stateOf(values: ModelValues) {
     hidden: values.hidden === "TRUE",
     open: names(values.open),
     mini: names(values.mini),
+    fullScreen: names(values.fullScreen),
     front: nameOf(values.front),
     lastProf: nameOf(values.lastProf),
+    unseenMove: values.unseenMove === "TRUE",
   };
 }
 

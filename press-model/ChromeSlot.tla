@@ -9,10 +9,11 @@ Owner(w) == IF w = "b1" THEN "B" ELSE "A"
 Other(p) == IF p = "A" THEN "B" ELSE "A"
 WinsOf(p) == {w \in W : Owner(w) = p}
 
-VARIABLES running, hidden, open, mini, front, cycProf, seen, lastIn, lastProf, landed, note, quiet, unseenMove
-vars == <<running, hidden, open, mini, front, cycProf, seen, lastIn, lastProf, landed, note, quiet, unseenMove>>
+VARIABLES running, hidden, open, mini, fullScreen, front, cycProf, seen, lastIn, lastProf, landed, note, quiet, unseenMove
+vars == <<running, hidden, open, mini, fullScreen, front, cycProf, seen, lastIn, lastProf, landed, note, quiet, unseenMove>>
 
 Vis(p) == {w \in open \ mini : Owner(w) = p}
+NormalVis(p) == Vis(p) \ fullScreen
 Mins(p) == {w \in mini : Owner(w) = p}
 OpenIn(p) == {w \in open : Owner(w) = p}
 
@@ -25,7 +26,24 @@ Land(w) == /\ front' = w
            /\ lastIn' = [lastIn EXCEPT ![Owner(w)] = w]
            /\ lastProf' = Owner(w)
 
-Target(p) == IF lastIn[p] \in Vis(p) THEN lastIn[p] ELSE CHOOSE w \in Vis(p) : TRUE
+ResyncMemory(w) ==
+  /\ front' = w
+  /\ lastIn' =
+       IF unseenMove
+         THEN [p \in Profiles |->
+                 IF p = Owner(w) THEN w
+                 ELSE IF lastIn[p] \in fullScreen THEN None
+                 ELSE lastIn[p]]
+         ELSE [lastIn EXCEPT ![Owner(w)] = w]
+  /\ lastProf' = Owner(w)
+  /\ unseenMove' = FALSE
+
+Target(p) ==
+  IF lastIn[p] \in Vis(p) /\ ~(unseenMove /\ lastIn[p] \in fullScreen)
+    THEN lastIn[p]
+  ELSE IF unseenMove /\ NormalVis(p) # {}
+    THEN CHOOSE w \in NormalVis(p) : TRUE
+  ELSE CHOOSE w \in Vis(p) : TRUE
 
 Facts(q, wf) == [Quiet EXCEPT !.wasFront = wf, !.targetHadVis = (Vis(q) # {}),
                  !.targetHadAny = (OpenIn(q) # {}), !.chromeHadAny = (open # {}),
@@ -37,14 +55,14 @@ EnterProfile(q, mk, kVis) ==
   /\ hidden' = FALSE
   /\ IF Vis(q) # {}
        THEN LET t == Target(q) IN
-              /\ Land(t) /\ seen' = {t} /\ open' = open /\ mini' = mini
+              /\ ResyncMemory(t) /\ seen' = {t} /\ open' = open /\ mini' = mini
               /\ note' = [mk EXCEPT !.kind = kVis, !.landedRemembered = (t = lastIn[q])]
      ELSE IF Mins(q) # {}
        THEN LET t == CHOOSE w \in Mins(q) : TRUE IN
-              /\ Land(t) /\ seen' = {t} /\ open' = open /\ mini' = mini \ {t}
+              /\ ResyncMemory(t) /\ seen' = {t} /\ open' = open /\ mini' = mini \ {t}
               /\ note' = [mk EXCEPT !.kind = "restore"]
      ELSE LET t == CHOOSE w \in WinsOf(q) : TRUE IN
-              /\ Land(t) /\ seen' = {t} /\ open' = open \cup {t} /\ mini' = mini
+              /\ ResyncMemory(t) /\ seen' = {t} /\ open' = open \cup {t} /\ mini' = mini
               /\ note' = [mk EXCEPT !.kind = "open"]
 
 ForwardProfile ==
@@ -61,6 +79,7 @@ LaunchProfile == IF lastProf # None THEN lastProf ELSE "A"
 YouLaunchChrome ==
   /\ ~running
   /\ UNCHANGED quiet
+  /\ fullScreen' = {}
   /\ unseenMove' = FALSE
   /\ LET q == LaunchProfile
           t == CHOOSE w \in WinsOf(q) : TRUE
@@ -70,12 +89,11 @@ YouLaunchChrome ==
 
 YouPress ==
   /\ running
-  /\ UNCHANGED quiet
+  /\ UNCHANGED <<quiet, fullScreen>>
   /\ running' = TRUE
-  /\ unseenMove' = FALSE
   /\ IF front # None /\ landed # None /\ front # landed
        THEN LET p == Owner(front) IN
-              /\ Land(front) /\ cycProf' = p
+              /\ ResyncMemory(front) /\ cycProf' = p
               /\ seen' = IF cycProf = p THEN seen \cup {front} ELSE {front}
               /\ open' = open /\ mini' = mini /\ hidden' = FALSE
               /\ note' = [Quiet EXCEPT !.kind = "keep"]
@@ -85,7 +103,7 @@ YouPress ==
                 u == Vis(p) \ s
             IN IF u # {}
                  THEN LET t == CHOOSE w \in u : TRUE IN
-                        /\ Land(t) /\ seen' = s \cup {t} /\ cycProf' = p
+                        /\ ResyncMemory(t) /\ seen' = s \cup {t} /\ cycProf' = p
                         /\ open' = open /\ mini' = mini /\ hidden' = FALSE
                         /\ note' = [Quiet EXCEPT !.kind = "next", !.wasFront = TRUE,
                                     !.fromVis = Cardinality(Vis(p)), !.unseenEmpty = FALSE,
@@ -102,43 +120,55 @@ YouCloseAWindow ==
   /\ ~quiet /\ UNCHANGED quiet
   /\ \E w \in open :
        /\ open' = open \ {w} /\ mini' = mini \ {w}
+       /\ fullScreen' = fullScreen \ {w}
        /\ front' = IF front = w THEN None ELSE front
        /\ landed' = IF landed = w THEN Closed ELSE landed
        /\ seen' = seen \ {w}
   /\ note' = Quiet
-  /\ unseenMove' = TRUE
+  /\ unseenMove' = (unseenMove \/ fullScreen # {})
   /\ UNCHANGED <<running, hidden, cycProf, lastIn, lastProf>>
 
 YouMinimiseAWindow ==
   /\ ~quiet /\ UNCHANGED quiet
-  /\ \E w \in open \ mini :
+  /\ \E w \in (open \ mini) \ fullScreen :
        /\ mini' = mini \cup {w}
        /\ front' = IF front = w THEN None ELSE front
   /\ note' = Quiet
+  /\ unseenMove' = (unseenMove \/ fullScreen # {})
+  /\ UNCHANGED <<running, hidden, open, fullScreen, cycProf, seen, lastIn, lastProf, landed>>
+
+YouMakeFullScreen ==
+  /\ ~quiet /\ UNCHANGED quiet
+  /\ running /\ ~hidden /\ front # None
+  /\ fullScreen = {}
+  /\ \E w \in (open \ mini) \ fullScreen :
+       /\ fullScreen' = fullScreen \cup {w}
+       /\ Land(w)
+  /\ note' = Quiet
   /\ unseenMove' = TRUE
-  /\ UNCHANGED <<running, hidden, open, cycProf, seen, lastIn, lastProf, landed>>
+  /\ UNCHANGED <<running, hidden, open, mini, cycProf, seen, landed>>
 
 YouSwitchToAnotherApp ==
   /\ ~quiet /\ UNCHANGED quiet
   /\ front # None /\ front' = None /\ note' = Quiet
-  /\ unseenMove' = TRUE
-  /\ UNCHANGED <<running, hidden, open, mini, cycProf, seen, lastIn, lastProf, landed>>
+  /\ unseenMove' = (unseenMove \/ fullScreen # {})
+  /\ UNCHANGED <<running, hidden, open, mini, fullScreen, cycProf, seen, lastIn, lastProf, landed>>
 
 YouHideChrome ==
   /\ ~quiet /\ UNCHANGED quiet
   /\ running /\ ~hidden /\ open # {}
   /\ hidden' = TRUE /\ front' = None /\ note' = Quiet
-  /\ unseenMove' = TRUE
-  /\ UNCHANGED <<running, open, mini, cycProf, seen, lastIn, lastProf, landed>>
+  /\ unseenMove' = (unseenMove \/ fullScreen # {})
+  /\ UNCHANGED <<running, open, mini, fullScreen, cycProf, seen, lastIn, lastProf, landed>>
 
 YouPause ==
   /\ UNCHANGED quiet
   /\ cycProf # None /\ cycProf' = None /\ seen' = {} /\ note' = Quiet
-  /\ UNCHANGED <<running, hidden, open, mini, front, lastIn, lastProf, landed, unseenMove>>
+  /\ UNCHANGED <<running, hidden, open, mini, fullScreen, front, lastIn, lastProf, landed, unseenMove>>
 
 YouQuitChrome ==
   /\ ~quiet /\ UNCHANGED quiet
-  /\ running /\ running' = FALSE /\ hidden' = FALSE /\ open' = {} /\ mini' = {}
+  /\ running /\ running' = FALSE /\ hidden' = FALSE /\ open' = {} /\ mini' = {} /\ fullScreen' = {}
   /\ front' = None /\ cycProf' = None /\ seen' = {} /\ note' = Quiet
   /\ landed' = None /\ unseenMove' = FALSE
   /\ UNCHANGED <<lastIn, lastProf>>
@@ -150,21 +180,21 @@ YouOpenAWindow ==
        /\ open' = open \cup {w}
        /\ Land(w)
   /\ note' = Quiet
-  /\ unseenMove' = TRUE
-  /\ UNCHANGED <<running, hidden, mini, cycProf, seen, landed>>
+  /\ unseenMove' = (unseenMove \/ fullScreen # {})
+  /\ UNCHANGED <<running, hidden, mini, fullScreen, cycProf, seen, landed>>
 
 Init ==
   /\ quiet = FALSE
-  /\ running = FALSE /\ hidden = FALSE /\ open = {} /\ mini = {} /\ front = None
+  /\ running = FALSE /\ hidden = FALSE /\ open = {} /\ mini = {} /\ fullScreen = {} /\ front = None
   /\ cycProf = None /\ seen = {} /\ lastIn = [p \in Profiles |-> None] /\ lastProf = None
   /\ landed = None /\ note = Quiet /\ unseenMove = FALSE
 
 YouOnlyPressFromNowOn == ~quiet /\ quiet' = TRUE /\ note' = Quiet
-  /\ UNCHANGED <<running, hidden, open, mini, front, cycProf, seen, lastIn, lastProf, landed, unseenMove>>
+  /\ UNCHANGED <<running, hidden, open, mini, fullScreen, front, cycProf, seen, lastIn, lastProf, landed, unseenMove>>
 
 Next ==
   \/ YouOnlyPressFromNowOn
-  \/ YouLaunchChrome \/ YouPress \/ YouCloseAWindow \/ YouMinimiseAWindow
+  \/ YouLaunchChrome \/ YouPress \/ YouCloseAWindow \/ YouMinimiseAWindow \/ YouMakeFullScreen
   \/ YouSwitchToAnotherApp \/ YouHideChrome \/ YouQuitChrome \/ YouOpenAWindow
 
 Spec == Init /\ [][Next]_vars /\ WF_vars(YouPress \/ YouLaunchChrome)
