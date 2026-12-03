@@ -1,17 +1,19 @@
+import type { Validation } from "agent-cli-kernel";
+import {
+  chromeGroupingProviderName,
+  groupingProviderNames,
+} from "../grouping-provider/rules.ts";
+
 export type Slot = {
   readonly apps: readonly string[];
   readonly description: string;
-  readonly profiles: boolean;
+  readonly grouping: string | undefined;
 };
 
 export type SlotMap = {
   readonly slots: ReadonlyMap<string, Slot>;
   readonly processNames: ReadonlyMap<string, string>;
 };
-
-export type SlotMapFromText =
-  | { readonly ok: true; readonly map: SlotMap }
-  | { readonly ok: false; readonly problem: string };
 
 export type FocusStep =
   | { readonly kind: "activate"; readonly app: string }
@@ -83,40 +85,119 @@ function processNamesOf(value: unknown): ReadonlyMap<string, string> {
   return names;
 }
 
-export function slotMapFromText(text: string): SlotMapFromText {
+function invalidSlot(path: string, reason: string): Validation<never> {
+  return { ok: false, path, reason };
+}
+
+type RawGroupingFields = {
+  readonly profiles: boolean | undefined;
+  readonly grouping: string | undefined;
+};
+
+function parseGroupingFields(
+  id: string,
+  raw: unknown,
+): Validation<RawGroupingFields> {
+  const profiles = field(raw, "profiles");
+  if (profiles !== undefined && typeof profiles !== "boolean")
+    return invalidSlot(
+      `workspaces.${id}.profiles`,
+      `Slot ${id} sets "profiles" to a non-boolean value.`,
+    );
+  const grouping = field(raw, "grouping");
+  if (
+    grouping !== undefined &&
+    (typeof grouping !== "string" || grouping.trim().length === 0)
+  )
+    return invalidSlot(
+      `workspaces.${id}.grouping`,
+      `Slot ${id} sets "grouping" to a non-string or empty value.`,
+    );
+  return { ok: true, value: { profiles, grouping } };
+}
+
+function groupingConflicts(fields: RawGroupingFields): boolean {
+  if (fields.grouping === undefined) return false;
+  if (fields.profiles === false) return true;
+  return (
+    fields.profiles === true && fields.grouping !== chromeGroupingProviderName
+  );
+}
+
+function validateSlotGrouping(
+  id: string,
+  apps: readonly string[],
+  raw: unknown,
+  knownProviders: readonly string[],
+): Validation<string | undefined> {
+  const parsed = parseGroupingFields(id, raw);
+  if (!parsed.ok) return parsed;
+  const { profiles, grouping: explicit } = parsed.value;
+  if (groupingConflicts(parsed.value))
+    return invalidSlot(
+      `workspaces.${id}.grouping`,
+      `Slot ${id} sets both "profiles" and "grouping" to conflicting values.`,
+    );
+  const grouping =
+    explicit ?? (profiles === true ? chromeGroupingProviderName : undefined);
+  if (grouping === undefined) return { ok: true, value: undefined };
+  if (!knownProviders.includes(grouping))
+    return invalidSlot(
+      `workspaces.${id}.grouping`,
+      `Slot ${id} names unknown grouping provider "${grouping}".`,
+    );
+  const fieldName = explicit !== undefined ? "grouping" : "profiles";
+  if (apps.length !== 1)
+    return invalidSlot(
+      `workspaces.${id}.${fieldName}`,
+      `Slot ${id} sets "${fieldName}", which only works on a single-app slot.`,
+    );
+  if (profiles === true && apps[0] !== profilesApp)
+    return invalidSlot(
+      `workspaces.${id}.profiles`,
+      `Slot ${id} sets "profiles", which only works for a slot holding just ${profilesApp}.`,
+    );
+  return { ok: true, value: grouping };
+}
+
+export function slotMapFromText(
+  text: string,
+  knownProviders: readonly string[] = groupingProviderNames,
+): Validation<SlotMap> {
   let document: unknown;
   try {
     document = JSON.parse(text);
   } catch {
-    return { ok: false, problem: "The file is not valid JSON." };
+    return { ok: false, path: "", reason: "The file is not valid JSON." };
   }
   const workspaces = field(document, "workspaces");
   if (typeof workspaces !== "object" || workspaces === null)
-    return { ok: false, problem: 'The file has no "workspaces" object.' };
+    return {
+      ok: false,
+      path: "workspaces",
+      reason: 'The file has no "workspaces" object.',
+    };
   const slots = new Map<string, Slot>();
   for (const [id, raw] of entriesOf(workspaces)) {
     const apps = appNames(field(raw, "apps"));
     if (apps === undefined)
       return {
         ok: false,
-        problem: `Slot ${id} needs a non-empty "apps" list of names.`,
+        path: `workspaces.${id}.apps`,
+        reason: `Slot ${id} needs a non-empty "apps" list of names.`,
       };
     const description = field(raw, "description");
-    const profiles = field(raw, "profiles") === true;
-    if (profiles && (apps.length !== 1 || apps[0] !== profilesApp))
-      return {
-        ok: false,
-        problem: `Slot ${id} sets "profiles", which only works for a slot holding just ${profilesApp}.`,
-      };
+    const grouping = validateSlotGrouping(id, apps, raw, knownProviders);
+    if (!grouping.ok) return grouping;
     slots.set(id, {
       apps,
       description: typeof description === "string" ? description : id,
-      profiles,
+      grouping: grouping.value,
     });
   }
   return {
     ok: true,
-    map: {
+    value: {
       slots,
       processNames: processNamesOf(field(document, "processNames")),
     },

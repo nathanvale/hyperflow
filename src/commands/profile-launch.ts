@@ -1,11 +1,10 @@
 import type {
-  ChromeController,
-  ChromeStep,
-} from "../window-system/chrome-controller.ts";
-import { titleProfile } from "../profile-cycle/rules.ts";
+  GroupingProvider,
+  GroupingStep,
+} from "../grouping-provider/rules.ts";
 import type { ChromeWindows } from "../profile-cycle/rules.ts";
 import {
-  readChrome,
+  readGroupingWindows,
   recordProfileWindow,
   withWindowProfile,
 } from "./profile-cycle-run.ts";
@@ -29,13 +28,13 @@ export type ProfileLaunchOutcome =
     };
 
 async function windowsAfterLaunch(
-  chrome: ChromeController,
+  provider: GroupingProvider,
   stateFolder: string,
   slot: string,
 ): Promise<ChromeRead> {
   const began = Date.now();
   for (;;) {
-    const reading = await readChrome(chrome, stateFolder, slot);
+    const reading = await readGroupingWindows(provider, stateFolder, slot);
     if (reading.readable && reading.windows.titles.length > 0) return reading;
     if (Date.now() - began >= launchWaitMilliseconds) return reading;
     await new Promise((resolve) => setTimeout(resolve, launchPollMilliseconds));
@@ -53,7 +52,7 @@ type BroughtForward = {
 
 function broughtBy(
   action: LaunchAction,
-  step: ChromeStep,
+  step: GroupingStep,
   missed: BroughtForward,
   landed?: string,
 ): BroughtForward {
@@ -64,53 +63,65 @@ function broughtBy(
 }
 
 async function bringForward(
-  chrome: ChromeController,
+  provider: GroupingProvider,
   reading: ChromeWindows,
   target: string | null,
   record: PressRecord,
 ): Promise<BroughtForward> {
   const front = reading.titles[0] ?? null;
-  const owners = reading.titles.map(titleProfile);
+  const owners = reading.groups;
   if (target === null || owners[0] === target)
     return { action: "kept", after: front, landed: reading.ids[0] };
   const missed = { action: "missed" as const, after: front };
   const showing = owners.indexOf(target);
   if (showing >= 0) {
     const id = reading.ids[showing] ?? "";
-    const step = await chrome.raiseWindow(id, reading.titles[showing] ?? "");
+    const step = await provider.raiseWindow(
+      id,
+      reading.titles[showing] ?? "",
+      target,
+    );
     return broughtBy("raised", step, missed, id);
   }
-  const hidden = reading.minimised.map(titleProfile).indexOf(target);
+  const hidden = reading.minimisedGroups.indexOf(target);
   if (hidden >= 0) {
     const id = reading.minimisedIds[hidden] ?? "";
-    const step = await chrome.restoreWindow(
-      id,
-      reading.minimised[hidden] ?? "",
-    );
+    const title = reading.minimised[hidden] ?? "";
+    const step =
+      provider.restoreWindow !== undefined
+        ? await provider.restoreWindow(id, title)
+        : await provider.raiseWindow(id, title, target);
     return broughtBy("restored", step, missed, id);
   }
-  if (reading.profiles?.includes(target) !== true) return missed;
-  const opened = await chrome.openProfile(target);
+  if (
+    !provider.supports.openWindow ||
+    reading.profiles?.includes(target) !== true
+  )
+    return missed;
+  const opened = await provider.openWindow(target);
   recordProfileWindow(record, opened);
   return broughtBy("opened", opened, missed);
 }
 
 export async function profileLaunch(
-  chrome: ChromeController,
+  provider: GroupingProvider,
   stateFolder: string,
   slot: string,
   record: PressRecord,
 ): Promise<ProfileLaunchOutcome> {
-  const read = await windowsAfterLaunch(chrome, stateFolder, slot);
+  const read = await windowsAfterLaunch(provider, stateFolder, slot);
   if (!read.readable) return { ok: false, message: read.reason };
   const reading = read.windows;
   if (reading.titles.length === 0)
-    return { ok: false, message: "Chrome launched, but no window appeared" };
+    return {
+      ok: false,
+      message: `${provider.label} launched, but no window appeared`,
+    };
   const last =
     (await readProfileCycleState(stateFolder, slot))?.profile ?? null;
-  const launchedProfile = titleProfile(reading.titles[0] ?? "");
+  const launchedProfile = reading.groups[0] ?? null;
   const target = launchedProfile ?? last ?? reading.profiles?.[0] ?? null;
-  const moved = await bringForward(chrome, reading, target, record);
+  const moved = await bringForward(provider, reading, target, record);
   record.event("press.launch", {
     lastProfile: last,
     target,
@@ -121,7 +132,7 @@ export async function profileLaunch(
     return {
       ok: false,
       missed: true,
-      message: `Chrome launched, but no window in ${titleText(target ?? "no profile")} could be brought to the front`,
+      message: `${provider.label} launched, but no window in ${titleText(target ?? "no profile")} could be brought to the front`,
     };
   const landed = moved.action === "kept" ? launchedProfile : target;
   await recordProfileCycleState(stateFolder, slot, {
@@ -133,6 +144,6 @@ export async function profileLaunch(
   });
   return {
     ok: true,
-    line: `Chrome launched, ${titleText(landed ?? "no profile")}: ${titleText(moved.after)}`,
+    line: `${provider.label} launched, ${titleText(landed ?? "no profile")}: ${titleText(moved.after)}`,
   };
 }

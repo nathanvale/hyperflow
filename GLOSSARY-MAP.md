@@ -11,7 +11,8 @@ Words for commands, add-ons and results, such as station, cause and add-on, belo
 
 - `src/cli.ts`, `src/commands.ts`, `src/commands/`: entry zone, command declarations, causes and cross-subject orchestrators.
 - `src/slot/`: **Slot** and **Slot map** (`rules.ts`, `slot-map-file.ts`).
+- `src/grouping-provider/`: **Grouping provider** (`rules.ts`).
 - `src/profile-cycle/`: **Profile cycle** (`rules.ts`, `profile-cycle-state.ts`).
 - `src/press/`: **Press** formatting and summaries (`press-line.ts`, `press-summary.ts`).
-- `src/window-system/`: **Window system** and **Real window system** (`rules.ts`, `window-system.ts`, `real-app-windows.ts`, `chrome-controller.ts`, `program-runner.ts`).
+- `src/window-system/`: **Window system**, **Real window system** and Chrome **Grouping provider** (`rules.ts`, `window-system.ts`, `real-app-windows.ts`, `chrome-controller.ts`, `chrome-grouping-provider.ts`, `program-runner.ts`).
 - `src/shared/`: **Shared** press record and cycle memory (`cycle-memory.ts`, `press-record.ts`), held here because more than one subject imports them and a subject may not import another subject.

@@ -5,6 +5,7 @@ import type { SlotMap } from "./rules.ts";
 export type SlotMapFolders = {
   readonly configHome: string;
   readonly home: string | undefined;
+  readonly groupingProviders?: readonly string[];
 };
 
 export type SlotMapRead =
@@ -40,8 +41,15 @@ export async function readSlotMap(
   const text = overlayText ?? (await textOf(source));
   if (text === undefined)
     return { ok: false, source, problem: "The slot map file is missing." };
-  const parsed = slotMapFromText(text);
+  const parsed = slotMapFromText(text, folders.groupingProviders);
   return parsed.ok
-    ? { ok: true, map: parsed.map, source }
-    : { ok: false, source, problem: parsed.problem };
+    ? { ok: true, map: parsed.value, source }
+    : {
+        ok: false,
+        source,
+        problem:
+          parsed.path.length > 0
+            ? `${parsed.path}: ${parsed.reason}`
+            : parsed.reason,
+      };
 }

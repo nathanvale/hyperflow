@@ -7,6 +7,8 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { runInProcess } from "agent-cli-kernel";
+import { groupingProviderNames } from "../../src/grouping-provider/rules.ts";
+import type { GroupingProvider } from "../../src/grouping-provider/rules.ts";
 import { hyperflowCli } from "../../src/commands.ts";
 import { fakeWindowSystem } from "./fake-window-system.ts";
 import type { FakeWorld } from "./fake-window-system.ts";
@@ -34,6 +36,7 @@ const profileSlot = {
 export function fakeDesk(
   world: FakeWorld,
   workspaces: Readonly<Record<string, unknown>> = profileSlot,
+  extraProviders: readonly (readonly [string, GroupingProvider])[] = [],
 ): FakeDesk {
   const root = testFolder("hyperflow-fake-");
   const home = join(root, "home");
@@ -44,17 +47,33 @@ export function fakeDesk(
     join(configHome, "hyperflow", "workspaces.json"),
     JSON.stringify({ workspaces }),
   );
+  const groupingProviders = [
+    ...groupingProviderNames,
+    ...extraProviders.map(([name]) => name),
+  ];
   const cli = hyperflowCli(
     {
       home,
       configHome,
       stateHome,
+      groupingProviders,
       osascript: undefined,
       open: undefined,
       programTimeoutMilliseconds: 5_000,
       environment: { HOME: home },
     },
-    () => fakeWindowSystem(world),
+    () => {
+      const base = fakeWindowSystem(world);
+      return extraProviders.length === 0
+        ? base
+        : {
+            ...base,
+            groupingProviders: new Map([
+              ...base.groupingProviders,
+              ...extraProviders,
+            ]),
+          };
+    },
   );
   const run = runInProcess(cli.contract, cli.setup);
   return {

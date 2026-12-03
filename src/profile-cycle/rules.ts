@@ -27,8 +27,10 @@ export type ChromeWindows = {
   readonly version: string | null;
   readonly titles: readonly string[];
   readonly ids: readonly string[];
+  readonly groups: readonly (string | null)[];
   readonly minimised: readonly string[];
   readonly minimisedIds: readonly string[];
+  readonly minimisedGroups: readonly (string | null)[];
   readonly profiles: readonly string[] | null;
   readonly otherSpaces: number;
   readonly unknownProfile: number;
@@ -66,26 +68,24 @@ export function titleProfile(title: string): string | null {
   return profile.length > 0 ? profile : null;
 }
 
-function labelled(title: string, profile: string | undefined): string {
-  return profile === undefined || titleProfile(title) !== null
-    ? title
-    : `${title}${titleSuffix}${profile}`;
-}
-
 export function chromeWindowsFrom(
   version: string | null,
   profiles: readonly string[] | null,
   entries: readonly ChromeWindow[],
   known: Readonly<Record<string, string>>,
+  windowGroup: (entry: ChromeWindow) => string | null = (entry) =>
+    entry.seenTitle === null ? null : titleProfile(entry.seenTitle),
 ): { readonly windows: ChromeWindows; readonly known: Record<string, string> } {
   const learned: Record<string, string> = { ...known };
+  const detectedById = new Map<string, string | null>();
   for (const entry of entries) {
-    const profile =
-      entry.seenTitle === null ? null : titleProfile(entry.seenTitle);
+    const profile = windowGroup(entry);
+    detectedById.set(entry.id, profile);
     if (profile !== null) learned[entry.id] = profile;
   }
-  const titleOf = (entry: ChromeWindow) =>
-    labelled(entry.seenTitle ?? entry.title, learned[entry.id]);
+  const titleOf = (entry: ChromeWindow) => entry.seenTitle ?? entry.title;
+  const groupOf = (entry: ChromeWindow) =>
+    detectedById.get(entry.id) ?? learned[entry.id] ?? null;
   const showing = entries.filter((entry) => !entry.minimised);
   const hidden = entries.filter((entry) => entry.minimised);
   return {
@@ -94,8 +94,10 @@ export function chromeWindowsFrom(
       profiles,
       titles: showing.map(titleOf),
       ids: showing.map((entry) => entry.id),
+      groups: showing.map(groupOf),
       minimised: hidden.map(titleOf),
       minimisedIds: hidden.map((entry) => entry.id),
+      minimisedGroups: hidden.map(groupOf),
       otherSpaces: showing.filter(
         (entry) => entry.seenTitle === null && !entry.ambiguous,
       ).length,
@@ -130,7 +132,7 @@ function restoreWhenAllMinimised(
   state: ProfileCycleState | undefined,
   now: number,
 ): ProfileMove | undefined {
-  const hidden = windows.minimised.map(titleProfile);
+  const hidden = windows.minimisedGroups;
   const remembered = hidden.indexOf(state?.profile ?? null);
   const index = remembered >= 0 ? remembered : 0;
   const title = windows.minimised[index];
@@ -158,10 +160,11 @@ export function planProfileMove(
   windows: ChromeWindows,
   state: ProfileCycleState | undefined,
   now: number,
+  canOpenWindow = true,
 ): ProfileMove | undefined {
   const { titles } = windows;
   if (titles.length === 0) return restoreWhenAllMinimised(windows, state, now);
-  const owners = titles.map(titleProfile);
+  const owners = windows.groups;
   const { ids } = windows;
   const move = (index: number, visited: readonly string[]): ProfileMove => {
     const profile = owners[index] ?? null;
@@ -186,13 +189,13 @@ export function planProfileMove(
     (owner, index) => owner === current && !visited.has(ids[index] ?? ""),
   );
   if (unseen >= 0) return move(unseen, [...visited, ids[unseen] ?? ""]);
-  const hidden = windows.minimised.map(titleProfile);
+  const hidden = windows.minimisedGroups;
   const order = profileOrder([...owners, ...hidden], windows.profiles);
   const start = order.indexOf(current);
   const reachable = (profile: string | null) =>
     owners.includes(profile) ||
     hidden.includes(profile) ||
-    windows.unknownProfile === 0;
+    (canOpenWindow && windows.unknownProfile === 0);
   const next = order
     .slice(start + 1)
     .concat(order.slice(0, start + 1))
