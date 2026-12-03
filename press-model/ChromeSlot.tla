@@ -13,6 +13,7 @@ VARIABLES running, hidden, open, mini, fullScreen, front, cycProf, seen, lastIn,
 vars == <<running, hidden, open, mini, fullScreen, front, cycProf, seen, lastIn, lastProf, landed, note, quiet, unseenMove>>
 
 Vis(p) == {w \in open \ mini : Owner(w) = p}
+NormalVis(p) == Vis(p) \ fullScreen
 Mins(p) == {w \in mini : Owner(w) = p}
 OpenIn(p) == {w \in open : Owner(w) = p}
 
@@ -37,7 +38,12 @@ ResyncMemory(w) ==
   /\ lastProf' = Owner(w)
   /\ unseenMove' = FALSE
 
-Target(p) == IF lastIn[p] \in Vis(p) THEN lastIn[p] ELSE CHOOSE w \in Vis(p) : TRUE
+Target(p) ==
+  IF lastIn[p] \in Vis(p) /\ ~(unseenMove /\ lastIn[p] \in fullScreen)
+    THEN lastIn[p]
+  ELSE IF unseenMove /\ NormalVis(p) # {}
+    THEN CHOOSE w \in NormalVis(p) : TRUE
+  ELSE CHOOSE w \in Vis(p) : TRUE
 
 Facts(q, wf) == [Quiet EXCEPT !.wasFront = wf, !.targetHadVis = (Vis(q) # {}),
                  !.targetHadAny = (OpenIn(q) # {}), !.chromeHadAny = (open # {}),

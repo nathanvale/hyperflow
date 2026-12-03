@@ -114,7 +114,11 @@ export type PressHistory = {
 export type PressFound =
   | { readonly kind: "failed" }
   | { readonly kind: "window count" }
-  | { readonly kind: "landed"; readonly profile: string };
+  | {
+      readonly kind: "landed";
+      readonly profile: string;
+      readonly window?: string;
+    };
 
 export function groupOf(
   history: PressHistory,
@@ -136,11 +140,16 @@ export function groupOf(
   )
     return "last profile counts windows you open";
   if (history.focusLost) return "front window lost to a close or minimise";
+  const fullScreen = before.fullScreen ?? [];
+  const involvesFullScreen =
+    fullScreen.includes(expected) ||
+    (found.kind === "landed" &&
+      found.window !== undefined &&
+      fullScreen.includes(found.window));
   if (
     found.kind === "landed" &&
-    (before.unseenMove === true ||
-      (ownerOf(expected) === found.profile &&
-        (before.fullScreen ?? []).includes(expected)))
+    involvesFullScreen &&
+    (before.unseenMove === true || ownerOf(expected) === found.profile)
   )
     return "unseen move involving a full-screen window";
   return "unexplained";
@@ -227,6 +236,7 @@ async function press(
     return diverged(after.front, found, {
       kind: "landed",
       profile: landed?.profile ?? "none",
+      window: found,
     });
   replay.pressProfile = ownerOf(after.front);
   replay.focusLost = false;

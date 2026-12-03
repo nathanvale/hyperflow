@@ -163,3 +163,120 @@ test("a normal-window model path across switch-away keeps lastIn for profile A w
   ]);
   expect(divergence).toBeUndefined();
 });
+
+test("a normal-window mismatch under unseenMove comes out as unexplained", async () => {
+  const divergence = await replayPath([
+    {
+      action: "YouLaunchChrome",
+      after: {
+        running: true,
+        hidden: false,
+        open: ["a1"],
+        mini: [],
+        fullScreen: [],
+        front: "a1",
+        lastProf: "A",
+        unseenMove: false,
+      },
+    },
+    {
+      action: "YouOpenAWindow",
+      after: {
+        running: true,
+        hidden: false,
+        open: ["a1", "a2"],
+        mini: [],
+        fullScreen: [],
+        front: "a2",
+        lastProf: "A",
+        unseenMove: false,
+      },
+    },
+    {
+      action: "YouPress",
+      after: {
+        running: true,
+        hidden: false,
+        open: ["a1", "a2"],
+        mini: [],
+        fullScreen: [],
+        front: "a2",
+        lastProf: "A",
+        unseenMove: false,
+      },
+    },
+    {
+      action: "YouPress",
+      after: {
+        running: true,
+        hidden: false,
+        open: ["a1", "a2", "b1"],
+        mini: [],
+        fullScreen: [],
+        front: "b1",
+        lastProf: "B",
+        unseenMove: false,
+      },
+    },
+    {
+      action: "YouMakeFullScreen",
+      after: {
+        running: true,
+        hidden: false,
+        open: ["a1", "a2", "b1"],
+        mini: [],
+        fullScreen: ["b1"],
+        front: "b1",
+        lastProf: "B",
+        unseenMove: true,
+      },
+    },
+    {
+      action: "YouPress",
+      after: {
+        running: true,
+        hidden: false,
+        open: ["a1", "a2", "b1"],
+        mini: [],
+        fullScreen: ["b1"],
+        front: "a1",
+        lastProf: "A",
+        unseenMove: false,
+      },
+    },
+  ]);
+  expect(divergence).toEqual({
+    step: 5,
+    action: "YouPress",
+    expected: "a1",
+    found: "a2",
+    group: "unexplained",
+  });
+});
+
+test("an unseenMove landing whose expected or actual window is full screen stays in the full-screen unseen-move group", () => {
+  const withFullScreen: ModelState = {
+    running: true,
+    hidden: false,
+    open: ["a1", "a2", "b1"],
+    mini: [],
+    fullScreen: ["a2"],
+    front: "none",
+    lastProf: "A",
+    unseenMove: true,
+  };
+  expect(
+    groupOf(history, withFullScreen, "a2", {
+      kind: "landed",
+      profile: "B",
+      window: "b1",
+    }),
+  ).toBe("unseen move involving a full-screen window");
+  expect(
+    groupOf(history, withFullScreen, "b1", {
+      kind: "landed",
+      profile: "A",
+      window: "a2",
+    }),
+  ).toBe("unseen move involving a full-screen window");
+});
