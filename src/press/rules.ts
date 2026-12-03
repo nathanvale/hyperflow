@@ -20,21 +20,12 @@ type PlanKind = "go" | "cycle" | "keep" | "profile";
 
 type PressUsageKind = PlanKind | "unplanned";
 
-type PreviousPress =
-  | { readonly kind: "none" }
-  | {
-      readonly kind: "previous";
-      readonly slot: string;
-      readonly gapMilliseconds: Milliseconds;
-    };
-
 type PressUsageBase = {
   readonly time: string;
   readonly timeMilliseconds: EpochMilliseconds;
   readonly slot: string;
   readonly durationMilliseconds: Milliseconds;
   readonly causeCode: string;
-  readonly previous: PreviousPress;
 };
 
 export type PressUsage =
@@ -89,20 +80,12 @@ export function planKindFrom(steps: readonly FocusStep[]): PressUsageKind {
 }
 
 export function pressUsageLineFrom(summary: PressUsage): string {
-  const previousGapMilliseconds =
-    summary.previous.kind === "previous"
-      ? summary.previous.gapMilliseconds.value
-      : null;
-  const previousSlot =
-    summary.previous.kind === "previous" ? summary.previous.slot : null;
   return JSON.stringify({
     time: summary.time,
     slot: summary.slot,
     kind: summary.kind,
     durationMilliseconds: summary.durationMilliseconds.value,
     causeCode: summary.causeCode,
-    previousGapMilliseconds,
-    previousSlot,
   });
 }
 
@@ -122,39 +105,6 @@ function parseKind(value: unknown): PressUsageKind | undefined {
   )
     return value;
   return undefined;
-}
-
-function parsePrevious(raw: unknown): ReadResult<PreviousPress> {
-  const rawGap = fieldOf(raw, "previousGapMilliseconds");
-  const rawSlot = fieldOf(raw, "previousSlot");
-  if (rawGap === null && rawSlot === null)
-    return { ok: true, value: { kind: "none" } };
-  if (
-    typeof rawGap !== "number" ||
-    typeof rawSlot !== "string" ||
-    rawSlot.length === 0
-  )
-    return { ok: false, reason: "Invalid previous press fields." };
-  const gap = millisecondsFrom(rawGap);
-  if (!gap.ok) return gap;
-  return {
-    ok: true,
-    value: { kind: "previous", slot: rawSlot, gapMilliseconds: gap.value },
-  };
-}
-
-function previousFrom(
-  latest: PressUsage | undefined,
-  startedAt: EpochMilliseconds,
-): PreviousPress {
-  if (latest === undefined) return { kind: "none" };
-  const gap = millisecondsFrom(startedAt.value - latest.timeMilliseconds.value);
-  if (!gap.ok) return { kind: "none" };
-  return {
-    kind: "previous",
-    slot: latest.slot,
-    gapMilliseconds: gap.value,
-  };
 }
 
 function usageWithKind(kind: PressUsageKind, base: PressUsageBase): PressUsage {
@@ -180,7 +130,6 @@ export function pressUsageFrom(
     readonly slot: string;
     readonly durationMilliseconds: Milliseconds;
     readonly causeCode: string;
-    readonly latest: PressUsage | undefined;
   },
 ): PressUsage {
   return usageWithKind(kind, {
@@ -189,7 +138,6 @@ export function pressUsageFrom(
     slot: input.slot,
     durationMilliseconds: input.durationMilliseconds,
     causeCode: input.causeCode,
-    previous: previousFrom(input.latest, input.timeMilliseconds),
   });
 }
 
@@ -218,8 +166,6 @@ export function readPressUsageLine(line: string): ReadResult<PressUsage> {
   if (!duration.ok) return duration;
   if (typeof causeCode !== "string" || causeCode.length === 0)
     return { ok: false, reason: "Missing cause code." };
-  const previous = parsePrevious(raw);
-  if (!previous.ok) return previous;
   return {
     ok: true,
     value: usageWithKind(kind, {
@@ -228,7 +174,6 @@ export function readPressUsageLine(line: string): ReadResult<PressUsage> {
       slot,
       durationMilliseconds: duration.value,
       causeCode,
-      previous: previous.value,
     }),
   };
 }
@@ -290,10 +235,17 @@ function annotatePresses(
     (a, b) => a.timeMilliseconds.value - b.timeMilliseconds.value,
   );
   return ordered.map((press, index) => {
+    const previous = ordered[index - 1];
+    const previousGap =
+      previous === undefined
+        ? undefined
+        : press.timeMilliseconds.value - previous.timeMilliseconds.value;
     const sameSlotRepeat =
-      press.previous.kind === "previous" &&
-      press.previous.slot === press.slot &&
-      press.previous.gapMilliseconds.value <= sameSlotRepeatWindowMilliseconds;
+      previous !== undefined &&
+      previous.slot === press.slot &&
+      previousGap !== undefined &&
+      previousGap >= 0 &&
+      previousGap <= sameSlotRepeatWindowMilliseconds;
     const next = ordered[index + 1];
     const leaveGap =
       next === undefined
@@ -384,13 +336,16 @@ function groupBuckets(
   );
 }
 
-export function slotStatsFrom(records: readonly PressUsage[]): PeriodStats {
-  const annotated = annotatePresses(records);
+function statsFromAnnotated(annotated: readonly AnnotatedPress[]): PeriodStats {
   return {
     total: bucketOf(annotated),
     bySlot: groupBuckets(annotated, (press) => press.slot),
     byKind: groupBuckets(annotated, (press) => press.kind),
   };
+}
+
+export function slotStatsFrom(records: readonly PressUsage[]): PeriodStats {
+  return statsFromAnnotated(annotatePresses(records));
 }
 
 function nullableDelta(
@@ -400,16 +355,16 @@ function nullableDelta(
   return before === null || after === null ? null : after - before;
 }
 
-function comparePressUsage(
-  beforeRecords: readonly PressUsage[],
-  afterRecords: readonly PressUsage[],
+function compareAnnotated(
+  beforeAnnotated: readonly AnnotatedPress[],
+  afterAnnotated: readonly AnnotatedPress[],
 ): {
   readonly before: PeriodStats;
   readonly after: PeriodStats;
   readonly delta: CompareDelta;
 } {
-  const before = slotStatsFrom(beforeRecords);
-  const after = slotStatsFrom(afterRecords);
+  const before = statsFromAnnotated(beforeAnnotated);
+  const after = statsFromAnnotated(afterAnnotated);
   return {
     before,
     after,
@@ -454,17 +409,28 @@ export function slotStatsResult(
         readonly kind: "stats";
         readonly records: readonly PressUsage[];
         readonly since: string | null;
+        readonly sinceMilliseconds: EpochMilliseconds | null;
       }
     | {
         readonly kind: "compare";
+        readonly records: readonly PressUsage[];
         readonly beforeTime: string;
         readonly afterTime: string;
-        readonly beforeRecords: readonly PressUsage[];
-        readonly afterRecords: readonly PressUsage[];
+        readonly beforeMilliseconds: EpochMilliseconds;
+        readonly afterMilliseconds: EpochMilliseconds;
       },
 ) {
+  const annotated = annotatePresses(input.records);
   if (input.kind === "compare") {
-    const compared = comparePressUsage(input.beforeRecords, input.afterRecords);
+    const beforeAnnotated = annotated.filter(
+      (item) =>
+        item.press.timeMilliseconds.value < input.beforeMilliseconds.value,
+    );
+    const afterAnnotated = annotated.filter(
+      (item) =>
+        item.press.timeMilliseconds.value >= input.afterMilliseconds.value,
+    );
+    const compared = compareAnnotated(beforeAnnotated, afterAnnotated);
     return {
       message: compareStatsLine(compared.before, compared.after),
       data: {
@@ -477,7 +443,15 @@ export function slotStatsResult(
       },
     };
   }
-  const stats = slotStatsFrom(input.records);
+  const sinceMilliseconds = input.sinceMilliseconds;
+  const selected =
+    sinceMilliseconds === null
+      ? annotated
+      : annotated.filter(
+          (item) =>
+            item.press.timeMilliseconds.value >= sinceMilliseconds.value,
+        );
+  const stats = statsFromAnnotated(selected);
   return {
     message: statsLine(stats, input.since),
     data: {

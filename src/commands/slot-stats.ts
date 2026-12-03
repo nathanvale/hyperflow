@@ -1,7 +1,13 @@
 import { command, station } from "agent-cli-kernel";
 import { readPressUsage } from "../press/press-usage.ts";
-import { readEpochMilliseconds, slotStatsResult } from "../press/rules.ts";
+import {
+  epochMillisecondsFrom,
+  readEpochMilliseconds,
+  slotStatsResult,
+} from "../press/rules.ts";
+import type { EpochMilliseconds } from "../press/rules.ts";
 import type { StorageSettingOutcome } from "../storage/rules.ts";
+import type { Clock } from "../window-system/rules.ts";
 import {
   causes,
   noInput,
@@ -22,8 +28,51 @@ const timestampValue = {
   pattern: null,
 } as const;
 
+type StatsWindow =
+  | { readonly kind: "invalid"; readonly reason: string }
+  | {
+      readonly kind: "compare";
+      readonly beforeAt: EpochMilliseconds;
+      readonly afterAt: EpochMilliseconds;
+    }
+  | {
+      readonly kind: "stats";
+      readonly sinceAt: EpochMilliseconds | null;
+    };
+
+function parseStatsWindow(input: {
+  readonly "--since"?: string | undefined;
+  readonly "--before"?: string | undefined;
+  readonly "--after"?: string | undefined;
+}): StatsWindow {
+  const rawBefore = input["--before"];
+  const rawAfter = input["--after"];
+  if (rawBefore !== undefined && rawAfter !== undefined) {
+    const beforeAt = readEpochMilliseconds(rawBefore);
+    if (!beforeAt.ok) return { kind: "invalid", reason: beforeAt.reason };
+    const afterAt = readEpochMilliseconds(rawAfter);
+    if (!afterAt.ok) return { kind: "invalid", reason: afterAt.reason };
+    if (afterAt.value.value < beforeAt.value.value)
+      return {
+        kind: "invalid",
+        reason: "--after must be at or after --before for a period comparison.",
+      };
+    return {
+      kind: "compare",
+      beforeAt: beforeAt.value,
+      afterAt: afterAt.value,
+    };
+  }
+  const rawSince = input["--since"];
+  if (rawSince === undefined) return { kind: "stats", sinceAt: null };
+  const sinceAt = readEpochMilliseconds(rawSince);
+  if (!sinceAt.ok) return { kind: "invalid", reason: sinceAt.reason };
+  return { kind: "stats", sinceAt: sinceAt.value };
+}
+
 export function slotStats(
   usageFolder: string,
+  clock: Clock,
   storageProblem?: StorageSettingOutcome,
 ) {
   return command({
@@ -96,6 +145,22 @@ export function slotStats(
         },
         independentObservable: "hyperflow.slot-stats:window-invalid",
       }),
+      station(causes, {
+        ...stationWords,
+        commandIdentity: identity,
+        causeCode: "DOMAIN_HYPERFLOW_PRESS_USAGE_UNREADABLE",
+        trigger:
+          "The press usage folder or one of its day files cannot be read.",
+        repairAction:
+          "Check permissions on the press-usage folder and its day files under the hyperflow state folder, then run this command again.",
+        guidance: {
+          next: {
+            kind: "instruction",
+            text: "Repair permissions on the press-usage folder or file named in the message, then run this command again.",
+          },
+        },
+        independentObservable: "hyperflow.slot-stats:press-usage-unreadable",
+      }),
       storageSettingStation(identity),
     ],
     run: async (input, context) => {
@@ -103,70 +168,47 @@ export function slotStats(
         return context.result(
           ...storageSettingResult(identity, storageProblem),
         );
-      const invalidWindow = (message: string) =>
-        context.result(
+      const window = parseStatsWindow(input);
+      if (window.kind === "invalid")
+        return context.result(
           {
             commandIdentity: identity,
             causeCode: "DOMAIN_HYPERFLOW_STATS_WINDOW_INVALID",
           },
-          { message, data: null, effects: nothingChanged },
+          { message: window.reason, data: null, effects: nothingChanged },
         );
-
-      const rawBefore = input["--before"];
-      const rawAfter = input["--after"];
-      if (rawBefore !== undefined && rawAfter !== undefined) {
-        const beforeAt = readEpochMilliseconds(rawBefore);
-        if (!beforeAt.ok) return invalidWindow(beforeAt.reason);
-        const afterAt = readEpochMilliseconds(rawAfter);
-        if (!afterAt.ok) return invalidWindow(afterAt.reason);
-        if (afterAt.value.value < beforeAt.value.value)
-          return invalidWindow(
-            "--after must be at or after --before for a period comparison.",
-          );
-        const records = await readPressUsage(usageFolder);
-        const beforeRecords = records.filter(
-          (item) => item.timeMilliseconds.value < beforeAt.value.value,
-        );
-        const afterRecords = records.filter(
-          (item) => item.timeMilliseconds.value >= afterAt.value.value,
-        );
-        const result = slotStatsResult({
-          kind: "compare",
-          beforeTime: new Date(beforeAt.value.value).toISOString(),
-          afterTime: new Date(afterAt.value.value).toISOString(),
-          beforeRecords,
-          afterRecords,
-        });
+      const nowParsed = epochMillisecondsFrom(Math.max(0, Math.round(clock())));
+      const read = await readPressUsage(
+        usageFolder,
+        nowParsed.ok ? nowParsed.value : undefined,
+      );
+      if (!read.ok)
         return context.result(
-          { commandIdentity: identity, causeCode: succeededUnchanged },
           {
-            message: result.message,
-            data: result.data,
-            effects: nothingChanged,
+            commandIdentity: identity,
+            causeCode: "DOMAIN_HYPERFLOW_PRESS_USAGE_UNREADABLE",
           },
+          { message: read.reason, data: null, effects: nothingChanged },
         );
-      }
-
-      const rawSince = input["--since"];
-      const sinceAt =
-        rawSince === undefined ? undefined : readEpochMilliseconds(rawSince);
-      if (sinceAt !== undefined && !sinceAt.ok)
-        return invalidWindow(sinceAt.reason);
-      const records = await readPressUsage(usageFolder);
-      const filtered =
-        sinceAt === undefined
-          ? records
-          : records.filter(
-              (item) => item.timeMilliseconds.value >= sinceAt.value.value,
-            );
-      const result = slotStatsResult({
-        kind: "stats",
-        records: filtered,
-        since:
-          sinceAt === undefined
-            ? null
-            : new Date(sinceAt.value.value).toISOString(),
-      });
+      const result =
+        window.kind === "compare"
+          ? slotStatsResult({
+              kind: "compare",
+              records: read.value,
+              beforeTime: new Date(window.beforeAt.value).toISOString(),
+              afterTime: new Date(window.afterAt.value).toISOString(),
+              beforeMilliseconds: window.beforeAt,
+              afterMilliseconds: window.afterAt,
+            })
+          : slotStatsResult({
+              kind: "stats",
+              records: read.value,
+              since:
+                window.sinceAt === null
+                  ? null
+                  : new Date(window.sinceAt.value).toISOString(),
+              sinceMilliseconds: window.sinceAt,
+            });
       return context.result(
         { commandIdentity: identity, causeCode: succeededUnchanged },
         {

@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runInProcess } from "agent-cli-kernel";
 import { hyperflowCli } from "../src/commands.ts";
@@ -18,6 +18,7 @@ function fixtureWith(options: Parameters<typeof makeSlotFixture>[0] = {}) {
   const fixture = makeSlotFixture({
     slots: { "3": ["Google Chrome"], "4": ["Claude"] },
     frontmost: "Ghostty",
+    clock: () => Date.parse("2026-12-03T12:00:00.000Z"),
     ...options,
   });
   fixtures.push(fixture);
@@ -30,8 +31,6 @@ type RawSummary = {
   readonly kind: string;
   readonly durationMilliseconds: number;
   readonly causeCode: string;
-  readonly previousGapMilliseconds: number | null;
-  readonly previousSlot: string | null;
 };
 
 function seedUsage(
@@ -59,8 +58,6 @@ test("slot stats matches a hand-counted fixture oracle for every stat per slot, 
       kind: "go",
       durationMilliseconds: 100,
       causeCode: "SUCCESS_COMPLETED",
-      previousGapMilliseconds: null,
-      previousSlot: null,
     },
     {
       time: "2026-12-03T10:00:03.000Z",
@@ -68,8 +65,6 @@ test("slot stats matches a hand-counted fixture oracle for every stat per slot, 
       kind: "cycle",
       durationMilliseconds: 200,
       causeCode: "SUCCESS_COMPLETED",
-      previousGapMilliseconds: 3000,
-      previousSlot: "3",
     },
     {
       time: "2026-12-03T10:00:06.001Z",
@@ -77,8 +72,6 @@ test("slot stats matches a hand-counted fixture oracle for every stat per slot, 
       kind: "cycle",
       durationMilliseconds: 300,
       causeCode: "SUCCESS_COMPLETED",
-      previousGapMilliseconds: 3001,
-      previousSlot: "3",
     },
     {
       time: "2026-12-03T10:00:08.001Z",
@@ -86,8 +79,6 @@ test("slot stats matches a hand-counted fixture oracle for every stat per slot, 
       kind: "go",
       durationMilliseconds: 400,
       causeCode: "SUCCESS_COMPLETED",
-      previousGapMilliseconds: 2000,
-      previousSlot: "3",
     },
     {
       time: "2026-12-03T10:00:10.002Z",
@@ -95,8 +86,6 @@ test("slot stats matches a hand-counted fixture oracle for every stat per slot, 
       kind: "go",
       durationMilliseconds: 500,
       causeCode: "DOMAIN_HYPERFLOW_SLOT_NOT_FOCUSED",
-      previousGapMilliseconds: 2001,
-      previousSlot: "4",
     },
     {
       time: "2026-12-03T10:00:11.002Z",
@@ -104,8 +93,6 @@ test("slot stats matches a hand-counted fixture oracle for every stat per slot, 
       kind: "unplanned",
       durationMilliseconds: 50,
       causeCode: "DOMAIN_HYPERFLOW_SLOT_HELD",
-      previousGapMilliseconds: 1000,
-      previousSlot: "3",
     },
   ]);
 
@@ -210,8 +197,6 @@ test("slot stats --since filters inclusively from the given date or timestamp", 
       kind: "go",
       durationMilliseconds: 900,
       causeCode: "SUCCESS_COMPLETED",
-      previousGapMilliseconds: null,
-      previousSlot: null,
     },
   ]);
   seedUsage(fixture, "2026-12-02", [
@@ -221,8 +206,6 @@ test("slot stats --since filters inclusively from the given date or timestamp", 
       kind: "go",
       durationMilliseconds: 200,
       causeCode: "SUCCESS_COMPLETED",
-      previousGapMilliseconds: 1,
-      previousSlot: "3",
     },
   ]);
 
@@ -249,8 +232,6 @@ test("slot stats --before and --after compares two periods and reports deltas", 
       kind: "go",
       durationMilliseconds: 900,
       causeCode: "SUCCESS_COMPLETED",
-      previousGapMilliseconds: null,
-      previousSlot: null,
     },
     {
       time: "2026-12-03T09:00:02.000Z",
@@ -258,8 +239,6 @@ test("slot stats --before and --after compares two periods and reports deltas", 
       kind: "go",
       durationMilliseconds: 1100,
       causeCode: "SUCCESS_COMPLETED",
-      previousGapMilliseconds: 2000,
-      previousSlot: "3",
     },
     {
       time: "2026-12-03T10:00:00.000Z",
@@ -267,8 +246,6 @@ test("slot stats --before and --after compares two periods and reports deltas", 
       kind: "go",
       durationMilliseconds: 300,
       causeCode: "SUCCESS_COMPLETED",
-      previousGapMilliseconds: 3_598_000,
-      previousSlot: "3",
     },
   ]);
 
@@ -368,5 +345,89 @@ test("slot stats refuses invalid storage setting with DOMAIN_HYPERFLOW_STORAGE_I
     );
   } finally {
     rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("slot stats --before and --after annotates leave and repeat across the comparison boundary", async () => {
+  const fixture = fixtureWith();
+  seedUsage(fixture, "2026-12-03", [
+    {
+      time: "2026-12-03T09:59:59.000Z",
+      slot: "3",
+      kind: "go",
+      durationMilliseconds: 200,
+      causeCode: "SUCCESS_COMPLETED",
+    },
+    {
+      time: "2026-12-03T10:00:00.500Z",
+      slot: "4",
+      kind: "go",
+      durationMilliseconds: 150,
+      causeCode: "SUCCESS_COMPLETED",
+    },
+  ]);
+
+  const result = await fixture.run([
+    "slot",
+    "stats",
+    "--before",
+    "2026-12-03T10:00:00.000Z",
+    "--after",
+    "2026-12-03T10:00:00.000Z",
+  ]);
+  expect(result.exitCode).toBe(0);
+  expect(result.data).toMatchObject({
+    mode: "compare",
+    before: {
+      total: {
+        count: 1,
+        leaveSlotCount: 1,
+        leaveSlotRate: 1,
+      },
+    },
+    after: {
+      total: {
+        count: 1,
+        leaveSlotCount: 0,
+        leaveSlotRate: 0,
+      },
+    },
+  });
+});
+
+test("slot stats treats a missing press-usage folder as empty data and refuses an unreadable day file", async () => {
+  const missingFixture = fixtureWith();
+  const empty = await missingFixture.run(["slot", "stats"]);
+  expect(empty.exitCode).toBe(0);
+  expect(empty.causeCode).toBe("SUCCESS_UNCHANGED");
+  expect(empty.data).toMatchObject({
+    mode: "stats",
+    total: { count: 0 },
+  });
+
+  const unreadableFixture = fixtureWith();
+  seedUsage(unreadableFixture, "2026-12-03", [
+    {
+      time: "2026-12-03T10:00:00.000Z",
+      slot: "3",
+      kind: "go",
+      durationMilliseconds: 100,
+      causeCode: "SUCCESS_COMPLETED",
+    },
+  ]);
+  const dayFile = join(
+    unreadableFixture.stateHome,
+    "nathanvale",
+    "hyperflow",
+    "press-usage",
+    "2026-12-03.jsonl",
+  );
+  chmodSync(dayFile, 0o000);
+  try {
+    const failed = await unreadableFixture.run(["slot", "stats"]);
+    expect(failed.exitCode).toBe(3);
+    expect(failed.causeCode).toBe("DOMAIN_HYPERFLOW_PRESS_USAGE_UNREADABLE");
+  } finally {
+    chmodSync(dayFile, 0o600);
   }
 });

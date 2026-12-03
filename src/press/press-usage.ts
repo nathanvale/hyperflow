@@ -1,15 +1,9 @@
-import {
-  appendFile,
-  mkdir,
-  readdir,
-  rename,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { appendFile, chmod, mkdir, readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import type { FocusStep } from "../slot/rules.ts";
-import type { Milliseconds } from "../window-system/rules.ts";
+import type { Milliseconds, ReadResult } from "../window-system/rules.ts";
 import {
   epochMillisecondsFrom,
   planKindFrom,
@@ -20,19 +14,10 @@ import {
 import type { EpochMilliseconds, PressUsage } from "./rules.ts";
 
 const dayFilePattern = /^(\d{4}-\d{2}-\d{2})\.jsonl$/u;
-const maxDayFileBytes = 8 * 1024 * 1024;
-const tailReadBytes = 8_192;
 const retentionMilliseconds = 30 * 24 * 60 * 60 * 1000;
 
 function utcDateFrom(at: EpochMilliseconds): string {
   return new Date(at.value).toISOString().slice(0, 10);
-}
-
-function isWithinRetention(
-  recordAt: EpochMilliseconds,
-  nowAt: EpochMilliseconds,
-): boolean {
-  return recordAt.value >= nowAt.value - retentionMilliseconds;
 }
 
 function isMissingError(error: unknown): boolean {
@@ -42,6 +27,10 @@ function isMissingError(error: unknown): boolean {
     Object.hasOwn(error, "code") &&
     Reflect.get(error, "code") === "ENOENT"
   );
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 async function listDayFiles(folder: string): Promise<readonly string[]> {
@@ -56,67 +45,7 @@ async function listDayFiles(folder: string): Promise<readonly string[]> {
   }
 }
 
-async function readTailText(path: string): Promise<string> {
-  const info = await stat(path);
-  const start = Math.max(0, info.size - tailReadBytes);
-  return await Bun.file(path).slice(start, info.size).text();
-}
-
-async function readLatestPress(
-  folder: string,
-): Promise<PressUsage | undefined> {
-  const files = await listDayFiles(folder);
-  for (let index = files.length - 1; index >= 0; index -= 1) {
-    const name = files[index];
-    if (name === undefined) continue;
-    const text = await readTailText(join(folder, name));
-    const lines = text.split("\n");
-    for (let lineIndex = lines.length - 1; lineIndex >= 0; lineIndex -= 1) {
-      const line = lines[lineIndex];
-      if (line === undefined || line.length === 0) continue;
-      const parsed = readPressUsageLine(line);
-      if (parsed.ok) return parsed.value;
-    }
-  }
-  return undefined;
-}
-
-async function writeFileAtomic(path: string, content: string): Promise<void> {
-  const pending = `${path}.${String(process.pid)}.${crypto.randomUUID()}.pending`;
-  try {
-    await writeFile(pending, content, { mode: 0o600 });
-    await rename(pending, path);
-  } catch (error) {
-    await rm(pending, { force: true });
-    throw error;
-  }
-}
-
-async function pruneBoundaryFile(
-  path: string,
-  nowAt: EpochMilliseconds,
-): Promise<void> {
-  const text = await Bun.file(path).slice(0, maxDayFileBytes).text();
-  const rawLines = text.split("\n").filter((line) => line.length > 0);
-  const kept: string[] = [];
-  let dropped = false;
-  for (const line of rawLines) {
-    const parsed = readPressUsageLine(line);
-    if (parsed.ok && isWithinRetention(parsed.value.timeMilliseconds, nowAt)) {
-      kept.push(line);
-    } else {
-      dropped = true;
-    }
-  }
-  if (!dropped) return;
-  if (kept.length === 0) {
-    await rm(path, { force: true });
-    return;
-  }
-  await writeFileAtomic(path, `${kept.join("\n")}\n`);
-}
-
-async function pruneExpiredFiles(
+async function pruneExpiredDayFiles(
   folder: string,
   nowAt: EpochMilliseconds,
 ): Promise<void> {
@@ -125,15 +54,43 @@ async function pruneExpiredFiles(
   );
   if (!cutoff.ok) return;
   const cutoffDate = utcDateFrom(cutoff.value);
-  const files = await listDayFiles(folder);
-  for (const name of files) {
-    const fileDate = name.slice(0, 10);
-    const path = join(folder, name);
-    if (fileDate < cutoffDate) {
-      await rm(path, { force: true });
-    } else if (fileDate === cutoffDate) {
-      await pruneBoundaryFile(path, nowAt);
+  try {
+    const files = await listDayFiles(folder);
+    for (const name of files) {
+      if (name.slice(0, 10) < cutoffDate) {
+        await rm(join(folder, name), { force: true }).catch(() => undefined);
+      }
     }
+  } catch {
+    return;
+  }
+}
+
+async function readDayFile(
+  path: string,
+  records: PressUsage[],
+): Promise<ReadResult<null>> {
+  const stream = createReadStream(path, { encoding: "utf8" });
+  const lines = createInterface({
+    input: stream,
+    crlfDelay: Number.POSITIVE_INFINITY,
+  });
+  try {
+    for await (const line of lines) {
+      if (line.length === 0) continue;
+      const parsed = readPressUsageLine(line);
+      if (parsed.ok) records.push(parsed.value);
+    }
+    return { ok: true, value: null };
+  } catch (error) {
+    if (isMissingError(error)) return { ok: true, value: null };
+    return {
+      ok: false,
+      reason: `Could not read press usage file ${path}: ${errorMessage(error)}`,
+    };
+  } finally {
+    lines.close();
+    stream.destroy();
   }
 }
 
@@ -150,41 +107,45 @@ type PressUsageInput = {
 export async function recordPressUsage(input: PressUsageInput): Promise<void> {
   try {
     await mkdir(input.folder, { recursive: true, mode: 0o700 });
-    const latest = await readLatestPress(input.folder);
+    const folderMode = (await stat(input.folder)).mode & 0o777;
+    if ((folderMode & 0o077) !== 0)
+      await chmod(input.folder, folderMode & 0o700);
     const summary = pressUsageFrom(planKindFrom(input.steps), {
       time: new Date(input.startedAt.value).toISOString(),
       timeMilliseconds: input.startedAt,
       slot: input.slot,
       durationMilliseconds: input.durationMilliseconds,
       causeCode: input.causeCode,
-      latest,
     });
     const dayFile = join(input.folder, `${utcDateFrom(input.startedAt)}.jsonl`);
     await appendFile(dayFile, `${pressUsageLineFrom(summary)}\n`, {
       mode: 0o600,
     });
-    await pruneExpiredFiles(input.folder, input.startedAt);
+    const fileMode = (await stat(dayFile)).mode & 0o777;
+    if ((fileMode & 0o177) !== 0) await chmod(dayFile, fileMode & 0o600);
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    input.onFailure(detail);
+    input.onFailure(errorMessage(error));
   }
 }
 
 export async function readPressUsage(
   folder: string,
-): Promise<readonly PressUsage[]> {
-  const files = await listDayFiles(folder);
+  nowAt?: EpochMilliseconds,
+): Promise<ReadResult<readonly PressUsage[]>> {
+  if (nowAt !== undefined) await pruneExpiredDayFiles(folder, nowAt);
+  let files: readonly string[];
+  try {
+    files = await listDayFiles(folder);
+  } catch (error) {
+    return {
+      ok: false,
+      reason: `Could not read press usage folder ${folder}: ${errorMessage(error)}`,
+    };
+  }
   const records: PressUsage[] = [];
   for (const name of files) {
-    const text = await Bun.file(join(folder, name))
-      .slice(0, maxDayFileBytes)
-      .text()
-      .catch(() => "");
-    for (const line of text.split("\n")) {
-      if (line.length === 0) continue;
-      const parsed = readPressUsageLine(line);
-      if (parsed.ok) records.push(parsed.value);
-    }
+    const read = await readDayFile(join(folder, name), records);
+    if (!read.ok) return read;
   }
-  return records;
+  return { ok: true, value: records };
 }

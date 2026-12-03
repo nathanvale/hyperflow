@@ -100,7 +100,11 @@ export function hyperflowCli(
       ),
       slotList(slotMapFolders, folders.storageProblem),
       slotPending(state, folders.storageProblem),
-      slotStats(storage.pressUsage, folders.storageProblem),
+      slotStats(
+        storage.pressUsage,
+        folders.clock ?? Date.now,
+        folders.storageProblem,
+      ),
       pressList(storage.pressRecords, folders.storageProblem),
       readStorage(storage, folders.storageProblem),
     ],

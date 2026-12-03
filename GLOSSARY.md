@@ -60,7 +60,7 @@ The diagnostic file one press writes, one line for each event from the start of 
 _Avoid_: log, trace
 
 **Press usage**:
-The private, title-free summary record written after each `slot focus` press under HyperFlow's state folder (`src/press/press-usage.ts`, `src/press/rules.ts`), one append-only JSONL file per UTC day, kept for 30 days and pruned on write. It holds time, slot, plan kind, duration, cause code, and the gap since the previous press with that press's slot, and never window titles, app content, or tab names.
+The private, title-free summary record written after each `slot focus` press under HyperFlow's state folder (`src/press/press-usage.ts`, `src/press/rules.ts`), one append-only JSONL file per UTC day (mode `0600` in a `0700` folder). Each line holds time, slot, plan kind, duration, and cause code (never window titles, app content, or tab names); `slot stats` derives the gap and previous slot by sorting records by time and deletes whole day files older than 30 days.
 _Avoid_: telemetry, analytics
 
 **Plan kind**:

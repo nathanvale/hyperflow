@@ -68,18 +68,27 @@ function diagnosticEventsIn(fixture: SlotFixture): readonly unknown[] {
     );
 }
 
-test("slot focus writes a private summary file with mode 0600 in a 0700 folder and records previous gap and slot", async () => {
-  let now = Date.parse("2026-12-03T10:00:00.000Z");
+test("slot focus writes a private summary file with mode 0600 in a 0700 folder with non-zero duration and independent JSONL oracle", async () => {
+  const ticks = [
+    Date.parse("2026-12-03T10:00:00.000Z"),
+    Date.parse("2026-12-03T10:00:00.042Z"),
+    Date.parse("2026-12-03T10:00:01.750Z"),
+    Date.parse("2026-12-03T10:00:01.815Z"),
+  ];
+  let tickIndex = 0;
   const fixture = fixtureWith({
     slots: { "3": ["Google Chrome"], "4": ["Claude"] },
     frontmost: "Ghostty",
-    clock: () => now,
+    clock: () => {
+      const value = ticks[tickIndex];
+      tickIndex += 1;
+      return value ?? ticks[ticks.length - 1] ?? 0;
+    },
   });
 
   const first = await fixture.run(["slot", "focus", "3"]);
   expect(first.causeCode).toBe("SUCCESS_COMPLETED");
 
-  now = Date.parse("2026-12-03T10:00:01.750Z");
   const second = await fixture.run(["slot", "focus", "3"]);
   expect(second.causeCode).toBe("SUCCESS_COMPLETED");
 
@@ -89,39 +98,88 @@ test("slot focus writes a private summary file with mode 0600 in a 0700 folder a
   expect(statSync(file).mode & 0o777).toBe(0o600);
 
   const rawLines = usageLinesIn(folder);
-  expect(rawLines).toHaveLength(2);
-  const parsed = rawLines.map((line) => readPressUsageLine(line));
-  expect(parsed[0]).toEqual({
-    ok: true,
-    value: {
-      kind: "go",
-      time: "2026-12-03T10:00:00.000Z",
-      timeMilliseconds: {
-        kind: "epoch-milliseconds",
-        value: Date.parse("2026-12-03T10:00:00.000Z"),
-      },
-      slot: "3",
-      durationMilliseconds: { kind: "milliseconds", value: 0 },
-      causeCode: "SUCCESS_COMPLETED",
-      previous: { kind: "none" },
+  expect(rawLines).toEqual([
+    '{"time":"2026-12-03T10:00:00.000Z","slot":"3","kind":"go","durationMilliseconds":42,"causeCode":"SUCCESS_COMPLETED"}',
+    '{"time":"2026-12-03T10:00:01.750Z","slot":"3","kind":"cycle","durationMilliseconds":65,"causeCode":"SUCCESS_COMPLETED"}',
+  ]);
+});
+
+test("slot focus tightens pre-existing 0755 folder and 0644 day file to 0700 and 0600", async () => {
+  const ticks = [
+    Date.parse("2026-12-03T10:05:00.000Z"),
+    Date.parse("2026-12-03T10:05:00.015Z"),
+  ];
+  let tickIndex = 0;
+  const fixture = fixtureWith({
+    slots: { "3": ["Google Chrome"] },
+    frontmost: "Ghostty",
+    clock: () => {
+      const value = ticks[tickIndex];
+      tickIndex += 1;
+      return value ?? ticks[ticks.length - 1] ?? 0;
     },
   });
-  expect(parsed[1]).toEqual({
-    ok: true,
-    value: {
-      kind: "cycle",
-      time: "2026-12-03T10:00:01.750Z",
-      timeMilliseconds: {
-        kind: "epoch-milliseconds",
-        value: Date.parse("2026-12-03T10:00:01.750Z"),
-      },
-      slot: "3",
-      durationMilliseconds: { kind: "milliseconds", value: 0 },
-      causeCode: "SUCCESS_COMPLETED",
-      previous: {
-        kind: "previous",
-        slot: "3",
-        gapMilliseconds: { kind: "milliseconds", value: 1750 },
+
+  const folder = usageFolderOf(fixture);
+  mkdirSync(folder, { recursive: true, mode: 0o755 });
+  chmodSync(folder, 0o755);
+  const file = join(folder, "2026-12-03.jsonl");
+  writeFileSync(
+    file,
+    '{"time":"2026-12-03T09:00:00.000Z","slot":"3","kind":"go","durationMilliseconds":10,"causeCode":"SUCCESS_COMPLETED"}\n',
+    { mode: 0o644 },
+  );
+  chmodSync(file, 0o644);
+
+  const focused = await fixture.run(["slot", "focus", "3"]);
+  expect(focused.causeCode).toBe("SUCCESS_COMPLETED");
+  expect(statSync(folder).mode & 0o777).toBe(0o700);
+  expect(statSync(file).mode & 0o777).toBe(0o600);
+});
+
+test("overlapping presses that finish out of timestamp order still yield exact repeat stats", async () => {
+  let now = Date.parse("2026-12-03T10:00:01.000Z");
+  const fixture = fixtureWith({
+    slots: { "1": ["Ghostty"], "3": ["Google Chrome"] },
+    frontmost: "Finder",
+    gated: true,
+    clock: () => now,
+  });
+  const folder = usageFolderOf(fixture);
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const dayFile = join(folder, "2026-12-03.jsonl");
+  writeFileSync(
+    dayFile,
+    '{"time":"2026-12-03T10:00:00.000Z","slot":"1","kind":"go","durationMilliseconds":25,"causeCode":"SUCCESS_COMPLETED"}\n',
+    { mode: 0o600 },
+  );
+
+  const firstPress = fixture.run(["slot", "focus", "3"]);
+  await Bun.spawn(["cat", fixture.readyFifo], { stdout: "ignore" }).exited;
+
+  now = Date.parse("2026-12-03T10:00:01.100Z");
+  const secondPress = await fixture.run(["slot", "focus", "3"]);
+  expect(secondPress.causeCode).toBe("DOMAIN_HYPERFLOW_SLOT_HELD");
+
+  now = Date.parse("2026-12-03T10:00:01.250Z");
+  await Bun.spawn(["sh", "-c", `echo go > '${fixture.releaseFifo}'`]).exited;
+  const firstResult = await firstPress;
+  expect(firstResult.causeCode).toBe("SUCCESS_COMPLETED");
+
+  now = Date.parse("2026-12-03T10:00:01.500Z");
+  const thirdPress = await fixture.run(["slot", "focus", "3"]);
+  expect(thirdPress.causeCode).toBe("SUCCESS_COMPLETED");
+
+  const lines = usageLinesIn(folder);
+  expect(lines).toHaveLength(4);
+  const statsResult = await fixture.run(["slot", "stats"]);
+  expect(statsResult.exitCode).toBe(0);
+  expect(statsResult.data).toMatchObject({
+    bySlot: {
+      "3": {
+        count: 3,
+        sameSlotRepeatCount: 2,
+        sameSlotRepeatRate: 2 / 3,
       },
     },
   });
@@ -152,70 +210,51 @@ test("planted window title appears in press output and diagnostics but never in 
   expect(allUsageText).not.toContain(secretTitle);
 });
 
-test("pruning on write removes records strictly older than 30 days and keeps records at exactly 30 days", async () => {
-  const now = Date.parse("2026-12-03T10:00:00.000Z");
+test("slot focus never rewrites old day files; slot stats deletes whole day files older than 30 days", async () => {
+  const ticks = [
+    Date.parse("2026-12-03T10:00:00.000Z"),
+    Date.parse("2026-12-03T10:00:00.030Z"),
+    Date.parse("2026-12-03T10:00:01.000Z"),
+  ];
+  let tickIndex = 0;
   const fixture = fixtureWith({
     slots: { "3": ["Google Chrome"] },
     frontmost: "Ghostty",
-    clock: () => now,
+    clock: () => {
+      const value = ticks[tickIndex];
+      tickIndex += 1;
+      return value ?? ticks[ticks.length - 1] ?? 0;
+    },
   });
 
   const folder = usageFolderOf(fixture);
   mkdirSync(folder, { recursive: true, mode: 0o700 });
 
   const oldDayFile = join(folder, "2026-11-02.jsonl");
-  writeFileSync(
-    oldDayFile,
-    `${JSON.stringify({
-      time: "2026-11-02T23:59:59.999Z",
-      slot: "1",
-      kind: "go",
-      durationMilliseconds: 100,
-      causeCode: "SUCCESS_COMPLETED",
-      previousGapMilliseconds: null,
-      previousSlot: null,
-    })}\n`,
-    { mode: 0o600 },
-  );
+  const oldRow =
+    '{"time":"2026-11-02T23:59:59.999Z","slot":"1","kind":"go","durationMilliseconds":100,"causeCode":"SUCCESS_COMPLETED"}';
+  writeFileSync(oldDayFile, `${oldRow}\n`, { mode: 0o600 });
 
   const boundaryDayFile = join(folder, "2026-11-03.jsonl");
-  const expiredBoundary = JSON.stringify({
-    time: "2026-11-03T09:59:59.999Z",
-    slot: "1",
-    kind: "go",
-    durationMilliseconds: 110,
-    causeCode: "SUCCESS_COMPLETED",
-    previousGapMilliseconds: null,
-    previousSlot: null,
-  });
-  const exactBoundary = JSON.stringify({
-    time: "2026-11-03T10:00:00.000Z",
-    slot: "2",
-    kind: "cycle",
-    durationMilliseconds: 120,
-    causeCode: "SUCCESS_COMPLETED",
-    previousGapMilliseconds: 1,
-    previousSlot: "1",
-  });
-  writeFileSync(boundaryDayFile, `${expiredBoundary}\n${exactBoundary}\n`, {
-    mode: 0o600,
-  });
+  const boundaryRow =
+    '{"time":"2026-11-03T09:59:59.999Z","slot":"2","kind":"cycle","durationMilliseconds":120,"causeCode":"SUCCESS_COMPLETED"}';
+  writeFileSync(boundaryDayFile, `${boundaryRow}\n`, { mode: 0o600 });
 
   const focused = await fixture.run(["slot", "focus", "3"]);
   expect(focused.causeCode).toBe("SUCCESS_COMPLETED");
 
+  expect(existsSync(oldDayFile)).toBe(true);
+  expect(readFileSync(boundaryDayFile, "utf8")).toBe(`${boundaryRow}\n`);
+
+  const stats = await fixture.run(["slot", "stats"]);
+  expect(stats.exitCode).toBe(0);
   expect(existsSync(oldDayFile)).toBe(false);
   expect(existsSync(boundaryDayFile)).toBe(true);
   expect(statSync(boundaryDayFile).mode & 0o777).toBe(0o600);
 
-  const remaining = usageLinesIn(folder).map((line) => {
-    const parsed = readPressUsageLine(line);
-    if (!parsed.ok) throw new Error(parsed.reason);
-    return parsed.value.time;
-  });
-  expect(remaining).toEqual([
-    "2026-11-03T10:00:00.000Z",
-    "2026-12-03T10:00:00.000Z",
+  expect(usageLinesIn(folder)).toEqual([
+    boundaryRow,
+    '{"time":"2026-12-03T10:00:00.000Z","slot":"3","kind":"go","durationMilliseconds":30,"causeCode":"SUCCESS_COMPLETED"}',
   ]);
 });
 
@@ -289,17 +328,13 @@ test("property: every formatted press usage summary round-trips through readPres
       kind: kindArb,
       durationMs: fc.integer({ min: 0, max: 5_000 }),
       causeCode: causeArb,
-      hasPrevious: fc.boolean(),
-      prevSlot: slotArb,
-      prevGapMs: fc.integer({ min: 0, max: 10_000 }),
     })
     .map((item) => {
       const epoch = epochMillisecondsFrom(
         Date.parse("2026-12-03T10:00:00.000Z") + item.offsetMs,
       );
       const duration = millisecondsFrom(item.durationMs);
-      const gap = millisecondsFrom(item.prevGapMs);
-      if (!epoch.ok || !duration.ok || !gap.ok)
+      if (!epoch.ok || !duration.ok)
         throw new Error("Invalid generated duration.");
       return {
         kind: item.kind,
@@ -308,13 +343,6 @@ test("property: every formatted press usage summary round-trips through readPres
         slot: item.slot,
         durationMilliseconds: duration.value,
         causeCode: item.causeCode,
-        previous: item.hasPrevious
-          ? ({
-              kind: "previous",
-              slot: item.prevSlot,
-              gapMilliseconds: gap.value,
-            } as const)
-          : ({ kind: "none" } as const),
       };
     });
 
