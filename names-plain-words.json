@@ -86,11 +86,6 @@
       "approved": "nathanvale/hyperflow#1"
     },
     {
-      "word": "setup",
-      "reason": "The kernel's run setup.",
-      "approved": "nathanvale/hyperflow#1"
-    },
-    {
       "word": "station",
       "reason": "The kernel's word for a declared result.",
       "approved": "nathanvale/hyperflow#1"

@@ -19,9 +19,7 @@ const newTab = "New tab";
 const fullScreenBounds = [0, 0, 1512, 982] as const;
 const fullScreenSubrole = "AXUnknown";
 const minimisedSubrole = "AXDialog";
-
 type Bounds = readonly [number, number, number, number];
-
 export type FakeWindow = {
   readonly id: string;
   tab: string;
@@ -31,9 +29,7 @@ export type FakeWindow = {
   space: number;
   bounds: Bounds;
 };
-
 export type ReopenHabit = "new-window" | "open-panel";
-
 export type FakeApp = {
   running: boolean;
   hidden: boolean;
@@ -41,7 +37,6 @@ export type FakeApp = {
   readonly reopen: ReopenHabit;
   lastProfile: string | null;
 };
-
 export type FakeWorld = {
   readonly apps: Map<string, FakeApp>;
   front: string;
@@ -49,11 +44,11 @@ export type FakeWorld = {
   modifiers: readonly string[];
   readonly chromeProfiles: readonly string[] | null;
   readonly chromeVersion: string;
+  readonly accessibility: boolean;
   readonly newChromeWindowBounds: Bounds | undefined;
   nextId: number;
   nextSpace: number;
 };
-
 export type FakeWindowSpec = {
   readonly tab: string;
   readonly profile?: string;
@@ -62,7 +57,6 @@ export type FakeWindowSpec = {
   readonly subrole?: string;
   readonly bounds?: Bounds;
 };
-
 export type FakeAppSpec = {
   readonly running?: boolean;
   readonly hidden?: boolean;
@@ -70,16 +64,15 @@ export type FakeAppSpec = {
   readonly reopen?: ReopenHabit;
   readonly launchProfile?: string | null;
 };
-
 export type FakeWorldSpec = {
   readonly front?: string;
   readonly space?: number;
   readonly modifiers?: readonly string[];
   readonly chromeProfiles?: readonly string[] | null;
+  readonly accessibility?: boolean;
   readonly newChromeWindowBounds?: Bounds;
   readonly apps?: Readonly<Record<string, FakeAppSpec>>;
 };
-
 function makeApp(app: FakeAppSpec = {}, running = false): FakeApp {
   return {
     running: app.running ?? running,
@@ -89,7 +82,6 @@ function makeApp(app: FakeAppSpec = {}, running = false): FakeApp {
     lastProfile: app.launchProfile ?? null,
   };
 }
-
 export function fakeWorld(spec: FakeWorldSpec = {}): FakeWorld {
   const world: FakeWorld = {
     apps: new Map(),
@@ -98,6 +90,7 @@ export function fakeWorld(spec: FakeWorldSpec = {}): FakeWorld {
     modifiers: spec.modifiers ?? [],
     chromeProfiles: spec.chromeProfiles ?? null,
     chromeVersion: "158.0",
+    accessibility: spec.accessibility ?? true,
     newChromeWindowBounds: spec.newChromeWindowBounds,
     nextId: 1000,
     nextSpace: fullScreenSpaces,
@@ -109,7 +102,6 @@ export function fakeWorld(spec: FakeWorldSpec = {}): FakeWorld {
   }
   return world;
 }
-
 export function appOf(world: FakeWorld, name: string): FakeApp {
   const found = world.apps.get(name);
   if (found !== undefined) return found;
@@ -117,7 +109,6 @@ export function appOf(world: FakeWorld, name: string): FakeApp {
   world.apps.set(name, made);
   return made;
 }
-
 function addWindow(
   world: FakeWorld,
   app: string,
@@ -148,7 +139,6 @@ function addWindow(
   else owner.windows.push(window);
   return window;
 }
-
 function axTitle(world: FakeWorld, app: string, window: FakeWindow) {
   return app === chrome &&
     window.profile !== null &&
@@ -156,7 +146,6 @@ function axTitle(world: FakeWorld, app: string, window: FakeWindow) {
     ? `${window.tab}${chromeSuffix}${window.profile}`
     : window.tab;
 }
-
 export function axWindows(
   world: FakeWorld,
   app: string,
@@ -352,6 +341,11 @@ const stepDone = (after: string): ChromeStep => ({
   after,
 });
 
+const accessibilityDenied = {
+  granted: false,
+  reason: "Accessibility permission is not granted.",
+} as const;
+const accessibilityGranted = { granted: true } as const;
 export function fakeWindowSystem(world: FakeWorld): WindowSystem {
   const perform = (step: WindowSystemStep): FocusStepResult => {
     if (step.kind === "activate" || step.kind === "reopen") {
@@ -408,6 +402,10 @@ export function fakeWindowSystem(world: FakeWorld): WindowSystem {
   return {
     frontmost: () => Promise.resolve(frontmost(world)),
     perform: (step) => Promise.resolve(perform(step)),
+    accessibility: () =>
+      Promise.resolve(
+        world.accessibility ? accessibilityGranted : accessibilityDenied,
+      ),
     chrome: chromeControl,
     groupingProviders: new Map([
       [chromeGroupingProviderName, chromeGroupingProvider(chromeControl)],
@@ -415,9 +413,10 @@ export function fakeWindowSystem(world: FakeWorld): WindowSystem {
   };
 }
 
-export function userOpensWindow(world: FakeWorld, profile: string): FakeWindow {
-  return userOpensDocument(world, chrome, newTab, profile);
-}
+export const userOpensWindow = (
+  world: FakeWorld,
+  profile: string,
+): FakeWindow => userOpensDocument(world, chrome, newTab, profile);
 export function userOpensDocument(
   world: FakeWorld,
   app: string,

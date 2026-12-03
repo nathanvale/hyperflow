@@ -1,5 +1,6 @@
 import { realAppWindows } from "./real-app-windows.ts";
 import type {
+  AccessibilityPermission,
   FocusStepResult,
   FrontmostApp,
   ProgramRun,
@@ -17,6 +18,7 @@ import type { WindowSystemStep } from "../slot/rules.ts";
 export type WindowSystem = {
   readonly frontmost: () => Promise<FrontmostApp>;
   readonly perform: (step: WindowSystemStep) => Promise<FocusStepResult>;
+  readonly accessibility: () => Promise<AccessibilityPermission>;
   readonly chrome: ChromeController;
   readonly groupingProviders: ReadonlyMap<string, GroupingProvider>;
 };
@@ -33,6 +35,7 @@ export function realWindowSystem(run: ProgramRun): WindowSystem {
   return {
     frontmost: () => app.frontmostProcess(),
     perform: (step) => app.perform(step),
+    accessibility: () => app.accessibility(),
     chrome,
     groupingProviders: new Map([
       [chromeGroupingProviderName, chromeGroupingProvider(chrome)],

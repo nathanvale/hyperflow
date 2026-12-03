@@ -4,6 +4,21 @@ import {
   groupingProviderApps,
 } from "../grouping-provider/rules.ts";
 
+export const starterSlotMap = `${JSON.stringify(
+  {
+    workspaces: {
+      "1": { apps: ["Finder"], description: "Files" },
+      "2": { apps: ["Terminal"], description: "Terminal" },
+      "3": { apps: ["Google Chrome"], description: "Browser" },
+    },
+  },
+  null,
+  2,
+)}\n`;
+
+export const chromeProfileGrouping =
+  'Add "grouping": "chrome-profiles" to the Google Chrome slot in workspaces.json to turn on Chrome profile cycling.';
+
 export type Slot = {
   readonly apps: readonly string[];
   readonly description: string;

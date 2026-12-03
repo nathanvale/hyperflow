@@ -4,15 +4,21 @@ import {
   noInput,
   nothingChanged,
   stationWords,
+  storageSettingResult,
+  storageSettingStation,
   succeededUnchanged,
 } from "./causes.ts";
+import type { StorageSettingOutcome } from "../storage/rules.ts";
 import { legacyPathRecord } from "../shared/press-record.ts";
 import { readSlotMap } from "../slot/slot-map-file.ts";
 import type { SlotMapFolders } from "../slot/slot-map-file.ts";
 
 const identity = "hyperflow.slot-list" as const;
 
-export function slotList(folders: SlotMapFolders) {
+export function slotList(
+  folders: SlotMapFolders,
+  storageProblem?: StorageSettingOutcome,
+) {
   return command({
     identity,
     route: ["slot", "list"],
@@ -44,8 +50,13 @@ export function slotList(folders: SlotMapFolders) {
         },
         independentObservable: "hyperflow.slot-list:config-unusable",
       }),
+      storageSettingStation(identity),
     ],
     run: async (_input, context) => {
+      if (storageProblem !== undefined)
+        return context.result(
+          ...storageSettingResult(identity, storageProblem),
+        );
       const loaded = await readSlotMap(
         folders,
         legacyPathRecord(context.diagnostics),

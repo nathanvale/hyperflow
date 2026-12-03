@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { LegacyPathRecord, StoragePath } from "../storage/rules.ts";
 import { slotMapFromText, workProfileName } from "./rules.ts";
@@ -81,16 +81,45 @@ async function pickSlotMapIn(
   return undefined;
 }
 
-export async function readSlotMap(
+async function pathExists(path: string): Promise<boolean> {
+  return access(path).then(
+    () => true,
+    () => false,
+  );
+}
+
+async function selectedWorkProfile(
   folders: SlotMapFolders,
-  onLegacy?: LegacyPathRecord,
-): Promise<SlotMapRead> {
+): Promise<string | undefined> {
   const selector =
     folders.workProfileSelector === undefined
       ? undefined
       : await readText(folders.workProfileSelector);
-  const name =
-    selector?.kind === "ok" ? workProfileName(selector.text) : undefined;
+  return selector?.kind === "ok" ? workProfileName(selector.text) : undefined;
+}
+
+export async function readSlotMapPath(
+  folders: SlotMapFolders,
+): Promise<string | undefined> {
+  const name = await selectedWorkProfile(folders);
+  const fileNames =
+    name === undefined
+      ? ["workspaces.json"]
+      : [`workspaces.${name}.json`, "workspaces.json"];
+  for (const folder of [folders.config.current, folders.config.legacy]) {
+    for (const fileName of fileNames) {
+      const candidate = join(folder, fileName);
+      if (await pathExists(candidate)) return candidate;
+    }
+  }
+  return undefined;
+}
+
+export async function readSlotMap(
+  folders: SlotMapFolders,
+  onLegacy?: LegacyPathRecord,
+): Promise<SlotMapRead> {
+  const name = await selectedWorkProfile(folders);
   const current = await pickSlotMapIn(folders.config.current, name);
   const picked = current ?? (await pickSlotMapIn(folders.config.legacy, name));
   if (picked === undefined)
