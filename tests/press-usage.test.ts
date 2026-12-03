@@ -20,25 +20,18 @@ import {
   slotStatsFrom,
 } from "../src/press/rules.ts";
 import { millisecondsFrom } from "../src/window-system/rules.ts";
-import { makeSlotFixture } from "./support/slot-fixture.ts";
-import type { SlotFixture } from "./support/slot-fixture.ts";
+import {
+  diagnosticEventsIn,
+  makePressUsageFixtures,
+  usageFolderOf,
+} from "./support/press-usage.ts";
 import { testFolder } from "./support/test-folder.ts";
 
-const fixtures: SlotFixture[] = [];
+const { fixtureWith, dispose } = makePressUsageFixtures();
 
 afterAll(() => {
-  for (const fixture of fixtures) fixture.dispose();
+  dispose();
 });
-
-function fixtureWith(options: Parameters<typeof makeSlotFixture>[0]) {
-  const fixture = makeSlotFixture(options);
-  fixtures.push(fixture);
-  return fixture;
-}
-
-function usageFolderOf(fixture: SlotFixture): string {
-  return join(fixture.stateHome, "nathanvale", "hyperflow", "press-usage");
-}
 
 function usageLinesIn(folder: string): readonly string[] {
   if (!existsSync(folder)) return [];
@@ -49,25 +42,6 @@ function usageLinesIn(folder: string): readonly string[] {
       readFileSync(join(folder, name), "utf8")
         .split("\n")
         .filter((line) => line.length > 0),
-    );
-}
-
-function diagnosticEventsIn(fixture: SlotFixture): readonly unknown[] {
-  const folder = join(
-    fixture.stateHome,
-    "my-agent-dojo",
-    "hyperflow",
-    "diagnostics",
-  );
-  if (!existsSync(folder)) return [];
-  return readdirSync(folder)
-    .filter((name) => name.endsWith(".jsonl"))
-    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
-    .flatMap((name) =>
-      readFileSync(join(folder, name), "utf8")
-        .split("\n")
-        .filter((line) => line.length > 0)
-        .map((line): unknown => JSON.parse(line)),
     );
 }
 

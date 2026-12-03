@@ -20,6 +20,10 @@ function utcDateFrom(at: EpochMilliseconds): string {
   return new Date(at.value).toISOString().slice(0, 10);
 }
 
+function isExpiredDayFile(name: string, cutoffDate: string): boolean {
+  return name.slice(0, 10) < cutoffDate;
+}
+
 function isMissingError(error: unknown): boolean {
   return (
     typeof error === "object" &&
@@ -68,7 +72,7 @@ async function pruneExpiredDayFiles(
     return;
   }
   for (const name of files) {
-    if (name.slice(0, 10) < cutoffDate) {
+    if (isExpiredDayFile(name, cutoffDate)) {
       const target = join(folder, name);
       try {
         await rm(target, { force: true });
@@ -164,8 +168,11 @@ export async function readPressUsage(
       reason: `Could not read press usage folder ${folder}: ${errorMessage(error)}`,
     };
   }
+  const cutoffDate = cutoff === undefined ? undefined : utcDateFrom(cutoff);
   const records: PressUsage[] = [];
   for (const name of files) {
+    if (cutoffDate !== undefined && isExpiredDayFile(name, cutoffDate))
+      continue;
     const read = await readDayFile(join(folder, name), records, cutoff);
     if (!read.ok) return read;
   }
