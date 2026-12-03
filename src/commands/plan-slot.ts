@@ -99,7 +99,7 @@ export async function planSlot(
       found.slot.apps,
       reading.name,
       found.map.processNames,
-      found.slot.profiles,
+      found.slot.grouping !== undefined,
       reading.window !== null && reading.windowSubrole === "AXStandardWindow",
       cycleMemoryChanged(
         landed,

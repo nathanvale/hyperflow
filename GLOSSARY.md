@@ -64,7 +64,7 @@ A Google Chrome profile, with its own windows, named at the end of each of its w
 _Avoid_: Chrome account, Chrome user
 
 **Profile cycle**:
-A window cycle for a slot that opts in with `profiles`, which visits every open window of the current Chrome profile, then moves to the next profile, opening a window for a profile that has none. It is a kind of window cycle.
+A window cycle for a slot that opts in with a grouping provider (or `profiles`), which visits every open window of the current group or Chrome profile, then moves to the next, opening a window for one that has none. It is a kind of window cycle.
 _Avoid_: profile switch
 
 **Profile launch**:
@@ -95,6 +95,10 @@ _Avoid_: toast, banner
 **Window system**:
 Everything HyperFlow asks of macOS during a press: read the frontmost app, carry out a focus step, and read, raise, restore or open Chrome windows. Every press talks to the machine through it and nothing else.
 _Avoid_: window manager, app controller
+
+**Grouping provider**:
+A per-app interface that groups an app's windows by account, declaring which of four operations it supports: listing its groups, telling which group a window belongs to, raising a window in a group, and opening a window in a group. Scope: one provider serves one app and is chosen per slot in the slot map; the Chrome provider wraps Chrome profile behaviour. See also Chrome profile, profile cycle, slot map.
+_Avoid_: account adapter, profile plugin
 
 **Real window system**:
 The window system that runs `osascript` and `open` on a Mac. It is a kind of window system.

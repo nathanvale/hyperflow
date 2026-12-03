@@ -6,8 +6,11 @@ import type {
 } from "./real-app-windows.ts";
 import { chromeController } from "./chrome-controller.ts";
 import type { ChromeController } from "./chrome-controller.ts";
+import { chromeGroupingProvider } from "./chrome-grouping-provider.ts";
 import { runProgramWith } from "./program-runner.ts";
 import type { ProgramSetup, StartProgram } from "./program-runner.ts";
+import { chromeGroupingProviderName } from "../grouping-provider/rules.ts";
+import type { GroupingProvider } from "../grouping-provider/rules.ts";
 import type { PressRecord } from "../shared/press-record.ts";
 import type { WindowSystemStep } from "../slot/rules.ts";
 
@@ -15,6 +18,7 @@ export type WindowSystem = {
   readonly frontmost: () => Promise<FrontmostApp>;
   readonly perform: (step: WindowSystemStep) => Promise<FocusStepResult>;
   readonly chrome: ChromeController;
+  readonly groupingProviders: ReadonlyMap<string, GroupingProvider>;
 };
 
 export type PressWindowSystem = (
@@ -25,10 +29,14 @@ export type PressWindowSystem = (
 
 export function realWindowSystem(run: ProgramRun): WindowSystem {
   const app = realAppWindows(run);
+  const chrome = chromeController(run);
   return {
     frontmost: () => app.frontmostProcess(),
     perform: (step) => app.perform(step),
-    chrome: chromeController(run),
+    chrome,
+    groupingProviders: new Map([
+      [chromeGroupingProviderName, chromeGroupingProvider(chrome)],
+    ]),
   };
 }
 

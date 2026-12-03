@@ -328,7 +328,8 @@ export function slotFocus(
                 {
                   folder: profileMemoryFolder,
                   slot: input.slot,
-                  profiles: found.slot.profiles,
+                  apps: found.slot.apps,
+                  grouping: found.slot.grouping,
                   memoryFolder,
                 },
               );

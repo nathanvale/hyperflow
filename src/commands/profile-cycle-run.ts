@@ -1,12 +1,10 @@
+import type { ChromeController } from "../window-system/chrome-controller.ts";
+import { chromeGroupingProviderName } from "../grouping-provider/rules.ts";
 import type {
-  ChromeController,
-  ChromeStep,
-} from "../window-system/chrome-controller.ts";
-import {
-  chromeWindowsFrom,
-  planProfileMove,
-  titleProfile,
-} from "../profile-cycle/rules.ts";
+  GroupingProvider,
+  GroupingStep,
+} from "../grouping-provider/rules.ts";
+import { chromeWindowsFrom, planProfileMove } from "../profile-cycle/rules.ts";
 import type {
   ChromeWindow,
   ChromeWindows,
@@ -56,19 +54,25 @@ export type ChromeRead =
     }
   | { readonly readable: false; readonly reason: string };
 
-export async function readChrome(
-  chrome: ChromeController,
+export async function readGroupingWindows(
+  provider: GroupingProvider,
   stateFolder: string,
   slot: string,
 ): Promise<ChromeRead> {
-  const reading = await chrome.readWindows();
+  const reading = await provider.readWindows();
   if (!reading.readable) return reading;
+  const groups = provider.supports.listGroups
+    ? await provider.listGroups()
+    : null;
   const state = await readProfileCycleState(stateFolder, slot);
   const built = chromeWindowsFrom(
     reading.version,
-    reading.profiles,
+    groups,
     reading.windows,
     state?.windowProfiles ?? {},
+    provider.supports.windowGroup
+      ? (entry) => provider.windowGroup(entry)
+      : () => null,
   );
   return { readable: true, windows: built.windows, state, known: built.known };
 }
@@ -85,7 +89,7 @@ export function withWindowProfile(
 
 export function recordProfileWindow(
   record: PressRecord,
-  step: ChromeStep,
+  step: GroupingStep,
 ): void {
   if (step.done)
     record.event("press.opened-window", {
@@ -106,35 +110,67 @@ function landedOn(
 }
 
 async function takeMove(
-  chrome: ChromeController,
+  provider: GroupingProvider,
   reading: ChromeWindows,
   move: ProfileMove,
   record: PressRecord,
-): Promise<ChromeStep> {
-  if (move.kind === "raise")
-    return chrome.raiseWindow(reading.ids[move.index] ?? "", move.title);
-  if (move.kind === "restore")
-    return chrome.restoreWindow(
-      reading.minimisedIds[move.index] ?? "",
+): Promise<GroupingStep> {
+  if (move.kind === "raise") {
+    if (!provider.supports.raiseWindow)
+      return {
+        observed: true,
+        done: false,
+        vanished: false,
+        failure: `${provider.label} does not support raising a window`,
+      };
+    return provider.raiseWindow(
+      reading.ids[move.index] ?? "",
       move.title,
+      move.profile,
     );
-  const step = await chrome.openProfile(move.profile);
+  }
+  if (move.kind === "restore") {
+    const id = reading.minimisedIds[move.index] ?? "";
+    if (provider.restoreWindow !== undefined)
+      return provider.restoreWindow(id, move.title);
+    if (!provider.supports.raiseWindow)
+      return {
+        observed: true,
+        done: false,
+        vanished: false,
+        failure: `${provider.label} does not support raising a window`,
+      };
+    return provider.raiseWindow(id, move.title, move.profile);
+  }
+  if (!provider.supports.openWindow)
+    return {
+      observed: true,
+      done: false,
+      vanished: false,
+      failure: `${provider.label} does not support opening a window`,
+    };
+  const step = await provider.openWindow(move.profile);
   recordProfileWindow(record, step);
   return step;
 }
 
 async function planAndRaise(
-  chrome: ChromeController,
+  provider: GroupingProvider,
   stateFolder: string,
   slot: string,
   record: PressRecord,
 ): Promise<Attempt> {
-  const read = await readChrome(chrome, stateFolder, slot);
+  const read = await readGroupingWindows(provider, stateFolder, slot);
   if (!read.readable)
     return { kind: "failed", observed: true, message: read.reason };
   const reading = read.windows;
   const now = Date.now();
-  const move = planProfileMove(reading, read.state, now);
+  const move = planProfileMove(
+    reading,
+    read.state,
+    now,
+    provider.supports.openWindow,
+  );
   record.event("press.profile", {
     chromeVersion: reading.version,
     windows: reading.titles.length,
@@ -151,9 +187,9 @@ async function planAndRaise(
       kind: "failed",
       observed: true,
       empty: reading.minimised.length === 0,
-      message: "Google Chrome has no standard window to cycle",
+      message: `${provider.app} has no standard window to cycle`,
     };
-  const step = await takeMove(chrome, reading, move, record);
+  const step = await takeMove(provider, reading, move, record);
   if (step.done) {
     const visited = landedOn(move, reading, step.opened);
     const landed = visited.at(-1);
@@ -181,21 +217,21 @@ async function planAndRaise(
 }
 
 export async function cycleProfiles(
-  chrome: ChromeController,
+  provider: GroupingProvider,
   stateFolder: string,
   slot: string,
   record: PressRecord,
 ): Promise<ProfileCycleOutcome> {
-  const first = await planAndRaise(chrome, stateFolder, slot, record);
+  const first = await planAndRaise(provider, stateFolder, slot, record);
   const done =
     first.kind === "vanished"
-      ? await planAndRaise(chrome, stateFolder, slot, record)
+      ? await planAndRaise(provider, stateFolder, slot, record)
       : first;
   if (done.kind === "vanished")
     return {
       ok: false,
       observed: true,
-      message: "the chosen Chrome window closed or changed twice in a row",
+      message: `the chosen ${provider.label} window closed or changed twice in a row`,
     };
   if (done.kind === "failed")
     return {
@@ -209,20 +245,20 @@ export async function cycleProfiles(
   const profile = titleText(move.profile ?? "no profile");
   return {
     ok: true,
-    line: `Chrome, ${profile} (${move.kind === "raise" ? `${String(move.windowsInProfile)} windows` : move.kind === "restore" ? "restored" : "new window"}): ${titleText(step.after)}`,
+    line: `${provider.label}, ${profile} (${move.kind === "raise" ? `${String(move.windowsInProfile)} windows` : move.kind === "restore" ? "restored" : "new window"}): ${titleText(step.after)}`,
   };
 }
 
 export async function startProfileCycle(
-  chrome: ChromeController,
+  provider: GroupingProvider,
   stateFolder: string,
   slot: string,
   record: PressRecord,
 ): Promise<void> {
-  const read = await readChrome(chrome, stateFolder, slot);
+  const read = await readGroupingWindows(provider, stateFolder, slot);
   const front =
     read.readable && read.windows.titles.length > 0
-      ? titleProfile(read.windows.titles[0] ?? "")
+      ? (read.windows.groups[0] ?? null)
       : ((await readProfileCycleState(stateFolder, slot))?.profile ?? null);
   record.event("press.profile", { move: "restart", profile: front });
   const landed = read.readable ? read.windows.ids[0] : undefined;
@@ -294,7 +330,9 @@ export async function recordChromeSlotWindow(
     if (slot.apps.includes(chromeApp))
       try {
         await recordLastChromeWindow(
-          slot.profiles ? profileMemoryFolder : memoryFolder,
+          slot.grouping === chromeGroupingProviderName
+            ? profileMemoryFolder
+            : memoryFolder,
           slotId,
           last,
         );
@@ -323,7 +361,7 @@ export async function raiseLastWindow(
   place?: {
     readonly folder: string;
     readonly slot: string;
-    readonly profiles: boolean;
+    readonly grouping: string | undefined;
     readonly memoryFolder: string;
   },
 ): Promise<boolean> {
@@ -331,15 +369,16 @@ export async function raiseLastWindow(
   const showing = reading.readable
     ? reading.windows.filter((entry) => !entry.minimised)
     : [];
+  const hasChromeGrouping = place?.grouping === chromeGroupingProviderName;
   const state =
-    place !== undefined && place.profiles
+    place !== undefined && hasChromeGrouping
       ? await readProfileCycleState(place.folder, place.slot)
       : undefined;
   const recorded =
     place === undefined
       ? undefined
       : await readLastChromeWindow(
-          place.profiles ? place.folder : place.memoryFolder,
+          hasChromeGrouping ? place.folder : place.memoryFolder,
           place.slot,
         );
   const window = pickReturnWindow(showing, recorded, state);

@@ -1,5 +1,7 @@
+import { chromeGroupingProviderName } from "../../src/grouping-provider/rules.ts";
 import { chromeWindowsRead } from "../../src/window-system/chrome-controller.ts";
 import type { ChromeStep } from "../../src/window-system/chrome-controller.ts";
+import { chromeGroupingProvider } from "../../src/window-system/chrome-grouping-provider.ts";
 import type {
   FocusStepResult,
   FrontmostApp,
@@ -367,46 +369,49 @@ export function fakeWindowSystem(world: FakeWorld): WindowSystem {
     bringForward(world, chrome, window);
     return Promise.resolve(stepDone(title));
   };
+  const chromeControl = {
+    showing: () => {
+      const owner = appOf(world, chrome);
+      const minimised = owner.windows.filter((w) => w.minimised).length;
+      return Promise.resolve({
+        running: owner.running,
+        showing: owner.running ? owner.windows.length - minimised : null,
+        minimised: owner.running ? minimised : null,
+      });
+    },
+    readWindows: () => Promise.resolve(chromeWindowsRead(chromeReading(world))),
+    raiseWindow: (id: string, title: string) => focusChrome(id, title, false),
+    restoreWindow: (id: string, title: string) => focusChrome(id, title, true),
+    openProfile: (profile: string): Promise<ChromeStep> => {
+      const existing = showingWindows(world, chrome).find(
+        (item) => item.profile === profile,
+      );
+      if (existing !== undefined) {
+        bringForward(world, chrome, existing);
+        return Promise.resolve({
+          observed: true,
+          done: false,
+          vanished: true,
+          failure: "Chrome could not open a window for that profile",
+        });
+      }
+      const window = addWindow(world, chrome, { tab: newTab, profile });
+      bringForward(world, chrome, window);
+      return Promise.resolve({
+        observed: true,
+        done: true,
+        after: axTitle(world, chrome, window),
+        opened: window.id,
+      });
+    },
+  };
   return {
     frontmost: () => Promise.resolve(frontmost(world)),
     perform: (step) => Promise.resolve(perform(step)),
-    chrome: {
-      showing: () => {
-        const owner = appOf(world, chrome);
-        const minimised = owner.windows.filter((w) => w.minimised).length;
-        return Promise.resolve({
-          running: owner.running,
-          showing: owner.running ? owner.windows.length - minimised : null,
-          minimised: owner.running ? minimised : null,
-        });
-      },
-      readWindows: () =>
-        Promise.resolve(chromeWindowsRead(chromeReading(world))),
-      raiseWindow: (id, title) => focusChrome(id, title, false),
-      restoreWindow: (id, title) => focusChrome(id, title, true),
-      openProfile: (profile) => {
-        const existing = showingWindows(world, chrome).find(
-          (item) => item.profile === profile,
-        );
-        if (existing !== undefined) {
-          bringForward(world, chrome, existing);
-          return Promise.resolve({
-            observed: true,
-            done: false,
-            vanished: true,
-            failure: "Chrome could not open a window for that profile",
-          });
-        }
-        const window = addWindow(world, chrome, { tab: newTab, profile });
-        bringForward(world, chrome, window);
-        return Promise.resolve({
-          observed: true,
-          done: true,
-          after: axTitle(world, chrome, window),
-          opened: window.id,
-        });
-      },
-    },
+    chrome: chromeControl,
+    groupingProviders: new Map([
+      [chromeGroupingProviderName, chromeGroupingProvider(chromeControl)],
+    ]),
   };
 }
 
@@ -419,12 +424,14 @@ export function userOpensDocument(
   tab: string,
   profile?: string,
 ): FakeWindow {
-  const spec = profile === undefined ? { tab } : { tab, profile };
-  const window = addWindow(world, app, spec);
+  const window = addWindow(
+    world,
+    app,
+    profile === undefined ? { tab } : { tab, profile },
+  );
   bringForward(world, app, window);
   return window;
 }
-
 function ownerOfWindow(world: FakeWorld, id: string) {
   for (const [name, app] of world.apps) {
     const window = app.windows.find((item) => item.id === id);
@@ -432,7 +439,6 @@ function ownerOfWindow(world: FakeWorld, id: string) {
   }
   return undefined;
 }
-
 function nextKeyWindow(world: FakeWorld, app: string): void {
   const owner = appOf(world, app);
   const key = owner.windows.find(
@@ -440,7 +446,6 @@ function nextKeyWindow(world: FakeWorld, app: string): void {
   );
   if (key !== undefined) focusWindow(owner, key);
 }
-
 export function userClosesWindow(world: FakeWorld, id: string): void {
   const found = ownerOfWindow(world, id);
   if (found === undefined) return;
@@ -448,14 +453,12 @@ export function userClosesWindow(world: FakeWorld, id: string): void {
   if (isFullScreen(found.window)) world.space = desktopSpace;
   nextKeyWindow(world, found.name);
 }
-
 export function userMinimisesWindow(world: FakeWorld, id: string): void {
   const found = ownerOfWindow(world, id);
   if (found === undefined) return;
   if (!isFullScreen(found.window)) found.window.minimised = true;
   nextKeyWindow(world, found.name);
 }
-
 export function userMakesFullScreen(world: FakeWorld, id: string): void {
   const found = ownerOfWindow(world, id);
   if (
@@ -469,13 +472,11 @@ export function userMakesFullScreen(world: FakeWorld, id: string): void {
   found.window.bounds = fullScreenBounds;
   bringForward(world, found.name, found.window);
 }
-
 export function userSwitchesAway(world: FakeWorld): void {
   world.front = "Finder";
   world.space = desktopSpace;
   moveFullScreenChromeBehind(world);
 }
-
 export function userHides(world: FakeWorld, app: string): void {
   appOf(world, app).hidden = true;
   if (world.front === app) world.front = "Finder";

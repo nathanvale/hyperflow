@@ -1,3 +1,4 @@
+import type { GroupingProvider } from "../grouping-provider/rules.ts";
 import type { WindowCycleOutcome } from "../window-system/rules.ts";
 import {
   cycleMemoryWindow,
@@ -60,11 +61,23 @@ async function windowAfterReopen(windows: WindowSystem): Promise<{
 export type ProfileCycleFolder = {
   readonly folder: string;
   readonly slot: string;
-  readonly profiles: boolean;
+  readonly apps: readonly string[];
+  readonly grouping: string | undefined;
   readonly memoryFolder: string;
 };
 
 const chromeApp = "Google Chrome";
+
+function providerOf(
+  windows: WindowSystem,
+  place: ProfileCycleFolder,
+): GroupingProvider | undefined {
+  if (place.grouping === undefined || place.apps.length !== 1) return undefined;
+  const provider = windows.groupingProviders.get(place.grouping);
+  return provider !== undefined && provider.app === place.apps[0]
+    ? provider
+    : undefined;
+}
 
 function recordCycle(record: PressRecord, cycle: WindowCycleOutcome): void {
   record.event("press.cycle", {
@@ -79,31 +92,28 @@ function recordCycle(record: PressRecord, cycle: WindowCycleOutcome): void {
 }
 
 async function profileStep(
+  provider: GroupingProvider,
   windows: WindowSystem,
   record: PressRecord,
   place: ProfileCycleFolder,
 ): Promise<FocusStepsOutcome> {
-  const moved = await cycleProfiles(
-    windows.chrome,
-    place.folder,
-    place.slot,
-    record,
-  );
+  const moved = await cycleProfiles(provider, place.folder, place.slot, record);
   if (moved.ok)
     return { observed: true, succeeded: true, profileLine: moved.line };
-  if (moved.empty === true) return reopenIntoProfile(windows, record, place);
+  if (moved.empty === true)
+    return reopenIntoProfile(provider, windows, record, place);
   return { observed: moved.observed, succeeded: false, failure: moved.message };
 }
 
-async function reopenIntoProfile(
+async function launchWithProvider(
+  step: WindowSystemStep,
+  provider: GroupingProvider,
   windows: WindowSystem,
   record: PressRecord,
   place: ProfileCycleFolder,
+  reopen: boolean,
 ): Promise<FocusStepsOutcome> {
-  const opened = await windows.perform({
-    kind: "reopen",
-    app: chromeApp,
-  });
+  const opened = await windows.perform(step);
   if (!opened.succeeded)
     return {
       observed: opened.observed,
@@ -111,21 +121,41 @@ async function reopenIntoProfile(
       failure: opened.failure,
     };
   const launched = await profileLaunch(
-    windows.chrome,
+    provider,
     place.folder,
     place.slot,
     record,
   );
-  return launched.ok
-    ? {
-        observed: true,
-        succeeded: true,
-        profileLine: launched.line.replace(
-          "Chrome launched",
-          "Chrome reopened",
-        ),
-      }
-    : { observed: true, succeeded: false, failure: launched.message };
+  if (!launched.ok)
+    return {
+      observed: true,
+      succeeded: false,
+      failure: launched.message,
+      ...(reopen ? {} : { launchMissed: launched.missed === true }),
+    };
+  const profileLine = reopen
+    ? launched.line.replace(
+        `${provider.label} launched`,
+        `${provider.label} reopened`,
+      )
+    : launched.line;
+  return { observed: true, succeeded: true, profileLine };
+}
+
+async function reopenIntoProfile(
+  provider: GroupingProvider,
+  windows: WindowSystem,
+  record: PressRecord,
+  place: ProfileCycleFolder,
+): Promise<FocusStepsOutcome> {
+  return launchWithProvider(
+    { kind: "reopen", app: provider.app },
+    provider,
+    windows,
+    record,
+    place,
+    true,
+  );
 }
 
 async function reopened(
@@ -199,31 +229,12 @@ async function chromeLaunch(
     return (await raiseLastWindow(chrome, record, place))
       ? { observed: true, succeeded: true }
       : undefined;
-  if (!place.profiles) return undefined;
+  const provider = providerOf(windows, place);
+  if (provider === undefined) return undefined;
   if (counted?.running === true && (counted.minimised ?? 0) > 0)
-    return profileStep(windows, record, place);
+    return profileStep(provider, windows, record, place);
   if (counted?.running !== false) return undefined;
-  const opened = await windows.perform(step);
-  if (!opened.succeeded)
-    return {
-      observed: opened.observed,
-      succeeded: false,
-      failure: opened.failure,
-    };
-  const launched = await profileLaunch(
-    chrome,
-    place.folder,
-    place.slot,
-    record,
-  );
-  return launched.ok
-    ? { observed: true, succeeded: true, profileLine: launched.line }
-    : {
-        observed: true,
-        succeeded: false,
-        failure: launched.message,
-        launchMissed: launched.missed === true,
-      };
+  return launchWithProvider(step, provider, windows, record, place, false);
 }
 
 async function plainStep(
@@ -265,20 +276,43 @@ export async function runFocusSteps(
   record: PressRecord,
   place: ProfileCycleFolder,
 ): Promise<FocusStepsOutcome> {
-  const done = await runSteps(steps, windows, record, place);
+  const provider = providerOf(windows, place);
+  const done = await runSteps(steps, windows, record, place, provider);
   const broughtForward = steps.some(
     (step) => step.kind === "activate" || step.kind === "reopen",
   );
-  if (done.succeeded && place.profiles && broughtForward)
-    await startProfileCycle(windows.chrome, place.folder, place.slot, record);
+  if (done.succeeded && provider !== undefined && broughtForward)
+    await startProfileCycle(provider, place.folder, place.slot, record);
   const landed = done.succeeded
     ? done.cycle === undefined
       ? cycleMemoryWindow(done.front?.number, done.front?.window)
       : cycleMemoryWindow(done.cycle.landedNumber, done.cycle.after)
     : undefined;
-  if (!place.profiles && landed !== undefined)
+  if (provider === undefined && landed !== undefined)
     await recordCycleMemory(place.memoryFolder, place.slot, landed);
   return done;
+}
+
+async function runOneStep(
+  step: FocusStep,
+  windows: WindowSystem,
+  record: PressRecord,
+  place: ProfileCycleFolder,
+  provider: GroupingProvider | undefined,
+): Promise<FocusStepsOutcome> {
+  if (step.kind === "keep-window") return frontAfter(windows);
+  if (step.kind === "cycle-profiles")
+    return provider === undefined
+      ? {
+          observed: false,
+          succeeded: false,
+          failure: `grouping provider ${place.grouping ?? ""} does not match ${place.apps.join(", ")}`,
+        }
+      : profileStep(provider, windows, record, place);
+  return (
+    (await chromeLaunch(step, windows, record, place)) ??
+    (await plainStep(step, windows, record))
+  );
 }
 
 async function runSteps(
@@ -286,16 +320,12 @@ async function runSteps(
   windows: WindowSystem,
   record: PressRecord,
   place: ProfileCycleFolder,
+  provider: GroupingProvider | undefined,
 ): Promise<FocusStepsOutcome> {
   let cycle: WindowCycleOutcome | undefined;
   let profileLine: string | undefined;
   for (const step of steps) {
-    if (step.kind === "keep-window") return frontAfter(windows);
-    const done =
-      step.kind === "cycle-profiles"
-        ? await profileStep(windows, record, place)
-        : ((await chromeLaunch(step, windows, record, place)) ??
-          (await plainStep(step, windows, record)));
+    const done = await runOneStep(step, windows, record, place, provider);
     if (!done.succeeded || done.front !== undefined) return done;
     cycle = done.cycle ?? cycle;
     profileLine = done.profileLine ?? profileLine;

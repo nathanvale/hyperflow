@@ -80,10 +80,10 @@ and says to set `$HOME` or both variables to absolute paths.
 
 ### Chrome profiles
 
-A slot that holds only Google Chrome can opt in to a profile cycle:
+A slot that holds only Google Chrome can opt in to a profile cycle with `"grouping": "chrome-profiles"` (the older `"profiles": true` is still accepted):
 
 ```json
-{ "workspaces": { "3": { "apps": ["Google Chrome"], "profiles": true } } }
+{ "workspaces": { "3": { "apps": ["Google Chrome"], "grouping": "chrome-profiles" } } }
 ```
 
 Repeated presses then visit every open window of the current profile, then the

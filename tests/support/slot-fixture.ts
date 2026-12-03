@@ -63,6 +63,7 @@ export type SlotFixture = {
 type ResultFields = {
   readonly exitCode: number;
   readonly causeCode: string;
+  readonly message: string;
   readonly data: unknown;
   readonly superseded?: readonly string[];
 };
@@ -194,7 +195,7 @@ exit ${String(exitCode)}
       const ran = await run(argv);
       if (ran.kind !== "envelope")
         throw new Error(`Expected an envelope, got ${ran.kind}.`);
-      return ran.envelope.result;
+      return { ...ran.envelope.result, message: ran.envelope.message };
     };
   };
 
