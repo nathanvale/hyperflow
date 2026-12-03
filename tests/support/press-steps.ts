@@ -5,6 +5,7 @@ import {
   axWindows,
   chrome,
   fakeWorld,
+  isFullScreen,
   userClosesWindow,
   userHidesChrome,
   userMakesFullScreen,
@@ -84,7 +85,7 @@ function windowAt(world: FakeWorld, at: number) {
 export type TwoFullScreenWindows = "allowed" | "left out";
 
 function hasFullScreenWindow(world: FakeWorld): boolean {
-  return appOf(world, chrome).windows.some((window) => window.space > 1);
+  return appOf(world, chrome).windows.some(isFullScreen);
 }
 
 type ActContext = {

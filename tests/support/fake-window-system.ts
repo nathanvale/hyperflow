@@ -291,7 +291,7 @@ function restoreFinder(world: FakeWorld): FocusStepResult {
   return done;
 }
 
-const isFullScreen = (w: FakeWindow) => w.space >= fullScreenSpaces;
+export const isFullScreen = (w: FakeWindow) => w.space >= fullScreenSpaces;
 
 function frontmost(world: FakeWorld): FrontmostApp {
   const first = axWindows(world, world.front)[0];

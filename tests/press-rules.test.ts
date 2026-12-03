@@ -225,3 +225,47 @@ test("leaving a full-screen window by a slot press keeps BringsYouBackToTheWindo
     desk.dispose();
   }
 });
+
+test("after an unseen switch-away with a normal window on another desktop Space, return rules are still judged", async () => {
+  const world = fakeWorld({
+    front: "Finder",
+    space: 1,
+    chromeProfiles: ["Work", "Personal"],
+    apps: {
+      [chrome]: {
+        windows: [
+          { tab: "Monash", profile: "Work", space: 2 },
+          { tab: "Docs", profile: "Personal", space: 2 },
+        ],
+      },
+    },
+  });
+  const [, second] = appOf(world, chrome).windows;
+  if (second === undefined) throw new Error("Expected two Chrome windows.");
+  const desk = fakeDesk(world);
+  const memory = freshMemory();
+  try {
+    await pressAndJudge(desk, memory);
+    await pressAndJudge(desk, memory);
+    userActs(desk.world, memory, { kind: "switch-away" });
+    const unseenMoveBeforePress = memory.unseenMove;
+    const judged = await pressAndJudge(desk, memory);
+    const landed = seeDesk(desk.world).landed;
+    expect({
+      unseenMoveBeforePress,
+      causeCode: judged.result.causeCode,
+      broken: judged.broken,
+      landed:
+        landed === null ? null : { id: landed.id, profile: landed.profile },
+      unseenMove: memory.unseenMove,
+    }).toEqual({
+      unseenMoveBeforePress: false,
+      causeCode: "SUCCESS_COMPLETED",
+      broken: [],
+      landed: { id: second.id, profile: second.profile },
+      unseenMove: false,
+    });
+  } finally {
+    desk.dispose();
+  }
+});
