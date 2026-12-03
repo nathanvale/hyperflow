@@ -1,21 +1,25 @@
-import { join } from "node:path";
 import { contractFor } from "agent-cli-kernel";
 import { diagnosticsAddon } from "agent-cli-kernel/addons/diagnostics";
 import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { stateAddon } from "agent-cli-kernel/addons/state";
 import { causes } from "./commands/causes.ts";
-import type { ProgramSetup } from "./window-system/program-runner.ts";
-import type { SlotMapFolders } from "./slot/slot-map-file.ts";
-import { realPressWindowSystem } from "./window-system/window-system.ts";
-import type { PressWindowSystem } from "./window-system/window-system.ts";
+import { pressList } from "./commands/press-list.ts";
 import { slotFocus } from "./commands/slot-focus.ts";
 import { slotList } from "./commands/slot-list.ts";
 import { slotPending } from "./commands/slot-pending.ts";
-import { pressList } from "./commands/press-list.ts";
 import { slotPlan } from "./commands/slot-plan.ts";
+import { readStorage } from "./commands/storage.ts";
+import type { SlotMapFolders } from "./slot/slot-map-file.ts";
+import { storagePathsFrom } from "./storage/rules.ts";
+import type { ProgramSetup } from "./window-system/program-runner.ts";
+import { realPressWindowSystem } from "./window-system/window-system.ts";
+import type { PressWindowSystem } from "./window-system/window-system.ts";
 
-export type HyperflowFolders = SlotMapFolders & {
+export type HyperflowFolders = {
+  readonly configHome: string;
   readonly stateHome: string;
+  readonly home: string | undefined;
+  readonly groupingProviders?: ReadonlyMap<string, string>;
   readonly osascript: string | undefined;
   readonly open: string | undefined;
   readonly programTimeoutMilliseconds: number;
@@ -26,8 +30,16 @@ export function hyperflowCli(
   folders: HyperflowFolders,
   windowSystemFor?: PressWindowSystem,
 ) {
+  const storage = storagePathsFrom(folders);
+  const slotMapFolders: SlotMapFolders = {
+    config: storage.config,
+    workProfileSelector: storage.workProfileSelector,
+    ...(folders.groupingProviders === undefined
+      ? {}
+      : { groupingProviders: folders.groupingProviders }),
+  };
   const state = stateAddon({
-    root: join(folders.stateHome, "hyperflow"),
+    root: storage.state.current,
     report: "hyperflow.slot-pending",
   });
   const programs = (): ProgramSetup => {
@@ -46,20 +58,17 @@ export function hyperflowCli(
     cli: "hyperflow",
     commands: [
       slotFocus(
-        folders,
+        slotMapFolders,
         windowSystem,
         state,
-        join(folders.stateHome, "hyperflow", "profile-cycle"),
-        join(folders.stateHome, "hyperflow", "cycle-memory"),
+        storage.profileCycle,
+        storage.cycleMemory,
       ),
-      slotPlan(
-        folders,
-        windowSystem,
-        join(folders.stateHome, "hyperflow", "cycle-memory"),
-      ),
-      slotList(folders),
+      slotPlan(slotMapFolders, windowSystem, storage.cycleMemory),
+      slotList(slotMapFolders),
       slotPending(state),
-      pressList(folders.stateHome),
+      pressList(storage.pressRecords),
+      readStorage(storage),
     ],
     causes,
     state: state.descriptor,

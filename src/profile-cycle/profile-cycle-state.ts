@@ -1,4 +1,6 @@
 import { readSlotMemory, recordSlotFile } from "../shared/cycle-memory.ts";
+import type { CycleMemoryPath } from "../shared/cycle-memory.ts";
+import type { LegacyPathRecord } from "../storage/rules.ts";
 import type { LastChromeWindow, ProfileCycleState } from "./rules.ts";
 
 function textOrNull(value: unknown): string | null | undefined {
@@ -25,10 +27,11 @@ function stringMapOf(value: unknown): Record<string, string> {
 }
 
 export async function readProfileCycleState(
-  folder: string,
+  folder: CycleMemoryPath,
   slot: string,
+  onLegacy?: LegacyPathRecord,
 ): Promise<ProfileCycleState | undefined> {
-  const parsed = await readSlotMemory(folder, slot);
+  const parsed = await readSlotMemory(folder, slot, onLegacy);
   if (parsed === undefined) return undefined;
   const profile: unknown = Reflect.get(parsed, "profile");
   const presses: unknown = Reflect.get(parsed, "presses");
@@ -56,21 +59,23 @@ export async function readProfileCycleState(
 }
 
 export async function readLastChromeWindow(
-  folder: string,
+  folder: CycleMemoryPath,
   slot: string,
+  onLegacy?: LegacyPathRecord,
 ): Promise<LastChromeWindow | undefined> {
-  const parsed = await readSlotMemory(folder, slot);
+  const parsed = await readSlotMemory(folder, slot, onLegacy);
   return parsed === undefined
     ? undefined
     : lastChromeWindowOf(Reflect.get(parsed, "lastWindow"));
 }
 
 export async function recordLastChromeWindow(
-  folder: string,
+  folder: CycleMemoryPath,
   slot: string,
   lastWindow: LastChromeWindow,
+  onLegacy?: LegacyPathRecord,
 ): Promise<void> {
-  const earlier = (await readSlotMemory(folder, slot)) ?? {};
+  const earlier = (await readSlotMemory(folder, slot, onLegacy)) ?? {};
   await recordSlotFile(
     folder,
     slot,
@@ -79,11 +84,12 @@ export async function recordLastChromeWindow(
 }
 
 export async function recordProfileCycleState(
-  folder: string,
+  folder: CycleMemoryPath,
   slot: string,
   memory: ProfileCycleState,
+  onLegacy?: LegacyPathRecord,
 ): Promise<void> {
-  const earlier = await readProfileCycleState(folder, slot);
+  const earlier = await readProfileCycleState(folder, slot, onLegacy);
   const kept = {
     ...memory,
     windowProfiles: memory.windowProfiles ?? earlier?.windowProfiles ?? {},

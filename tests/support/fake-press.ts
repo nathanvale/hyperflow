@@ -1,10 +1,4 @@
-import {
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { runInProcess } from "agent-cli-kernel";
 import { groupingProviderApps } from "../../src/grouping-provider/rules.ts";
@@ -12,7 +6,7 @@ import type { GroupingProvider } from "../../src/grouping-provider/rules.ts";
 import { hyperflowCli } from "../../src/commands.ts";
 import { fakeWindowSystem } from "./fake-window-system.ts";
 import type { FakeWorld } from "./fake-window-system.ts";
-import { testFolder } from "./test-folder.ts";
+import { homeSlotMap } from "./slot-fixture.ts";
 
 export type FakePressResult = {
   readonly exitCode: number;
@@ -38,13 +32,8 @@ export function fakeDesk(
   workspaces: Readonly<Record<string, unknown>> = profileSlot,
   extraProviders: readonly (readonly [string, GroupingProvider])[] = [],
 ): FakeDesk {
-  const root = testFolder("hyperflow-fake-");
-  const home = join(root, "home");
-  const configHome = join(home, ".config");
-  const stateHome = join(home, ".local", "state");
-  mkdirSync(join(configHome, "hyperflow"), { recursive: true });
-  writeFileSync(
-    join(configHome, "hyperflow", "workspaces.json"),
+  const { root, home, configHome, stateHome } = homeSlotMap(
+    "hyperflow-fake-",
     JSON.stringify({ workspaces }),
   );
   const groupingProviders = new Map<string, string>([

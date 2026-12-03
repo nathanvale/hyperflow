@@ -4,9 +4,11 @@ import {
   cycleMemoryWindow,
   recordCycleMemory,
 } from "../shared/cycle-memory.ts";
+import type { CycleMemoryPath } from "../shared/cycle-memory.ts";
 import { pressLine } from "../press/press-line.ts";
 import type { FrontmostAfterPress } from "../press/press-line.ts";
 import type { PressRecord } from "../shared/press-record.ts";
+import type { LegacyPathRecord } from "../storage/rules.ts";
 import { profileLaunch } from "./profile-launch.ts";
 import {
   cycleProfiles,
@@ -59,11 +61,12 @@ async function windowAfterReopen(windows: WindowSystem): Promise<{
 }
 
 export type ProfileCycleFolder = {
-  readonly folder: string;
+  readonly folder: CycleMemoryPath;
   readonly slot: string;
   readonly apps: readonly string[];
   readonly grouping: string | undefined;
-  readonly memoryFolder: string;
+  readonly memoryFolder: CycleMemoryPath;
+  readonly onLegacy?: LegacyPathRecord;
 };
 
 const chromeApp = "Google Chrome";
@@ -97,7 +100,13 @@ async function profileStep(
   record: PressRecord,
   place: ProfileCycleFolder,
 ): Promise<FocusStepsOutcome> {
-  const moved = await cycleProfiles(provider, place.folder, place.slot, record);
+  const moved = await cycleProfiles(
+    provider,
+    place.folder,
+    place.slot,
+    record,
+    place.onLegacy,
+  );
   if (moved.ok)
     return { observed: true, succeeded: true, profileLine: moved.line };
   if (moved.empty === true)
@@ -125,6 +134,7 @@ async function launchWithProvider(
     place.folder,
     place.slot,
     record,
+    place.onLegacy,
   );
   if (!launched.ok)
     return {
@@ -282,14 +292,25 @@ export async function runFocusSteps(
     (step) => step.kind === "activate" || step.kind === "reopen",
   );
   if (done.succeeded && provider !== undefined && broughtForward)
-    await startProfileCycle(provider, place.folder, place.slot, record);
+    await startProfileCycle(
+      provider,
+      place.folder,
+      place.slot,
+      record,
+      place.onLegacy,
+    );
   const landed = done.succeeded
     ? done.cycle === undefined
       ? cycleMemoryWindow(done.front?.number, done.front?.window)
       : cycleMemoryWindow(done.cycle.landedNumber, done.cycle.after)
     : undefined;
   if (provider === undefined && landed !== undefined)
-    await recordCycleMemory(place.memoryFolder, place.slot, landed);
+    await recordCycleMemory(
+      place.memoryFolder,
+      place.slot,
+      landed,
+      place.onLegacy,
+    );
   return done;
 }
 

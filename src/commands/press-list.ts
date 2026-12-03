@@ -8,10 +8,6 @@ import type { PressSummary } from "../press/press-summary.ts";
 const identity = "hyperflow.slot-presses" as const;
 const recordBytes = 1_000_000;
 
-function pressRecordFolder(stateHome: string): string {
-  return join(stateHome, "my-agent-dojo", "hyperflow", "diagnostics");
-}
-
 async function pressesIn(folder: string): Promise<readonly PressSummary[]> {
   const names = await readdir(folder).catch(() => []);
   const summaries = await Promise.all(
@@ -31,7 +27,7 @@ async function pressesIn(folder: string): Promise<readonly PressSummary[]> {
     .sort((a, b) => (a.time < b.time ? 1 : a.time > b.time ? -1 : 0));
 }
 
-export function pressList(stateHome: string) {
+export function pressList(pressRecords: string) {
   return command({
     identity,
     route: ["slot", "presses"],
@@ -52,13 +48,13 @@ export function pressList(stateHome: string) {
     },
     capabilities: {},
     run: async (input, context) => {
-      const folder = pressRecordFolder(stateHome);
-      const presses = (await pressesIn(folder)).slice(0, input["--last"] ?? 10);
+      const limit = input["--last"] ?? 10;
+      const presses = (await pressesIn(pressRecords)).slice(0, limit);
       return context.result(
         { commandIdentity: identity, causeCode: succeededUnchanged },
         {
-          message: `${String(presses.length)} presses in ${folder}.`,
-          data: { folder, presses: [...presses] },
+          message: `${String(presses.length)} presses in ${pressRecords}.`,
+          data: { folder: pressRecords, presses: [...presses] },
           effects: nothingChanged,
         },
       );

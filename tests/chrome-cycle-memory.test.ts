@@ -349,7 +349,12 @@ test("leaving full-screen Chrome via a shared non-profile slot still returns to 
 test("pressing another slot still activates it and records a diagnostic when the Chrome slot folder is unwritable", async () => {
   const setup = chromeWithFullScreen();
   const desk = fakeDesk(setup.world, fullScreenSlots);
-  const profileFolder = join(desk.stateHome, "hyperflow", "profile-cycle");
+  const profileFolder = join(
+    desk.stateHome,
+    "nathanvale",
+    "hyperflow",
+    "profile-cycle",
+  );
   mkdirSync(profileFolder, { recursive: true });
   chmodSync(profileFolder, 0o500);
   try {
@@ -390,63 +395,75 @@ const returnStep: fc.Arbitrary<ReturnStep> = fc.oneof(
   { arbitrary: fc.constant({ kind: "leave-and-return" as const }), weight: 3 },
 );
 
-test("leaving Chrome for another slot and returning lands on the window you left, full screen or normal", async () => {
-  await fc.assert(
-    fc.asyncProperty(
-      fc.integer({ min: 1, max: 3 }),
-      fc.array(returnStep, { minLength: 1, maxLength: 12 }),
-      async (normalCount, steps) => {
-        const profiles = ["Work", "Personal", "Club"];
-        const world = fakeWorld({
-          front: chrome,
-          space: 1,
-          chromeProfiles: profiles,
-          apps: {
-            [chrome]: {
-              windows: [
-                ...Array.from({ length: normalCount }, (_, at) => ({
-                  tab: `Normal ${String(at + 1)}`,
-                  profile: profiles[at % profiles.length] ?? "Work",
-                  space: 1,
-                })),
-                { tab: "Full Screen", profile: "Personal", space: 1 },
-              ],
+const returnPropertyRuns = 40;
+const measuredMaxMillisecondsPerRun = 60;
+const hostedLoadHeadroomMultiplier = 10;
+const returnPropertyTimeoutMilliseconds =
+  returnPropertyRuns *
+  measuredMaxMillisecondsPerRun *
+  hostedLoadHeadroomMultiplier;
+
+test(
+  "leaving Chrome for another slot and returning lands on the window you left, full screen or normal",
+  async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.integer({ min: 1, max: 3 }),
+        fc.array(returnStep, { minLength: 1, maxLength: 12 }),
+        async (normalCount, steps) => {
+          const profiles = ["Work", "Personal", "Club"];
+          const world = fakeWorld({
+            front: chrome,
+            space: 1,
+            chromeProfiles: profiles,
+            apps: {
+              [chrome]: {
+                windows: [
+                  ...Array.from({ length: normalCount }, (_, at) => ({
+                    tab: `Normal ${String(at + 1)}`,
+                    profile: profiles[at % profiles.length] ?? "Work",
+                    space: 1,
+                  })),
+                  { tab: "Full Screen", profile: "Personal", space: 1 },
+                ],
+              },
+              Claude: { windows: [{ tab: "Chat", space: 1 }] },
             },
-            Claude: { windows: [{ tab: "Chat", space: 1 }] },
-          },
-        });
-        const windows = appOf(world, chrome).windows;
-        const fullScreen = windows.at(-1);
-        const firstNormal = windows[0];
-        if (fullScreen === undefined || firstNormal === undefined)
-          throw new Error("Expected Chrome windows.");
-        userMakesFullScreen(world, fullScreen.id);
-        userBringsForward(world, firstNormal.id);
-        const desk = fakeDesk(world, fullScreenSlots);
-        const sequence: readonly ReturnStep[] = [
-          ...steps,
-          { kind: "leave-and-return" },
-        ];
-        try {
-          for (const step of sequence) {
-            if (step.kind === "press-chrome") {
-              await desk.press("3");
-            } else if (step.kind === "focus") {
-              const all = appOf(world, chrome).windows;
-              const target = all[step.window % all.length];
-              if (target !== undefined) userBringsForward(world, target.id);
-            } else {
-              const before = chromeLanded(desk);
-              await desk.press("4");
-              await desk.press("3");
-              expect(chromeLanded(desk)).toEqual(before);
+          });
+          const windows = appOf(world, chrome).windows;
+          const fullScreen = windows.at(-1);
+          const firstNormal = windows[0];
+          if (fullScreen === undefined || firstNormal === undefined)
+            throw new Error("Expected Chrome windows.");
+          userMakesFullScreen(world, fullScreen.id);
+          userBringsForward(world, firstNormal.id);
+          const desk = fakeDesk(world, fullScreenSlots);
+          const sequence: readonly ReturnStep[] = [
+            ...steps,
+            { kind: "leave-and-return" },
+          ];
+          try {
+            for (const step of sequence) {
+              if (step.kind === "press-chrome") {
+                await desk.press("3");
+              } else if (step.kind === "focus") {
+                const all = appOf(world, chrome).windows;
+                const target = all[step.window % all.length];
+                if (target !== undefined) userBringsForward(world, target.id);
+              } else {
+                const before = chromeLanded(desk);
+                await desk.press("4");
+                await desk.press("3");
+                expect(chromeLanded(desk)).toEqual(before);
+              }
             }
+          } finally {
+            desk.dispose();
           }
-        } finally {
-          desk.dispose();
-        }
-      },
-    ),
-    { numRuns: 40 },
-  );
-});
+        },
+      ),
+      { numRuns: returnPropertyRuns },
+    );
+  },
+  returnPropertyTimeoutMilliseconds,
+);

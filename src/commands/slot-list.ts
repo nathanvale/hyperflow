@@ -6,6 +6,7 @@ import {
   stationWords,
   succeededUnchanged,
 } from "./causes.ts";
+import { legacyPathRecord } from "../shared/press-record.ts";
 import { readSlotMap } from "../slot/slot-map-file.ts";
 import type { SlotMapFolders } from "../slot/slot-map-file.ts";
 
@@ -17,7 +18,7 @@ export function slotList(folders: SlotMapFolders) {
     route: ["slot", "list"],
     summary: "List the slots in the slot map that this machine uses.",
     input: noInput,
-    capabilities: {},
+    capabilities: { diagnostics: true },
     stations: [
       station(causes, {
         ...stationWords,
@@ -45,7 +46,10 @@ export function slotList(folders: SlotMapFolders) {
       }),
     ],
     run: async (_input, context) => {
-      const loaded = await readSlotMap(folders);
+      const loaded = await readSlotMap(
+        folders,
+        legacyPathRecord(context.diagnostics),
+      );
       if (!loaded.ok)
         return context.result(
           {

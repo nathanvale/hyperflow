@@ -128,7 +128,10 @@ test("an unknown slot is refused and points at slot list", async () => {
 
 test("an empty slot map file is refused", async () => {
   const fixture = fixtureWith({ slots: {} });
-  writeFileSync(join(fixture.configHome, "hyperflow", "workspaces.json"), "");
+  writeFileSync(
+    join(fixture.configHome, "nathanvale", "hyperflow", "workspaces.json"),
+    "",
+  );
   expect(await fixture.run(["slot", "focus", "1"])).toMatchObject({
     causeCode: "DOMAIN_HYPERFLOW_CONFIG_UNUSABLE",
   });
@@ -145,7 +148,7 @@ test("a slot map with no apps for a slot is refused", async () => {
 
 test("the work profile selects its own slot map, and a bad selector is ignored", async () => {
   const fixture = fixtureWith({ slots: { "1": ["Base App"] } });
-  const folder = join(fixture.configHome, "hyperflow");
+  const folder = join(fixture.configHome, "nathanvale", "hyperflow");
   writeFileSync(
     join(folder, "workspaces.acme.json"),
     JSON.stringify({ workspaces: { "1": { apps: ["Work App"] } } }),
@@ -217,8 +220,11 @@ test("a step that outlasts its time limit is not confirmed, and the next press c
 
 test("a state folder that cannot take a change is refused", async () => {
   const fixture = fixtureWith({ slots: { "3": ["Google Chrome"] } });
-  mkdirSync(join(fixture.stateHome), { recursive: true });
-  writeFileSync(join(fixture.stateHome, "hyperflow"), "not a folder");
+  mkdirSync(join(fixture.stateHome, "nathanvale"), { recursive: true });
+  writeFileSync(
+    join(fixture.stateHome, "nathanvale", "hyperflow"),
+    "not a folder",
+  );
   expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
     causeCode: "DOMAIN_HYPERFLOW_SLOT_UNAVAILABLE",
   });
@@ -269,7 +275,10 @@ test("slot plan refuses an unknown slot and a broken slot map", async () => {
   expect(await fixture.run(["slot", "plan", "Z"])).toMatchObject({
     causeCode: "DOMAIN_HYPERFLOW_UNKNOWN_SLOT",
   });
-  writeFileSync(join(fixture.configHome, "hyperflow", "workspaces.json"), "{");
+  writeFileSync(
+    join(fixture.configHome, "nathanvale", "hyperflow", "workspaces.json"),
+    "{",
+  );
   expect(await fixture.run(["slot", "plan", "3"])).toMatchObject({
     causeCode: "DOMAIN_HYPERFLOW_CONFIG_UNUSABLE",
   });
@@ -278,7 +287,7 @@ test("slot plan refuses an unknown slot and a broken slot map", async () => {
 test("runtime state goes under the state home, never /tmp", async () => {
   const fixture = fixtureWith({ slots: { "3": ["Google Chrome"] } });
   await fixture.run(["slot", "focus", "3"]);
-  const entries = new Bun.Glob("hyperflow/**").scanSync({
+  const entries = new Bun.Glob("nathanvale/hyperflow/**").scanSync({
     cwd: fixture.stateHome,
     dot: true,
   });

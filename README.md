@@ -32,7 +32,7 @@ environment.
 There is no remembered "current slot". The frontmost app is the truth, so the
 old `/tmp/hyperflow-current-workspace.txt` is gone. Each one-app slot does
 remember the window a press last landed on (cycle memory), in
-`$XDG_STATE_HOME/hyperflow/cycle-memory/<slot>.json`. The window is known by
+`$XDG_STATE_HOME/nathanvale/hyperflow/cycle-memory/<slot>.json`. The window is known by
 its macOS window number, found by matching the app's process id and the
 window's position and size in the system window list (public
 `CGWindowListCopyWindowInfo`, which needs no Screen Recording permission for
@@ -49,8 +49,8 @@ slot map. `slot pending` lists presses that never finished.
 
 ## Config
 
-The slot map is `$XDG_CONFIG_HOME/hyperflow/workspaces.json`, default
-`~/.config/hyperflow/workspaces.json`. The file keeps its old shape, so the
+The slot map is `$XDG_CONFIG_HOME/nathanvale/hyperflow/workspaces.json`, default
+`~/.config/nathanvale/hyperflow/workspaces.json`. The file keeps its old shape, so the
 existing file works unchanged:
 
 ```json
@@ -132,7 +132,7 @@ group. The press record holds the Chrome version. Profile names are never
 stored in this repository.
 
 Counting which windows of a profile were visited needs a little state: one file
-per slot in `$XDG_STATE_HOME/hyperflow/profile-cycle/`, holding the profile, the
+per slot in `$XDG_STATE_HOME/nathanvale/hyperflow/profile-cycle/`, holding the profile, the
 windows visited in it, and the window a press last landed on (its Chrome window
 id, with the time). There is no time limit: slow presses still move on. The
 count restarts when a press finds Chrome not in front (another app was used, or
@@ -157,8 +157,8 @@ of failing; only a second miss in a row fails the press.
 
 ## State
 
-Runtime state lives in `$XDG_STATE_HOME/hyperflow` (default
-`~/.local/state/hyperflow`). It is the kernel state add-on's journal: each press
+Runtime state lives in `$XDG_STATE_HOME/nathanvale/hyperflow` (default
+`~/.local/state/nathanvale/hyperflow`). It is the kernel state add-on's journal: each press
 is a transaction scoped to its slot. A press whose program hangs past its
 5 second limit leaves an unfinished case in `slot pending`. The next press of
 that slot supersedes it, because opening or cycling a window is safe to repeat.
@@ -167,7 +167,8 @@ A second press while the first still runs is refused as held.
 ## Press records
 
 Each press writes a press record through the kernel diagnostics add-on. The
-add-on owns the place and the format: one private file for each run, at
+add-on fixes the place and the format (outside HyperFlow's `nathanvale/hyperflow`
+namespace): one private file for each run, at
 `$XDG_STATE_HOME/my-agent-dojo/hyperflow/diagnostics/<run id>.jsonl`, one JSON
 line for each event, with the oldest files pruned when the folder is full.
 
@@ -184,7 +185,9 @@ A press that is killed mid-way keeps the lines it already wrote, so a hang
 shows its last program with no `press.result`.
 
 `hyperflow slot presses --last 10` shows the latest press records, newest
-first, with the same fields.
+first, with the same fields. `hyperflow storage show` lists HyperFlow's config
+and state folders (including the kernel-fixed press records folder) and whether
+each exists.
 
 The "after" title is the title of the window the press raised, so a press does not wait for the window title to settle.
 

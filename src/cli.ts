@@ -1,27 +1,20 @@
-import { isAbsolute } from "node:path";
 import { runProcess } from "agent-cli-kernel";
-import { xdgBaseFolder } from "agent-cli-kernel/xdg-base";
 import { hyperflowCli } from "./commands.ts";
+import { storagePaths } from "./storage/rules.ts";
 
-const home =
-  process.env.HOME !== undefined && isAbsolute(process.env.HOME)
-    ? process.env.HOME
-    : undefined;
-const configHome = xdgBaseFolder(process.env, "config");
-const stateHome = xdgBaseFolder(process.env, "state");
-
+const storage = storagePaths(process.env);
 const osascript = Bun.which("osascript") ?? undefined;
 const open = Bun.which("open") ?? undefined;
 
-if (configHome === undefined || stateHome === undefined)
+if (storage === undefined)
   throw new Error(
     "Set HOME to an absolute path, or set both XDG_CONFIG_HOME and XDG_STATE_HOME to absolute paths.",
   );
 
 const { contract, setup } = hyperflowCli({
-  home,
-  configHome,
-  stateHome,
+  home: storage.home,
+  configHome: storage.configHome,
+  stateHome: storage.stateHome,
   osascript,
   open,
   programTimeoutMilliseconds: 3_000,

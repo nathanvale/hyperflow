@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { makeFakePrograms } from "./support/slot-fixture.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 const cli = join(import.meta.dir, "../src/cli.ts");
@@ -43,8 +44,11 @@ function slotMap(app: string): string {
 }
 
 function putSlotMap(configHome: string, name: string, app: string) {
-  mkdirSync(join(configHome, "hyperflow"), { recursive: true });
-  writeFileSync(join(configHome, "hyperflow", name), slotMap(app));
+  mkdirSync(join(configHome, "nathanvale", "hyperflow"), { recursive: true });
+  writeFileSync(
+    join(configHome, "nathanvale", "hyperflow", name),
+    slotMap(app),
+  );
 }
 
 function expectSource(ran: Run, source: string) {
@@ -78,7 +82,10 @@ test("an absolute XDG_CONFIG_HOME wins over the folder under HOME", () => {
       "list",
       "--json",
     );
-    expectSource(ran, join(root, "xdg", "hyperflow", "workspaces.json"));
+    expectSource(
+      ran,
+      join(root, "xdg", "nathanvale", "hyperflow", "workspaces.json"),
+    );
   });
 });
 
@@ -104,7 +111,14 @@ test.each([
       );
       expectSource(
         ran,
-        join(root, "home", ".config", "hyperflow", "workspaces.json"),
+        join(
+          root,
+          "home",
+          ".config",
+          "nathanvale",
+          "hyperflow",
+          "workspaces.json",
+        ),
       );
     });
   },
@@ -129,7 +143,10 @@ test("a relative HOME is never used to find the work profile", () => {
       "list",
       "--json",
     );
-    expectSource(ran, join(configHome, "hyperflow", "workspaces.json"));
+    expectSource(
+      ran,
+      join(configHome, "nathanvale", "hyperflow", "workspaces.json"),
+    );
   });
 });
 
@@ -146,7 +163,10 @@ test("an unset HOME still runs when both XDG folders are absolute", () => {
       "list",
       "--json",
     );
-    expectSource(ran, join(root, "xdg", "hyperflow", "workspaces.json"));
+    expectSource(
+      ran,
+      join(root, "xdg", "nathanvale", "hyperflow", "workspaces.json"),
+    );
   });
 });
 
@@ -160,15 +180,10 @@ test("with no usable HOME or XDG folders the CLI says how to repair it", () => {
 });
 
 function pressFixture(root: string): string {
-  const bin = join(root, "bin");
-  mkdirSync(bin, { recursive: true });
-  writeFileSync(
-    join(bin, "osascript"),
-    `#!/bin/sh\necho '{"name":"Finder","window":null,"modifiers":[]}'\n`,
-  );
-  writeFileSync(join(bin, "open"), "#!/bin/sh\nexit 0\n");
-  chmodSync(join(bin, "osascript"), 0o755);
-  chmodSync(join(bin, "open"), 0o755);
+  const { bin } = makeFakePrograms(join(root, "bin"), {
+    frontmost: "Finder",
+    noWindow: true,
+  });
   putSlotMap(join(root, "home", ".config"), "workspaces.json", "Some App");
   return bin;
 }
@@ -192,16 +207,17 @@ test("a press creates its state folder private and namespaced, leaving an existi
     );
     expect(ran.exitCode).toBe(0);
     expect(modeOf(base)).toBe(0o755);
-    const created = join(base, "nested", "state", "hyperflow");
+    const created = join(base, "nested", "state", "nathanvale", "hyperflow");
     for (const folder of [
       join(base, "nested"),
       join(base, "nested", "state"),
+      join(base, "nested", "state", "nathanvale"),
       created,
     ])
       expect(modeOf(folder)).toBe(0o700);
     expect(readdirSync(join(base, "nested", "state")).sort()).toEqual([
-      "hyperflow",
       "my-agent-dojo",
+      "nathanvale",
     ]);
     expect(modeOf(join(base, "nested", "state", "my-agent-dojo"))).toBe(0o700);
   });
@@ -222,7 +238,17 @@ test.each([
     );
     expect(ran.exitCode).toBe(0);
     expect(
-      existsSync(join(root, "home", ".local", "state", "hyperflow", "format")),
+      existsSync(
+        join(
+          root,
+          "home",
+          ".local",
+          "state",
+          "nathanvale",
+          "hyperflow",
+          "format",
+        ),
+      ),
     ).toBe(true);
     expect(existsSync(join(root, "relative-state"))).toBe(false);
   });
@@ -243,8 +269,8 @@ test("a press writes nothing outside the state folder, and never to the shared t
     expect(readdirSync(root).sort()).toEqual(before);
     expect(readdirSync(join(root, "home", ".local"))).toEqual(["state"]);
     expect(readdirSync(join(root, "home", ".local", "state")).sort()).toEqual([
-      "hyperflow",
       "my-agent-dojo",
+      "nathanvale",
     ]);
   });
 });
