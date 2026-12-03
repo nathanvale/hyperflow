@@ -1,53 +1,21 @@
 import { afterAll, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { runInProcess } from "agent-cli-kernel";
 import { hyperflowCli } from "../src/commands.ts";
 import { readStorageSetting } from "../src/storage/rules.ts";
-import { makeSlotFixture } from "./support/slot-fixture.ts";
-import type { SlotFixture } from "./support/slot-fixture.ts";
+import {
+  makePressUsageFixtures,
+  seedUsage,
+  usageFolderOf,
+} from "./support/press-usage.ts";
 import { testFolder } from "./support/test-folder.ts";
 
-const fixtures: SlotFixture[] = [];
+const { fixtureWith, dispose } = makePressUsageFixtures();
 
 afterAll(() => {
-  for (const fixture of fixtures) fixture.dispose();
+  dispose();
 });
-
-function fixtureWith(options: Parameters<typeof makeSlotFixture>[0] = {}) {
-  const fixture = makeSlotFixture({
-    slots: { "3": ["Google Chrome"], "4": ["Claude"] },
-    frontmost: "Ghostty",
-    clock: () => Date.parse("2026-12-03T12:00:00.000Z"),
-    ...options,
-  });
-  fixtures.push(fixture);
-  return fixture;
-}
-
-type RawSummary = {
-  readonly time: string;
-  readonly slot: string;
-  readonly kind: string;
-  readonly durationMilliseconds: number;
-  readonly causeCode: string;
-};
-
-function seedUsage(
-  fixture: SlotFixture,
-  day: string,
-  rows: readonly RawSummary[],
-): void {
-  const folder = join(
-    fixture.stateHome,
-    "nathanvale",
-    "hyperflow",
-    "press-usage",
-  );
-  mkdirSync(folder, { recursive: true, mode: 0o700 });
-  const text = `${rows.map((row) => JSON.stringify(row)).join("\n")}\n`;
-  writeFileSync(join(folder, `${day}.jsonl`), text, { mode: 0o600 });
-}
 
 test("slot stats matches a hand-counted fixture oracle for every stat per slot, per kind, and across exact 3 s and 2 s boundaries", async () => {
   const fixture = fixtureWith();
@@ -415,13 +383,7 @@ test("slot stats treats a missing press-usage folder as empty data and refuses a
       causeCode: "SUCCESS_COMPLETED",
     },
   ]);
-  const dayFile = join(
-    unreadableFixture.stateHome,
-    "nathanvale",
-    "hyperflow",
-    "press-usage",
-    "2026-12-03.jsonl",
-  );
+  const dayFile = join(usageFolderOf(unreadableFixture), "2026-12-03.jsonl");
   chmodSync(dayFile, 0o000);
   try {
     const failed = await unreadableFixture.run(["slot", "stats"]);

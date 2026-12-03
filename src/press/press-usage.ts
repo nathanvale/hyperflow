@@ -20,6 +20,10 @@ function utcDateFrom(at: EpochMilliseconds): string {
   return new Date(at.value).toISOString().slice(0, 10);
 }
 
+function isExpiredDayFile(name: string, cutoffDate: string): boolean {
+  return name.slice(0, 10) < cutoffDate;
+}
+
 function isMissingError(error: unknown): boolean {
   return (
     typeof error === "object" &&
@@ -45,30 +49,44 @@ async function listDayFiles(folder: string): Promise<readonly string[]> {
   }
 }
 
-async function pruneExpiredDayFiles(
-  folder: string,
+export function pressUsageWindowFrom(
   nowAt: EpochMilliseconds,
-): Promise<void> {
+): EpochMilliseconds | undefined {
   const cutoff = epochMillisecondsFrom(
     Math.max(0, nowAt.value - retentionMilliseconds),
   );
-  if (!cutoff.ok) return;
-  const cutoffDate = utcDateFrom(cutoff.value);
+  return cutoff.ok ? cutoff.value : undefined;
+}
+
+async function pruneExpiredDayFiles(
+  folder: string,
+  cutoff: EpochMilliseconds,
+  onPruneFailure?: (path: string, reason: string) => void,
+): Promise<void> {
+  const cutoffDate = utcDateFrom(cutoff);
+  let files: readonly string[];
   try {
-    const files = await listDayFiles(folder);
-    for (const name of files) {
-      if (name.slice(0, 10) < cutoffDate) {
-        await rm(join(folder, name), { force: true }).catch(() => undefined);
+    files = await listDayFiles(folder);
+  } catch (error) {
+    onPruneFailure?.(folder, errorMessage(error));
+    return;
+  }
+  for (const name of files) {
+    if (isExpiredDayFile(name, cutoffDate)) {
+      const target = join(folder, name);
+      try {
+        await rm(target, { force: true });
+      } catch (error) {
+        onPruneFailure?.(target, errorMessage(error));
       }
     }
-  } catch {
-    return;
   }
 }
 
 async function readDayFile(
   path: string,
   records: PressUsage[],
+  cutoff?: EpochMilliseconds,
 ): Promise<ReadResult<null>> {
   const stream = createReadStream(path, { encoding: "utf8" });
   const lines = createInterface({
@@ -79,7 +97,12 @@ async function readDayFile(
     for await (const line of lines) {
       if (line.length === 0) continue;
       const parsed = readPressUsageLine(line);
-      if (parsed.ok) records.push(parsed.value);
+      if (
+        parsed.ok &&
+        (cutoff === undefined ||
+          parsed.value.timeMilliseconds.value >= cutoff.value)
+      )
+        records.push(parsed.value);
     }
     return { ok: true, value: null };
   } catch (error) {
@@ -131,8 +154,11 @@ export async function recordPressUsage(input: PressUsageInput): Promise<void> {
 export async function readPressUsage(
   folder: string,
   nowAt?: EpochMilliseconds,
+  onPruneFailure?: (path: string, reason: string) => void,
 ): Promise<ReadResult<readonly PressUsage[]>> {
-  if (nowAt !== undefined) await pruneExpiredDayFiles(folder, nowAt);
+  const cutoff = nowAt === undefined ? undefined : pressUsageWindowFrom(nowAt);
+  if (cutoff !== undefined)
+    await pruneExpiredDayFiles(folder, cutoff, onPruneFailure);
   let files: readonly string[];
   try {
     files = await listDayFiles(folder);
@@ -142,9 +168,12 @@ export async function readPressUsage(
       reason: `Could not read press usage folder ${folder}: ${errorMessage(error)}`,
     };
   }
+  const cutoffDate = cutoff === undefined ? undefined : utcDateFrom(cutoff);
   const records: PressUsage[] = [];
   for (const name of files) {
-    const read = await readDayFile(join(folder, name), records);
+    if (cutoffDate !== undefined && isExpiredDayFile(name, cutoffDate))
+      continue;
+    const read = await readDayFile(join(folder, name), records, cutoff);
     if (!read.ok) return read;
   }
   return { ok: true, value: records };

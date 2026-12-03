@@ -1,5 +1,5 @@
 import { command, station } from "agent-cli-kernel";
-import { readPressUsage } from "../press/press-usage.ts";
+import { pressUsageWindowFrom, readPressUsage } from "../press/press-usage.ts";
 import {
   epochMillisecondsFrom,
   readEpochMilliseconds,
@@ -118,7 +118,7 @@ export function slotStats(
         { kind: "exclusive", members: ["--since", "--after"] },
       ],
     },
-    capabilities: {},
+    capabilities: { diagnostics: true },
     stations: [
       station(causes, {
         ...stationWords,
@@ -178,9 +178,15 @@ export function slotStats(
           { message: window.reason, data: null, effects: nothingChanged },
         );
       const nowParsed = epochMillisecondsFrom(Math.max(0, Math.round(clock())));
-      const read = await readPressUsage(
-        usageFolder,
-        nowParsed.ok ? nowParsed.value : undefined,
+      const nowAt = nowParsed.ok ? nowParsed.value : undefined;
+      const retentionCutoff =
+        nowAt === undefined ? undefined : pressUsageWindowFrom(nowAt);
+      const read = await readPressUsage(usageFolder, nowAt, (path, reason) =>
+        context.diagnostics.record(
+          "press.usage-prune-failed",
+          { path, reason },
+          "warning",
+        ),
       );
       if (!read.ok)
         return context.result(
@@ -190,6 +196,15 @@ export function slotStats(
           },
           { message: read.reason, data: null, effects: nothingChanged },
         );
+      const effectiveSince =
+        window.kind === "stats" &&
+        window.sinceAt !== null &&
+        retentionCutoff !== undefined &&
+        window.sinceAt.value < retentionCutoff.value
+          ? retentionCutoff
+          : window.kind === "stats"
+            ? window.sinceAt
+            : null;
       const result =
         window.kind === "compare"
           ? slotStatsResult({
@@ -204,10 +219,10 @@ export function slotStats(
               kind: "stats",
               records: read.value,
               since:
-                window.sinceAt === null
+                effectiveSince === null
                   ? null
-                  : new Date(window.sinceAt.value).toISOString(),
-              sinceMilliseconds: window.sinceAt,
+                  : new Date(effectiveSince.value).toISOString(),
+              sinceMilliseconds: effectiveSince,
             });
       return context.result(
         { commandIdentity: identity, causeCode: succeededUnchanged },
