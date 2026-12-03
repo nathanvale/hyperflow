@@ -1,7 +1,7 @@
 import type { Validation } from "agent-cli-kernel";
 import {
   chromeGroupingProviderName,
-  groupingProviderNames,
+  groupingProviderApps,
 } from "../grouping-provider/rules.ts";
 
 export type Slot = {
@@ -35,8 +35,6 @@ export function cycleMemoryChanged(
   return landed !== undefined && front !== undefined && front !== landed;
 }
 
-const profilesApp = "Google Chrome";
-
 const builtInProcessNames: ReadonlyMap<string, string> = new Map([
   ["Visual Studio Code", "Code"],
   ["Microsoft Teams", "MSTeams"],
@@ -55,16 +53,22 @@ export function workProfileName(selectorText: string): string | undefined {
   return profileNameGrammar.test(name) ? name : undefined;
 }
 
+function isRecord(value: unknown): boolean {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function recordEntries(
+  value: unknown,
+): readonly (readonly [string, unknown])[] | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? Object.entries(value)
+    : undefined;
+}
+
 function field(value: unknown, key: string): unknown {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? Reflect.get(value, key)
     : undefined;
-}
-
-function entriesOf(value: unknown): readonly (readonly [string, unknown])[] {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? Object.entries(value)
-    : [];
 }
 
 function appNames(value: unknown): readonly string[] | undefined {
@@ -77,16 +81,30 @@ function appNames(value: unknown): readonly string[] | undefined {
   return names;
 }
 
-function processNamesOf(value: unknown): ReadonlyMap<string, string> {
-  const names = new Map(builtInProcessNames);
-  for (const [app, process] of entriesOf(value))
-    if (typeof process === "string" && process.length > 0)
-      names.set(app, process);
-  return names;
-}
-
 function invalidSlot(path: string, reason: string): Validation<never> {
   return { ok: false, path, reason };
+}
+
+function parseProcessNames(
+  value: unknown,
+): Validation<ReadonlyMap<string, string>> {
+  const names = new Map(builtInProcessNames);
+  if (value === undefined) return { ok: true, value: names };
+  const entries = recordEntries(value);
+  if (entries === undefined)
+    return invalidSlot(
+      "processNames",
+      '"processNames" must be an object mapping app names to process names.',
+    );
+  for (const [app, process] of entries) {
+    if (typeof process !== "string" || process.trim().length === 0)
+      return invalidSlot(
+        `processNames.${app}`,
+        `Process name for "${app}" must be a non-empty string.`,
+      );
+    names.set(app, process);
+  }
+  return { ok: true, value: names };
 }
 
 type RawGroupingFields = {
@@ -128,7 +146,7 @@ function validateSlotGrouping(
   id: string,
   apps: readonly string[],
   raw: unknown,
-  knownProviders: readonly string[],
+  knownProviders: ReadonlyMap<string, string>,
 ): Validation<string | undefined> {
   const parsed = parseGroupingFields(id, raw);
   if (!parsed.ok) return parsed;
@@ -141,7 +159,8 @@ function validateSlotGrouping(
   const grouping =
     explicit ?? (profiles === true ? chromeGroupingProviderName : undefined);
   if (grouping === undefined) return { ok: true, value: undefined };
-  if (!knownProviders.includes(grouping))
+  const providerApp = knownProviders.get(grouping);
+  if (providerApp === undefined)
     return invalidSlot(
       `workspaces.${id}.grouping`,
       `Slot ${id} names unknown grouping provider "${grouping}".`,
@@ -152,54 +171,71 @@ function validateSlotGrouping(
       `workspaces.${id}.${fieldName}`,
       `Slot ${id} sets "${fieldName}", which only works on a single-app slot.`,
     );
-  if (profiles === true && apps[0] !== profilesApp)
+  if (apps[0] !== providerApp)
     return invalidSlot(
-      `workspaces.${id}.profiles`,
-      `Slot ${id} sets "profiles", which only works for a slot holding just ${profilesApp}.`,
+      `workspaces.${id}.${fieldName}`,
+      `Slot ${id} sets "${fieldName}", which only works for a slot holding just ${providerApp}.`,
     );
   return { ok: true, value: grouping };
 }
 
+function parseSlot(
+  id: string,
+  raw: unknown,
+  knownProviders: ReadonlyMap<string, string>,
+): Validation<Slot> {
+  if (!isRecord(raw))
+    return invalidSlot(`workspaces.${id}`, `Slot ${id} must be an object.`);
+  const apps = appNames(field(raw, "apps"));
+  if (apps === undefined)
+    return invalidSlot(
+      `workspaces.${id}.apps`,
+      `Slot ${id} needs a non-empty "apps" list of names.`,
+    );
+  const description = field(raw, "description");
+  if (description !== undefined && typeof description !== "string")
+    return invalidSlot(
+      `workspaces.${id}.description`,
+      `Slot ${id} sets "description" to a non-string value.`,
+    );
+  const grouping = validateSlotGrouping(id, apps, raw, knownProviders);
+  if (!grouping.ok) return grouping;
+  return {
+    ok: true,
+    value: {
+      apps,
+      description: description ?? id,
+      grouping: grouping.value,
+    },
+  };
+}
+
 export function slotMapFromText(
   text: string,
-  knownProviders: readonly string[] = groupingProviderNames,
+  knownProviders: ReadonlyMap<string, string> = groupingProviderApps,
 ): Validation<SlotMap> {
   let document: unknown;
   try {
     document = JSON.parse(text);
   } catch {
-    return { ok: false, path: "", reason: "The file is not valid JSON." };
+    return invalidSlot("", "The file is not valid JSON.");
   }
-  const workspaces = field(document, "workspaces");
-  if (typeof workspaces !== "object" || workspaces === null)
-    return {
-      ok: false,
-      path: "workspaces",
-      reason: 'The file has no "workspaces" object.',
-    };
+  const workspaceEntries = recordEntries(field(document, "workspaces"));
+  if (workspaceEntries === undefined)
+    return invalidSlot("workspaces", 'The file has no "workspaces" object.');
   const slots = new Map<string, Slot>();
-  for (const [id, raw] of entriesOf(workspaces)) {
-    const apps = appNames(field(raw, "apps"));
-    if (apps === undefined)
-      return {
-        ok: false,
-        path: `workspaces.${id}.apps`,
-        reason: `Slot ${id} needs a non-empty "apps" list of names.`,
-      };
-    const description = field(raw, "description");
-    const grouping = validateSlotGrouping(id, apps, raw, knownProviders);
-    if (!grouping.ok) return grouping;
-    slots.set(id, {
-      apps,
-      description: typeof description === "string" ? description : id,
-      grouping: grouping.value,
-    });
+  for (const [id, raw] of workspaceEntries) {
+    const slot = parseSlot(id, raw, knownProviders);
+    if (!slot.ok) return slot;
+    slots.set(id, slot.value);
   }
+  const processNames = parseProcessNames(field(document, "processNames"));
+  if (!processNames.ok) return processNames;
   return {
     ok: true,
     value: {
       slots,
-      processNames: processNamesOf(field(document, "processNames")),
+      processNames: processNames.value,
     },
   };
 }

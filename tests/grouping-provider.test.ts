@@ -1,103 +1,28 @@
+import { rmSync } from "node:fs";
 import { expect, test } from "bun:test";
-import type {
-  GroupingProvider,
-  GroupingProviderSteps,
-} from "../src/grouping-provider/rules.ts";
+import { runFocusSteps } from "../src/commands/focus-steps.ts";
+import { profileLaunch } from "../src/commands/profile-launch.ts";
+import { recordProfileCycleState } from "../src/profile-cycle/profile-cycle-state.ts";
+import type { PressRecord } from "../src/shared/press-record.ts";
 import { fakeDesk } from "./support/fake-press.ts";
+import {
+  fakeMailGroupingProvider,
+  mailGroupingProviderName,
+} from "./support/fake-grouping-provider.ts";
 import {
   appOf,
   chrome,
+  fakeWindowSystem,
   fakeWorld,
-  userBringsForward,
-  userOpensDocument,
 } from "./support/fake-window-system.ts";
-import type { FakeWorld } from "./support/fake-window-system.ts";
+import { testFolder } from "./support/test-folder.ts";
 
-type ProviderCalls = {
-  listGroups: number;
-  windowGroup: string[];
-  raiseWindow: string[];
-  openWindow: string[];
+const quietRecord: PressRecord = {
+  event: () => {},
+  start: () => {},
+  result: () => {},
+  program: () => {},
 };
-
-function makeFakeProvider(
-  world: FakeWorld,
-  spec: {
-    readonly name: string;
-    readonly app: string;
-    readonly label: string;
-    readonly groups: readonly string[];
-    readonly supports?: Partial<GroupingProviderSteps>;
-  },
-): { readonly provider: GroupingProvider; readonly calls: ProviderCalls } {
-  const calls: ProviderCalls = {
-    listGroups: 0,
-    windowGroup: [],
-    raiseWindow: [],
-    openWindow: [],
-  };
-  const supports: GroupingProviderSteps = {
-    listGroups: spec.supports?.listGroups ?? true,
-    windowGroup: spec.supports?.windowGroup ?? true,
-    raiseWindow: spec.supports?.raiseWindow ?? true,
-    openWindow: spec.supports?.openWindow ?? true,
-  };
-  const provider: GroupingProvider = {
-    name: spec.name,
-    app: spec.app,
-    label: spec.label,
-    supports,
-    readWindows: () => {
-      const owner = appOf(world, spec.app);
-      return Promise.resolve({
-        readable: true,
-        version: "1.0",
-        windows: owner.windows.map((window) => ({
-          id: window.id,
-          title: window.tab,
-          minimised: window.minimised,
-          seenTitle:
-            window.profile === null
-              ? window.tab
-              : `${window.tab} [${window.profile}]`,
-          ambiguous: false,
-          bounds: window.bounds.join(","),
-        })),
-      });
-    },
-    listGroups: () => {
-      calls.listGroups += 1;
-      return Promise.resolve([...spec.groups]);
-    },
-    windowGroup: (window) => {
-      calls.windowGroup.push(window.id);
-      const found = appOf(world, spec.app).windows.find(
-        (item) => item.id === window.id,
-      );
-      return found?.profile ?? null;
-    },
-    raiseWindow: (id, title) => {
-      calls.raiseWindow.push(id);
-      userBringsForward(world, id);
-      return Promise.resolve({
-        observed: true,
-        done: true,
-        after: title,
-      });
-    },
-    openWindow: (group) => {
-      calls.openWindow.push(group);
-      const opened = userOpensDocument(world, spec.app, `New ${group}`, group);
-      return Promise.resolve({
-        observed: true,
-        done: true,
-        after: opened.tab,
-        opened: opened.id,
-      });
-    },
-  };
-  return { provider, calls };
-}
 
 test("swapping only the slot map runs the same press code against fake Chrome or fake Mail provider", async () => {
   const chromeWorld = fakeWorld({
@@ -115,16 +40,7 @@ test("swapping only the slot map runs the same press code against fake Chrome or
       },
     },
   });
-  const fakeChrome = makeFakeProvider(chromeWorld, {
-    name: "chrome-profiles",
-    app: chrome,
-    label: "Chrome",
-    groups: ["Work", "Home"],
-  });
-  const fakeMailForChromeRun = makeFakeProvider(chromeWorld, {
-    name: "mail-accounts",
-    app: "Mail",
-    label: "Mail",
+  const fakeMailForChromeRun = fakeMailGroupingProvider(chromeWorld, {
     groups: ["Work", "Personal"],
   });
   const chromeDesk = fakeDesk(
@@ -136,22 +52,17 @@ test("swapping only the slot map runs the same press code against fake Chrome or
         description: "Browser",
       },
     },
-    [
-      ["chrome-profiles", fakeChrome.provider],
-      ["mail-accounts", fakeMailForChromeRun.provider],
-    ],
+    [[mailGroupingProviderName, fakeMailForChromeRun.provider]],
   );
   try {
-    expect(await chromeDesk.press("3")).toMatchObject({
-      causeCode: "SUCCESS_COMPLETED",
-    });
-    expect(await chromeDesk.press("3")).toMatchObject({
-      causeCode: "SUCCESS_COMPLETED",
-    });
-    expect(fakeChrome.calls.listGroups).toBeGreaterThan(0);
-    expect(fakeChrome.calls.windowGroup.length).toBeGreaterThan(0);
-    expect(fakeChrome.calls.raiseWindow.length).toBe(1);
-    expect(fakeChrome.calls.openWindow).toEqual(["Home"]);
+    const first = await chromeDesk.press("3");
+    expect(first).toMatchObject({ causeCode: "SUCCESS_COMPLETED" });
+    expect(appOf(chromeWorld, chrome).windows[0]?.tab).toBe("Docs");
+    const second = await chromeDesk.press("3");
+    expect(second).toMatchObject({ causeCode: "SUCCESS_COMPLETED" });
+    expect(appOf(chromeWorld, chrome).windows[0]?.profile).toBe("Home");
+    expect(appOf(chromeWorld, chrome).windows).toHaveLength(3);
+    expect(appOf(chromeWorld, "Mail").windows).toHaveLength(1);
     expect(fakeMailForChromeRun.calls).toEqual({
       listGroups: 0,
       windowGroup: [],
@@ -177,16 +88,7 @@ test("swapping only the slot map runs the same press code against fake Chrome or
       },
     },
   });
-  const fakeChromeForMailRun = makeFakeProvider(mailWorld, {
-    name: "chrome-profiles",
-    app: chrome,
-    label: "Chrome",
-    groups: ["Work", "Home"],
-  });
-  const fakeMail = makeFakeProvider(mailWorld, {
-    name: "mail-accounts",
-    app: "Mail",
-    label: "Mail",
+  const fakeMail = fakeMailGroupingProvider(mailWorld, {
     groups: ["Work", "Personal"],
   });
   const mailDesk = fakeDesk(
@@ -194,32 +96,27 @@ test("swapping only the slot map runs the same press code against fake Chrome or
     {
       "3": {
         apps: ["Mail"],
-        grouping: "mail-accounts",
+        grouping: mailGroupingProviderName,
         description: "Mail",
       },
     },
-    [
-      ["chrome-profiles", fakeChromeForMailRun.provider],
-      ["mail-accounts", fakeMail.provider],
-    ],
+    [[mailGroupingProviderName, fakeMail.provider]],
   );
   try {
     expect(await mailDesk.press("3")).toMatchObject({
       causeCode: "SUCCESS_COMPLETED",
     });
+    expect(appOf(mailWorld, "Mail").windows[0]?.tab).toBe("Work Archive");
     expect(await mailDesk.press("3")).toMatchObject({
       causeCode: "SUCCESS_COMPLETED",
     });
+    expect(appOf(mailWorld, "Mail").windows[0]?.profile).toBe("Personal");
     expect(fakeMail.calls.listGroups).toBeGreaterThan(0);
     expect(fakeMail.calls.windowGroup.length).toBeGreaterThan(0);
     expect(fakeMail.calls.raiseWindow.length).toBe(1);
     expect(fakeMail.calls.openWindow).toEqual(["Personal"]);
-    expect(fakeChromeForMailRun.calls).toEqual({
-      listGroups: 0,
-      windowGroup: [],
-      raiseWindow: [],
-      openWindow: [],
-    });
+    expect(appOf(mailWorld, chrome).windows).toHaveLength(1);
+    expect(appOf(mailWorld, chrome).windows[0]?.tab).toBe("Inbox");
   } finally {
     mailDesk.dispose();
   }
@@ -237,19 +134,20 @@ test("a provider that declares openWindow unsupported skips empty groups without
       },
     },
   });
-  const fakeMail = makeFakeProvider(world, {
-    name: "mail-accounts",
-    app: "Mail",
-    label: "Mail",
+  const fakeMail = fakeMailGroupingProvider(world, {
     groups: ["Work", "EmptyAccount", "Personal"],
     supports: { openWindow: false },
   });
   const desk = fakeDesk(
     world,
     {
-      "4": { apps: ["Mail"], grouping: "mail-accounts", description: "Mail" },
+      "4": {
+        apps: ["Mail"],
+        grouping: mailGroupingProviderName,
+        description: "Mail",
+      },
     },
-    [["mail-accounts", fakeMail.provider]],
+    [[mailGroupingProviderName, fakeMail.provider]],
   );
   try {
     expect(await desk.press("4")).toMatchObject({
@@ -259,5 +157,180 @@ test("a provider that declares openWindow unsupported skips empty groups without
     expect(fakeMail.calls.raiseWindow).toEqual(["1002"]);
   } finally {
     desk.dispose();
+  }
+});
+
+test("a provider that declares raiseWindow unsupported fails cycling and restoring without calling raiseWindow", async () => {
+  const showingWorld = fakeWorld({
+    front: "Mail",
+    apps: {
+      Mail: {
+        windows: [
+          { tab: "Work Inbox", profile: "Work" },
+          { tab: "Work Archive", profile: "Work" },
+        ],
+      },
+    },
+  });
+  const showingMail = fakeMailGroupingProvider(showingWorld, {
+    groups: ["Work"],
+    supports: { raiseWindow: false },
+  });
+  const showingDesk = fakeDesk(
+    showingWorld,
+    {
+      "4": {
+        apps: ["Mail"],
+        grouping: mailGroupingProviderName,
+        description: "Mail",
+      },
+    },
+    [[mailGroupingProviderName, showingMail.provider]],
+  );
+  try {
+    const result = await showingDesk.press("4");
+    expect(result).toMatchObject({
+      causeCode: "DOMAIN_HYPERFLOW_SLOT_NOT_FOCUSED",
+    });
+    expect(result.message).toContain("does not support raising a window");
+    expect(showingMail.calls.raiseWindow).toEqual([]);
+  } finally {
+    showingDesk.dispose();
+  }
+
+  const restoreWorld = fakeWorld({
+    front: "Mail",
+    apps: {
+      Mail: {
+        windows: [
+          { tab: "Work Inbox", profile: "Work" },
+          { tab: "Personal Inbox", profile: "Personal", minimised: true },
+        ],
+      },
+    },
+  });
+  const restoreMail = fakeMailGroupingProvider(restoreWorld, {
+    groups: ["Work", "Personal"],
+    supports: { raiseWindow: false },
+  });
+  const restoreDesk = fakeDesk(
+    restoreWorld,
+    {
+      "4": {
+        apps: ["Mail"],
+        grouping: mailGroupingProviderName,
+        description: "Mail",
+      },
+    },
+    [[mailGroupingProviderName, restoreMail.provider]],
+  );
+  try {
+    const result = await restoreDesk.press("4");
+    expect(result).toMatchObject({
+      causeCode: "DOMAIN_HYPERFLOW_SLOT_NOT_FOCUSED",
+    });
+    expect(result.message).toContain("does not support raising a window");
+    expect(restoreMail.calls.raiseWindow).toEqual([]);
+  } finally {
+    restoreDesk.dispose();
+  }
+});
+
+test("profileLaunch returns missed without calling raiseWindow when raiseWindow is unsupported", async () => {
+  const folder = testFolder("hyperflow-launch-cap-");
+  try {
+    await recordProfileCycleState(folder, "4", {
+      profile: "Personal",
+      presses: 1,
+      at: Date.now(),
+      visited: [],
+    });
+
+    const showingWorld = fakeWorld({
+      front: "Mail",
+      apps: {
+        Mail: {
+          windows: [
+            { tab: "Account Picker" },
+            { tab: "Personal Inbox", profile: "Personal" },
+          ],
+        },
+      },
+    });
+    const showingMail = fakeMailGroupingProvider(showingWorld, {
+      groups: ["Work", "Personal"],
+      supports: { raiseWindow: false },
+    });
+    const showingOutcome = await profileLaunch(
+      showingMail.provider,
+      folder,
+      "4",
+      quietRecord,
+    );
+    expect(showingOutcome).toMatchObject({ ok: false, missed: true });
+    expect(showingMail.calls.raiseWindow).toEqual([]);
+
+    const hiddenWorld = fakeWorld({
+      front: "Mail",
+      apps: {
+        Mail: {
+          windows: [
+            { tab: "Account Picker" },
+            { tab: "Personal Inbox", profile: "Personal", minimised: true },
+          ],
+        },
+      },
+    });
+    const hiddenMail = fakeMailGroupingProvider(hiddenWorld, {
+      groups: ["Work", "Personal"],
+      supports: { raiseWindow: false },
+    });
+    const hiddenOutcome = await profileLaunch(
+      hiddenMail.provider,
+      folder,
+      "4",
+      quietRecord,
+    );
+    expect(hiddenOutcome).toMatchObject({ ok: false, missed: true });
+    expect(hiddenMail.calls.raiseWindow).toEqual([]);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("runFocusSteps refuses a provider whose app does not match the slot at run time", async () => {
+  const folder = testFolder("hyperflow-provider-guard-");
+  try {
+    const world = fakeWorld({
+      front: "Safari",
+      chromeProfiles: ["Work", "Home"],
+      apps: {
+        Safari: { windows: [{ tab: "Docs" }] },
+        [chrome]: {
+          windows: [
+            { tab: "Inbox", profile: "Work" },
+            { tab: "Calendar", profile: "Work" },
+          ],
+        },
+      },
+    });
+    const outcome = await runFocusSteps(
+      [{ kind: "cycle-profiles" }],
+      fakeWindowSystem(world),
+      quietRecord,
+      {
+        folder,
+        slot: "3",
+        apps: ["Safari"],
+        grouping: "chrome-profiles",
+        memoryFolder: folder,
+      },
+    );
+    expect(outcome).toMatchObject({ observed: false, succeeded: false });
+    expect(outcome.failure).toContain("chrome-profiles");
+    expect(world.front).toBe("Safari");
+    expect(appOf(world, chrome).windows[0]?.tab).toBe("Inbox");
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
   }
 });

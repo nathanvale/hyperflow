@@ -131,9 +131,16 @@ async function takeMove(
   }
   if (move.kind === "restore") {
     const id = reading.minimisedIds[move.index] ?? "";
-    return provider.restoreWindow !== undefined
-      ? provider.restoreWindow(id, move.title)
-      : provider.raiseWindow(id, move.title, move.profile);
+    if (provider.restoreWindow !== undefined)
+      return provider.restoreWindow(id, move.title);
+    if (!provider.supports.raiseWindow)
+      return {
+        observed: true,
+        done: false,
+        vanished: false,
+        failure: `${provider.label} does not support raising a window`,
+      };
+    return provider.raiseWindow(id, move.title, move.profile);
   }
   if (!provider.supports.openWindow)
     return {

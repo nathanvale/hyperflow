@@ -61,6 +61,7 @@ async function windowAfterReopen(windows: WindowSystem): Promise<{
 export type ProfileCycleFolder = {
   readonly folder: string;
   readonly slot: string;
+  readonly apps: readonly string[];
   readonly grouping: string | undefined;
   readonly memoryFolder: string;
 };
@@ -71,9 +72,11 @@ function providerOf(
   windows: WindowSystem,
   place: ProfileCycleFolder,
 ): GroupingProvider | undefined {
-  return place.grouping === undefined
-    ? undefined
-    : windows.groupingProviders.get(place.grouping);
+  if (place.grouping === undefined || place.apps.length !== 1) return undefined;
+  const provider = windows.groupingProviders.get(place.grouping);
+  return provider !== undefined && provider.app === place.apps[0]
+    ? provider
+    : undefined;
 }
 
 function recordCycle(record: PressRecord, cycle: WindowCycleOutcome): void {
@@ -303,7 +306,7 @@ async function runOneStep(
       ? {
           observed: false,
           succeeded: false,
-          failure: `unknown grouping provider ${place.grouping ?? ""}`,
+          failure: `grouping provider ${place.grouping ?? ""} does not match ${place.apps.join(", ")}`,
         }
       : profileStep(provider, windows, record, place);
   return (

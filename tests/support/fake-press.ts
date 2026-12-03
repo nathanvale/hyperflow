@@ -7,7 +7,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { runInProcess } from "agent-cli-kernel";
-import { groupingProviderNames } from "../../src/grouping-provider/rules.ts";
+import { groupingProviderApps } from "../../src/grouping-provider/rules.ts";
 import type { GroupingProvider } from "../../src/grouping-provider/rules.ts";
 import { hyperflowCli } from "../../src/commands.ts";
 import { fakeWindowSystem } from "./fake-window-system.ts";
@@ -47,10 +47,10 @@ export function fakeDesk(
     join(configHome, "hyperflow", "workspaces.json"),
     JSON.stringify({ workspaces }),
   );
-  const groupingProviders = [
-    ...groupingProviderNames,
-    ...extraProviders.map(([name]) => name),
-  ];
+  const groupingProviders = new Map<string, string>([
+    ...groupingProviderApps,
+    ...extraProviders.map(([name, provider]) => [name, provider.app] as const),
+  ]);
   const cli = hyperflowCli(
     {
       home,
@@ -87,7 +87,7 @@ export function fakeDesk(
       return {
         exitCode: result.exitCode,
         causeCode: result.causeCode,
-        message: String(Reflect.get(Object(result), "message") ?? ""),
+        message: ran.envelope.message,
       };
     },
     events: () => {

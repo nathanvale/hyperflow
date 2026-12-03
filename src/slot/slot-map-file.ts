@@ -5,7 +5,7 @@ import type { SlotMap } from "./rules.ts";
 export type SlotMapFolders = {
   readonly configHome: string;
   readonly home: string | undefined;
-  readonly groupingProviders?: readonly string[];
+  readonly groupingProviders?: ReadonlyMap<string, string>;
 };
 
 export type SlotMapRead =

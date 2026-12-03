@@ -1,4 +1,7 @@
-import { chromeGroupingProviderName } from "../grouping-provider/rules.ts";
+import {
+  chromeGroupingProviderApp,
+  chromeGroupingProviderName,
+} from "../grouping-provider/rules.ts";
 import type { GroupingProvider } from "../grouping-provider/rules.ts";
 import { titleProfile } from "../profile-cycle/rules.ts";
 import type { ChromeController } from "./chrome-controller.ts";
@@ -9,7 +12,7 @@ export function chromeGroupingProvider(
   let cachedGroups: readonly string[] | null | undefined;
   return {
     name: chromeGroupingProviderName,
-    app: "Google Chrome",
+    app: chromeGroupingProviderApp,
     label: "Chrome",
     supports: {
       listGroups: true,

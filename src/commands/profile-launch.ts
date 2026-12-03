@@ -62,6 +62,29 @@ function broughtBy(
     : { action, after: step.after, opened: step.opened, landed: step.opened };
 }
 
+async function restoreHiddenWindow(
+  provider: GroupingProvider,
+  id: string,
+  title: string,
+  target: string,
+  missed: BroughtForward,
+): Promise<BroughtForward> {
+  if (provider.restoreWindow !== undefined)
+    return broughtBy(
+      "restored",
+      await provider.restoreWindow(id, title),
+      missed,
+      id,
+    );
+  if (!provider.supports.raiseWindow) return missed;
+  return broughtBy(
+    "restored",
+    await provider.raiseWindow(id, title, target),
+    missed,
+    id,
+  );
+}
+
 async function bringForward(
   provider: GroupingProvider,
   reading: ChromeWindows,
@@ -75,6 +98,7 @@ async function bringForward(
   const missed = { action: "missed" as const, after: front };
   const showing = owners.indexOf(target);
   if (showing >= 0) {
+    if (!provider.supports.raiseWindow) return missed;
     const id = reading.ids[showing] ?? "";
     const step = await provider.raiseWindow(
       id,
@@ -84,15 +108,14 @@ async function bringForward(
     return broughtBy("raised", step, missed, id);
   }
   const hidden = reading.minimisedGroups.indexOf(target);
-  if (hidden >= 0) {
-    const id = reading.minimisedIds[hidden] ?? "";
-    const title = reading.minimised[hidden] ?? "";
-    const step =
-      provider.restoreWindow !== undefined
-        ? await provider.restoreWindow(id, title)
-        : await provider.raiseWindow(id, title, target);
-    return broughtBy("restored", step, missed, id);
-  }
+  if (hidden >= 0)
+    return restoreHiddenWindow(
+      provider,
+      reading.minimisedIds[hidden] ?? "",
+      reading.minimised[hidden] ?? "",
+      target,
+      missed,
+    );
   if (
     !provider.supports.openWindow ||
     reading.profiles?.includes(target) !== true

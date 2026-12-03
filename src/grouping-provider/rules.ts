@@ -1,8 +1,9 @@
 export const chromeGroupingProviderName = "chrome-profiles";
+export const chromeGroupingProviderApp = "Google Chrome";
 
-export const groupingProviderNames: readonly string[] = [
-  chromeGroupingProviderName,
-];
+export const groupingProviderApps: ReadonlyMap<string, string> = new Map([
+  [chromeGroupingProviderName, chromeGroupingProviderApp],
+]);
 
 export type GroupingProviderSteps = {
   readonly listGroups: boolean;
