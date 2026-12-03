@@ -1,4 +1,6 @@
 import type { ChromeController } from "../window-system/chrome-controller.ts";
+import { chromeSnapshotWithFrontmostWindow } from "../window-system/press-snapshot.ts";
+import type { ChromeWindowsSnapshot } from "../window-system/press-snapshot.ts";
 import { chromeGroupingProviderName } from "../grouping-provider/rules.ts";
 import type {
   GroupingProvider,
@@ -20,12 +22,17 @@ import {
 } from "../profile-cycle/profile-cycle-state.ts";
 import type { FocusStep, SlotMap } from "../slot/rules.ts";
 import { titleText } from "../press/press-line.ts";
+import type { FrontmostAfterPress } from "../press/press-line.ts";
 import type { CycleMemoryPath } from "../shared/cycle-memory.ts";
 import type { PressRecord } from "../shared/press-record.ts";
 import type { LegacyPathRecord } from "../storage/rules.ts";
 
 export type ProfileCycleOutcome =
-  | { readonly ok: true; readonly line: string }
+  | {
+      readonly ok: true;
+      readonly line: string;
+      readonly afterChrome?: ChromeWindowsSnapshot | undefined;
+    }
   | {
       readonly ok: false;
       readonly observed: boolean;
@@ -61,12 +68,23 @@ export async function readGroupingWindows(
   stateFolder: CycleMemoryPath,
   slot: string,
   onLegacy?: LegacyPathRecord,
+  initialChrome?: ChromeWindowsSnapshot,
 ): Promise<ChromeRead> {
-  const reading = await provider.readWindows();
+  const fromSnapshot =
+    initialChrome !== undefined && provider.name === chromeGroupingProviderName;
+  const reading = fromSnapshot
+    ? {
+        readable: true as const,
+        version: initialChrome.version,
+        windows: initialChrome.windows,
+      }
+    : await provider.readWindows();
   if (!reading.readable) return reading;
-  const groups = provider.supports.listGroups
-    ? await provider.listGroups()
-    : null;
+  const groups = fromSnapshot
+    ? initialChrome.profiles
+    : provider.supports.listGroups
+      ? await provider.listGroups()
+      : null;
   const state = await readProfileCycleState(stateFolder, slot, onLegacy);
   const built = chromeWindowsFrom(
     reading.version,
@@ -163,8 +181,15 @@ async function planAndRaise(
   slot: string,
   record: PressRecord,
   onLegacy?: LegacyPathRecord,
+  initialChrome?: ChromeWindowsSnapshot,
 ): Promise<Attempt> {
-  const read = await readGroupingWindows(provider, stateFolder, slot, onLegacy);
+  const read = await readGroupingWindows(
+    provider,
+    stateFolder,
+    slot,
+    onLegacy,
+    initialChrome,
+  );
   if (!read.readable)
     return { kind: "failed", observed: true, message: read.reason };
   const reading = read.windows;
@@ -226,6 +251,7 @@ export async function cycleProfiles(
   slot: string,
   record: PressRecord,
   onLegacy?: LegacyPathRecord,
+  initialChrome?: ChromeWindowsSnapshot,
 ): Promise<ProfileCycleOutcome> {
   const first = await planAndRaise(
     provider,
@@ -233,6 +259,7 @@ export async function cycleProfiles(
     slot,
     record,
     onLegacy,
+    initialChrome,
   );
   const done =
     first.kind === "vanished"
@@ -254,9 +281,22 @@ export async function cycleProfiles(
   const { move, step } = done;
   await recordProfileCycleState(stateFolder, slot, move.state, onLegacy);
   const profile = titleText(move.profile ?? "no profile");
+  const landedId = move.state.landed;
+  const afterChrome =
+    initialChrome !== undefined &&
+    first.kind === "raised" &&
+    landedId !== undefined &&
+    move.kind !== "open-profile"
+      ? chromeSnapshotWithFrontmostWindow(
+          initialChrome,
+          landedId,
+          move.kind === "restore",
+        )
+      : undefined;
   return {
     ok: true,
     line: `${provider.label}, ${profile} (${move.kind === "raise" ? `${String(move.windowsInProfile)} windows` : move.kind === "restore" ? "restored" : "new window"}): ${titleText(step.after)}`,
+    afterChrome,
   };
 }
 
@@ -266,8 +306,15 @@ export async function startProfileCycle(
   slot: string,
   record: PressRecord,
   onLegacy?: LegacyPathRecord,
+  initialChrome?: ChromeWindowsSnapshot,
 ): Promise<void> {
-  const read = await readGroupingWindows(provider, stateFolder, slot, onLegacy);
+  const read = await readGroupingWindows(
+    provider,
+    stateFolder,
+    slot,
+    onLegacy,
+    initialChrome,
+  );
   const front =
     read.readable && read.windows.titles.length > 0
       ? (read.windows.groups[0] ?? null)
@@ -375,6 +422,14 @@ function pickReturnWindow(
   return matched !== undefined && isOtherSpace(matched) ? matched : first;
 }
 
+export type LastWindowOutcome =
+  | {
+      readonly raised: true;
+      readonly front: FrontmostAfterPress;
+      readonly afterChrome: ChromeWindowsSnapshot | undefined;
+    }
+  | { readonly raised: false };
+
 export async function raiseLastWindow(
   chrome: ChromeController,
   record: PressRecord,
@@ -385,8 +440,16 @@ export async function raiseLastWindow(
     readonly memoryFolder: CycleMemoryPath;
     readonly onLegacy?: LegacyPathRecord;
   },
-): Promise<boolean> {
-  const reading = await chrome.readWindows();
+  initialChrome?: ChromeWindowsSnapshot,
+): Promise<LastWindowOutcome> {
+  const reading = initialChrome
+    ? {
+        readable: true as const,
+        version: initialChrome.version,
+        profiles: initialChrome.profiles,
+        windows: initialChrome.windows,
+      }
+    : await chrome.readWindows();
   const showing = reading.readable
     ? reading.windows.filter((entry) => !entry.minimised)
     : [];
@@ -404,12 +467,24 @@ export async function raiseLastWindow(
           place.onLegacy,
         );
   const window = pickReturnWindow(showing, recorded, state);
-  if (window === undefined) return false;
+  if (window === undefined) return { raised: false };
   const step = await chrome.raiseWindow(window.id, window.title);
   record.event("press.return", {
     raised: step.done,
     onOtherSpace: isOtherSpace(window),
     fromRecordedWindow: window !== showing[0],
   });
-  return step.done;
+  if (!step.done) return { raised: false };
+  const snapshot = initialChrome;
+  return {
+    raised: true,
+    front: {
+      name: chromeApp,
+      window: window.seenTitle ?? step.after ?? window.title,
+    },
+    afterChrome:
+      snapshot === undefined
+        ? undefined
+        : chromeSnapshotWithFrontmostWindow(snapshot, window.id, false),
+  };
 }

@@ -38,19 +38,7 @@ function save(after: string | null) {
   return JSON.stringify({ done: true, after });
 }
 
-if (script.includes("hyperflow-chrome-running")) {
-  process.stdout.write(JSON.stringify({ running: state.running }));
-} else if (script.includes("hyperflow-chrome-launch")) {
-  if (!state.running) {
-    state.running = true;
-    state.titles = [...state.launchTitles];
-  } else if (state.titles.length === 0 && state.minimised.length === 0)
-    state.titles =
-      state.launchTitles.length > 0
-        ? [...state.launchTitles]
-        : [`New Tab - Google Chrome – ${state.profiles?.[0] ?? "Default"}`];
-  writeFileSync(stateFile, JSON.stringify(state));
-} else if (script.includes("hyperflow-chrome-read")) {
+function chromeReadPayload() {
   const boundsOf = (title: string) =>
     state.sameBounds
       ? [0, 0, 100, 100]
@@ -64,21 +52,43 @@ if (script.includes("hyperflow-chrome-running")) {
     ...state.titles.map((title) => ({ title, minimised: false })),
     ...state.minimised.map((title) => ({ title, minimised: true })),
   ];
+  return {
+    version: state.version,
+    profiles: state.profiles,
+    windows: all.map(({ title, minimised }) => ({
+      id: title,
+      title: title.replace(/^@/, "").split(" - Google Chrome")[0] ?? "",
+      minimised,
+      bounds: boundsOf(title),
+    })),
+    seen: all
+      .filter(({ title }) => !title.startsWith("@"))
+      .map(({ title }) => ({ title, bounds: boundsOf(title) })),
+  };
+}
+
+if (script.includes("hyperflow-chrome-snapshot")) {
   process.stdout.write(
-    JSON.stringify({
-      version: state.version,
-      profiles: state.profiles,
-      windows: all.map(({ title, minimised }) => ({
-        id: title,
-        title: title.replace(/^@/, "").split(" - Google Chrome")[0] ?? "",
-        minimised,
-        bounds: boundsOf(title),
-      })),
-      seen: all
-        .filter(({ title }) => !title.startsWith("@"))
-        .map(({ title }) => ({ title, bounds: boundsOf(title) })),
-    }),
+    JSON.stringify(
+      state.running
+        ? { running: true, ...chromeReadPayload() }
+        : { running: false },
+    ),
   );
+} else if (script.includes("hyperflow-chrome-running")) {
+  process.stdout.write(JSON.stringify({ running: state.running }));
+} else if (script.includes("hyperflow-chrome-launch")) {
+  if (!state.running) {
+    state.running = true;
+    state.titles = [...state.launchTitles];
+  } else if (state.titles.length === 0 && state.minimised.length === 0)
+    state.titles =
+      state.launchTitles.length > 0
+        ? [...state.launchTitles]
+        : [`New Tab - Google Chrome – ${state.profiles?.[0] ?? "Default"}`];
+  writeFileSync(stateFile, JSON.stringify(state));
+} else if (script.includes("hyperflow-chrome-read")) {
+  process.stdout.write(JSON.stringify(chromeReadPayload()));
 } else if (script.includes("hyperflow-chrome-raise")) {
   const [title = ""] = argv;
   const at = state.titles.indexOf(title);

@@ -2,6 +2,19 @@ import { chromeGroupingProviderName } from "../../src/grouping-provider/rules.ts
 import { chromeWindowsRead } from "../../src/window-system/chrome-controller.ts";
 import type { ChromeStep } from "../../src/window-system/chrome-controller.ts";
 import { chromeGroupingProvider } from "../../src/window-system/chrome-grouping-provider.ts";
+import {
+  landedFromFrontmost,
+  snapshotFromFakeState,
+} from "./fake-window-snapshot.ts";
+import type {
+  FakeApp,
+  FakeAppSpec,
+  FakeWindow,
+  FakeWindowSpec,
+  FakeWorld,
+  FakeWorldSpec,
+} from "./fake-window-snapshot.ts";
+export type { FakeWorld } from "./fake-window-snapshot.ts";
 import type {
   FocusStepResult,
   FrontmostApp,
@@ -19,60 +32,6 @@ const newTab = "New tab";
 const fullScreenBounds = [0, 0, 1512, 982] as const;
 const fullScreenSubrole = "AXUnknown";
 const minimisedSubrole = "AXDialog";
-type Bounds = readonly [number, number, number, number];
-export type FakeWindow = {
-  readonly id: string;
-  tab: string;
-  readonly profile: string | null;
-  subrole: string;
-  minimised: boolean;
-  space: number;
-  bounds: Bounds;
-};
-export type ReopenHabit = "new-window" | "open-panel";
-export type FakeApp = {
-  running: boolean;
-  hidden: boolean;
-  windows: FakeWindow[];
-  readonly reopen: ReopenHabit;
-  lastProfile: string | null;
-};
-export type FakeWorld = {
-  readonly apps: Map<string, FakeApp>;
-  front: string;
-  space: number;
-  modifiers: readonly string[];
-  readonly chromeProfiles: readonly string[] | null;
-  readonly chromeVersion: string;
-  readonly accessibility: boolean;
-  readonly newChromeWindowBounds: Bounds | undefined;
-  nextId: number;
-  nextSpace: number;
-};
-export type FakeWindowSpec = {
-  readonly tab: string;
-  readonly profile?: string;
-  readonly minimised?: boolean;
-  readonly space?: number;
-  readonly subrole?: string;
-  readonly bounds?: Bounds;
-};
-export type FakeAppSpec = {
-  readonly running?: boolean;
-  readonly hidden?: boolean;
-  readonly windows?: readonly FakeWindowSpec[];
-  readonly reopen?: ReopenHabit;
-  readonly launchProfile?: string | null;
-};
-export type FakeWorldSpec = {
-  readonly front?: string;
-  readonly space?: number;
-  readonly modifiers?: readonly string[];
-  readonly chromeProfiles?: readonly string[] | null;
-  readonly accessibility?: boolean;
-  readonly newChromeWindowBounds?: Bounds;
-  readonly apps?: Readonly<Record<string, FakeAppSpec>>;
-};
 function makeApp(app: FakeAppSpec = {}, running = false): FakeApp {
   return {
     running: app.running ?? running,
@@ -339,6 +298,7 @@ const stepDone = (after: string): ChromeStep => ({
   observed: true,
   done: true,
   after,
+  front: { name: chrome, window: after },
 });
 
 const accessibilityDenied = {
@@ -350,11 +310,18 @@ export function fakeWindowSystem(world: FakeWorld): WindowSystem {
   const perform = (step: WindowSystemStep): FocusStepResult => {
     if (step.kind === "activate" || step.kind === "reopen") {
       openApp(world, step.app);
-      return done;
+      return { ...done, front: landedFromFrontmost(frontmost(world)) };
     }
-    return step.kind === "cycle-windows"
-      ? cycleWindows(world)
-      : restoreFinder(world);
+    if (step.kind === "cycle-windows") {
+      const cycled = cycleWindows(world);
+      return cycled.succeeded
+        ? { ...cycled, front: landedFromFrontmost(frontmost(world)) }
+        : cycled;
+    }
+    return {
+      ...restoreFinder(world),
+      front: landedFromFrontmost(frontmost(world)),
+    };
   };
   const focusChrome = (id: string, title: string, restore: boolean) => {
     const window = appOf(world, chrome).windows.find((w) => w.id === id);
@@ -401,6 +368,15 @@ export function fakeWindowSystem(world: FakeWorld): WindowSystem {
   };
   return {
     frontmost: () => Promise.resolve(frontmost(world)),
+    snapshot: (options) =>
+      Promise.resolve(
+        snapshotFromFakeState(
+          frontmost(world),
+          appOf(world, chrome).running,
+          () => chromeReading(world),
+          options,
+        ),
+      ),
     perform: (step) => Promise.resolve(perform(step)),
     accessibility: () =>
       Promise.resolve(

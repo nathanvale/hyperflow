@@ -6,7 +6,10 @@ import { cycleMemoryChanged, planFocus } from "../slot/rules.ts";
 import type { FocusStep, Slot, SlotMap } from "../slot/rules.ts";
 import { readSlotMap } from "../slot/slot-map-file.ts";
 import type { SlotMapFolders } from "../slot/slot-map-file.ts";
+import type { PressSnapshot } from "../window-system/press-snapshot.ts";
 import type { WindowSystem } from "../window-system/window-system.ts";
+
+const chromeApp = "Google Chrome";
 
 export type SlotFound =
   | {
@@ -67,6 +70,7 @@ export type SlotPlan =
       readonly windowBounds: string | null;
       readonly modifiers: readonly string[];
       readonly steps: readonly FocusStep[];
+      readonly snapshot: PressSnapshot;
     }
   | {
       readonly ok: false;
@@ -83,30 +87,36 @@ export async function planSlot(
   landed?: string,
 ): Promise<SlotPlan> {
   if (!found.ok) return found;
-  const reading = await windows.frontmost();
-  if (!reading.readable)
+  const reading = await windows.snapshot({
+    includeChrome: found.slot.apps.includes(chromeApp),
+  });
+  if (!reading.ok)
     return {
       ok: false,
       causeCode: "DOMAIN_HYPERFLOW_FRONTMOST_UNREADABLE",
       message: `The frontmost app could not be read (${reading.reason}). Allow Automation for System Events to the app that runs HyperFlow.`,
     };
+  const { frontmost } = reading.value;
+  const windowNumber = frontmost.windowNumber?.value ?? null;
   return {
     ok: true,
     slot: found.slot,
-    frontmost: reading.name,
-    window: reading.window,
-    windowNumber: reading.windowNumber ?? null,
-    windowBounds: reading.windowBounds ?? null,
-    modifiers: reading.modifiers,
+    frontmost: frontmost.name,
+    window: frontmost.window,
+    windowNumber,
+    windowBounds: frontmost.windowBounds,
+    modifiers: frontmost.modifiers,
+    snapshot: reading.value,
     steps: planFocus(
       found.slot.apps,
-      reading.name,
+      frontmost.name,
       found.map.processNames,
       found.slot.grouping !== undefined,
-      reading.window !== null && reading.windowSubrole === "AXStandardWindow",
+      frontmost.window !== null &&
+        frontmost.windowSubrole === "AXStandardWindow",
       cycleMemoryChanged(
         landed,
-        cycleMemoryWindow(reading.windowNumber, reading.window),
+        cycleMemoryWindow(windowNumber, frontmost.window),
       ),
     ),
   };

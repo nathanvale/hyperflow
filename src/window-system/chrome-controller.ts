@@ -1,6 +1,6 @@
 import type { ProgramRun } from "./real-app-windows.ts";
 import { problemWith } from "./rules.ts";
-import type { ProgramOutcome } from "./rules.ts";
+import type { FrontmostWindow, ProgramOutcome } from "./rules.ts";
 import type { ChromeWindow } from "../profile-cycle/rules.ts";
 
 const chromeWindows = `
@@ -148,6 +148,7 @@ export type ChromeStep =
       readonly observed: boolean;
       readonly done: true;
       readonly after: string | null;
+      readonly front?: FrontmostWindow | undefined;
       readonly opened?: string;
       readonly unrecorded?: string;
     }
@@ -201,7 +202,7 @@ function listed(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
 }
 
-function windowsOf(
+export function chromeWindowsFromResult(
   windowsValue: unknown,
   seenValue: unknown,
 ): readonly ChromeWindow[] {
@@ -255,7 +256,10 @@ export function chromeWindowsRead(value: unknown): ChromeWindowsRead {
     readable: true,
     version: typeof version === "string" ? version : null,
     profiles: texts(field(value, "profiles")),
-    windows: windowsOf(field(value, "windows"), field(value, "seen")),
+    windows: chromeWindowsFromResult(
+      field(value, "windows"),
+      field(value, "seen"),
+    ),
   };
 }
 
@@ -270,11 +274,13 @@ function stepOf(outcome: ProgramOutcome, action: string): ChromeStep {
     };
   const value = parsed(outcome);
   const after = field(value, "after");
+  const windowTitle = typeof after === "string" ? after : null;
   return field(value, "done") === true
     ? {
         observed: true,
         done: true,
-        after: typeof after === "string" ? after : null,
+        after: windowTitle,
+        front: { name: "Google Chrome", window: windowTitle },
       }
     : {
         observed: true,

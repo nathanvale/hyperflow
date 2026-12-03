@@ -95,6 +95,20 @@ function osascriptScript(
   return `#!/bin/sh
 PATH="/usr/bin:/bin:$PATH"
 case "$*" in
+*hyperflow-press-snapshot*)
+  ${frontmostGate}sleep ${String(options.frontmostSleepSeconds ?? 0)}
+  window=$(cat '${files.windowFile}')
+  if [ -z "$window" ]; then window=null; else window="\\"$window\\""; fi
+  front_json=$(printf '{"name":"%s","window":%s,"subrole":"%s","modifiers":[${modifierList}]}' "$(cat '${frontFile}')" "$window" "$(cat '${files.windowFile}.subrole' 2>/dev/null || printf AXStandardWindow)")
+  last_arg=""
+  for arg in "$@"; do last_arg="$arg"; done
+  if [ "$last_arg" = "1" ]; then
+    chrome_json=$("${process.execPath}" "${chromeFixture}" '${files.chromeFile}' '${files.logFile}' -e hyperflow-chrome-snapshot)
+    printf '{"frontmost":%s,"chrome":%s}\\n' "$front_json" "$chrome_json"
+  else
+    printf '{"frontmost":%s}\\n' "$front_json"
+  fi
+  exit 0;;
 *hyperflow-chrome-*) exec "${process.execPath}" "${chromeFixture}" '${files.chromeFile}' '${files.logFile}' "$@";;
 *AXIsProcessTrusted*)
   printf '{"trusted":%s}\\n' "${String(options.accessibility ?? true)}"
@@ -104,7 +118,7 @@ case "$*" in
   printf 'osascript %s\\n' "$(printf '%s' "$*" | tr '\\n' ' ')" >> '${logFile}'
   printf '{"app":"%s","windows":${String(options.windowCount ?? 2)},"raised":"Window B","before":"${options.windowBefore ?? "Window A"}","after":"${options.windowAfter ?? options.windowBefore ?? "Window A"}","modifiers":[${modifierList}]}\\n' "$(cat '${frontFile}')"
   exit 0;;
-*"frontmost: true"*)
+*"frontmost: true"*|*NSWorkspace*)
   ${frontmostGate}sleep ${String(options.frontmostSleepSeconds ?? 0)}
   window=$(cat '${files.windowFile}')
   if [ -z "$window" ]; then window=null; else window="\\"$window\\""; fi

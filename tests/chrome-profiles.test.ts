@@ -278,7 +278,7 @@ test("Chrome not in front but with windows is brought forward, and no window is 
   expect(await fixture.run(["slot", "focus", "3"])).toMatchObject({
     causeCode: "SUCCESS_COMPLETED",
   });
-  expect(fixture.log()).toEqual(["open -a Google Chrome"]);
+  expect(fixture.log()).toEqual([`chrome raise A${suffix}Work`]);
   expect(fixture.chromeTitles()).toEqual([`A${suffix}Work`]);
 });
 

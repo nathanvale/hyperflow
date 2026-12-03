@@ -1,3 +1,5 @@
+import type { FrontmostWindow } from "../window-system/rules.ts";
+
 export const chromeGroupingProviderName = "chrome-profiles";
 export const chromeGroupingProviderApp = "Google Chrome";
 
@@ -34,6 +36,7 @@ export type GroupingStep =
       readonly observed: boolean;
       readonly done: true;
       readonly after: string | null;
+      readonly front?: FrontmostWindow | undefined;
       readonly opened?: string;
       readonly unrecorded?: string;
     }

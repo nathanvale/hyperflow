@@ -115,6 +115,15 @@ _Avoid_: contract test (the kernel glossary already uses "contract")
 What one parity suite case saw on a real Mac, with window titles and profile names redacted, kept in `tests/window-snapshots.json`. The fake window system must answer each case as its window snapshot says.
 _Avoid_: recording, fixture
 
+**Press snapshot**:
+The single combined reading a press takes from the window system (`src/window-system/press-snapshot.ts`): the frontmost app, its front window, and, when Google Chrome is in the slot, Chrome's running state and window list. Parsed once from JSON into a readonly tagged union.
+
+**Milliseconds**:
+A non-negative integer duration in milliseconds, branded at the trust boundary (`src/window-system/rules.ts`) for program time limits and elapsed times.
+
+**Clock**:
+The injected time source (`() => number`) passed to `src/window-system/program-runner.ts` so program durations are measured without reading `Date.now()` directly.
+
 **Press rule**:
 One promise a press keeps whatever came before it, such as "a one-window profile moves on". The press model states each press rule, and property tests check each one after every press against the fake window system.
 
