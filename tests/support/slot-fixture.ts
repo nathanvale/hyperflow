@@ -92,6 +92,7 @@ function osascriptScript(
     .map((name) => `"${name}"`)
     .join(",");
   return `#!/bin/sh
+PATH="/usr/bin:/bin:$PATH"
 case "$*" in
 *hyperflow-chrome-*) exec "${process.execPath}" "${chromeFixture}" '${files.chromeFile}' '${files.logFile}' "$@";;
 *AXRaise*)
@@ -110,16 +111,34 @@ printf 'osascript %s\\n' "$(printf '%s' "$*" | tr '\\n' ' ')" >> '${logFile}'
 `;
 }
 
-export function makeSlotFixture(options: WorldOptions = {}): SlotFixture {
-  const root = testFolder("hyperflow-");
-  const home = join(root, "home");
-  const configHome = join(home, ".config");
-  const stateHome = join(home, ".local", "state");
-  const bin = join(root, "bin");
-  const logFile = join(root, "log.txt");
-  const frontFile = join(root, "frontmost.txt");
-  const chromeFile = join(root, "chrome.json");
-  const windowFile = join(root, "window.txt");
+export type FakeProgramOptions = Omit<
+  WorldOptions,
+  "slots" | "config" | "timeoutMilliseconds"
+>;
+
+export type FakePrograms = {
+  readonly bin: string;
+  readonly osascript: string;
+  readonly open: string;
+  readonly readyFifo: string;
+  readonly releaseFifo: string;
+  readonly frontFile: string;
+  readonly logFile: string;
+  readonly chromeFile: string;
+  readonly rewriteOpen: (
+    options?: Pick<WorldOptions, "openExit" | "openSleepSeconds">,
+  ) => void;
+};
+
+export function makeFakePrograms(
+  bin: string,
+  options: FakeProgramOptions = {},
+): FakePrograms {
+  mkdirSync(bin, { recursive: true });
+  const logFile = join(bin, "log.txt");
+  const frontFile = join(bin, "frontmost.txt");
+  const chromeFile = join(bin, "chrome.json");
+  const windowFile = join(bin, "window.txt");
   writeFileSync(
     windowFile,
     options.noWindow === true ? "" : (options.windowBefore ?? "Window A"),
@@ -128,22 +147,16 @@ export function makeSlotFixture(options: WorldOptions = {}): SlotFixture {
     chromeFile,
     JSON.stringify(options.chrome ?? { version: "1", titles: [] }),
   );
-  mkdirSync(join(configHome, "nathanvale", "hyperflow"), { recursive: true });
-  mkdirSync(bin, { recursive: true });
-  writeFileSync(
-    join(configHome, "nathanvale", "hyperflow", "workspaces.json"),
-    configText(options),
-  );
   writeFileSync(frontFile, options.frontmost ?? "Finder");
   writeFileSync(logFile, "");
-  const readyFifo = join(root, "ready");
-  const releaseFifo = join(root, "release");
+  const readyFifo = join(bin, "ready");
+  const releaseFifo = join(bin, "release");
   if (options.gated === true || options.frontmostGated === true)
     for (const fifo of [readyFifo, releaseFifo])
       Bun.spawnSync(["mkfifo", fifo]);
   const gateText = `printf started > '${readyFifo}'\ncat '${releaseFifo}' > /dev/null\n`;
   const gate = options.gated === true ? gateText : "";
-  const gateOnce = join(root, "gated-once");
+  const gateOnce = join(bin, "gated-once");
   const frontmostGate =
     options.frontmostGated === true
       ? `if [ ! -e '${gateOnce}' ]; then touch '${gateOnce}'\n${gateText}fi\n`
@@ -166,6 +179,7 @@ export function makeSlotFixture(options: WorldOptions = {}): SlotFixture {
     }),
   );
   const openScript = (exitCode: number, sleepSeconds: number) => `#!/bin/sh
+PATH="/usr/bin:/bin:$PATH"
 printf 'open %s\\n' "$*" >> '${logFile}'
 if [ "$1" = "-a" ] && [ "${String(exitCode)}" = "0" ]; then printf '%s' "$2" > '${frontFile}'; fi
 if [ "$2" = "Google Chrome" ]; then "${process.execPath}" "${chromeFixture}" '${chromeFile}' '${logFile}' -e hyperflow-chrome-launch; fi
@@ -179,14 +193,51 @@ exit ${String(exitCode)}
   );
   chmodSync(osascript, 0o755);
   chmodSync(open, 0o755);
+  return {
+    bin,
+    osascript,
+    open,
+    readyFifo,
+    releaseFifo,
+    frontFile,
+    logFile,
+    chromeFile,
+    rewriteOpen: (next) => {
+      writeFileSync(
+        open,
+        openScript(next?.openExit ?? 0, next?.openSleepSeconds ?? 0),
+      );
+    },
+  };
+}
+
+export function homeSlotMap(prefix: string, slotMapText: string) {
+  const root = testFolder(prefix);
+  const home = join(root, "home");
+  const configHome = join(home, ".config");
+  const stateHome = join(home, ".local", "state");
+  mkdirSync(join(configHome, "nathanvale", "hyperflow"), { recursive: true });
+  writeFileSync(
+    join(configHome, "nathanvale", "hyperflow", "workspaces.json"),
+    slotMapText,
+  );
+  return { root, home, configHome, stateHome };
+}
+
+export function makeSlotFixture(options: WorldOptions = {}): SlotFixture {
+  const { root, home, configHome, stateHome } = homeSlotMap(
+    "hyperflow-",
+    configText(options),
+  );
+  const programs = makeFakePrograms(join(root, "bin"), options);
 
   const runnerFor = () => {
     const cli = hyperflowCli({
       home,
       configHome,
       stateHome,
-      osascript,
-      open,
+      osascript: programs.osascript,
+      open: programs.open,
       programTimeoutMilliseconds: options.timeoutMilliseconds ?? 5_000,
       environment: { HOME: home },
     });
@@ -201,27 +252,26 @@ exit ${String(exitCode)}
 
   return {
     root,
-    readyFifo,
-    releaseFifo,
+    readyFifo: programs.readyFifo,
+    releaseFifo: programs.releaseFifo,
     home,
     configHome,
     stateHome,
     run: runnerFor(),
     again: (next) => {
-      writeFileSync(
-        open,
-        openScript(next?.openExit ?? 0, next?.openSleepSeconds ?? 0),
-      );
+      programs.rewriteOpen(next);
       return runnerFor();
     },
-    setFrontmost: (name) => writeFileSync(frontFile, name),
+    setFrontmost: (name) => writeFileSync(programs.frontFile, name),
     chromeTitles: () => {
-      const parsed: unknown = JSON.parse(readFileSync(chromeFile, "utf8"));
+      const parsed: unknown = JSON.parse(
+        readFileSync(programs.chromeFile, "utf8"),
+      );
       const titles: unknown = Reflect.get(Object(parsed), "titles");
       return Array.isArray(titles) ? titles.map(String) : [];
     },
     log: () =>
-      readFileSync(logFile, "utf8")
+      readFileSync(programs.logFile, "utf8")
         .split("\n")
         .filter((line) => line.length > 0),
     dispose: () => rmSync(root, { recursive: true, force: true }),

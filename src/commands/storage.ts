@@ -26,6 +26,15 @@ async function folderStatus(name: string, pair: StoragePath) {
   };
 }
 
+async function fixedFolderStatus(name: string, path: string, note: string) {
+  return {
+    name,
+    path,
+    exists: await pathExists(path),
+    note,
+  };
+}
+
 export function readStorage(storage: StoragePaths) {
   return command({
     identity,
@@ -40,7 +49,11 @@ export function readStorage(storage: StoragePaths) {
         folderStatus("state", storage.state),
         folderStatus("profile-cycle", storage.profileCycle),
         folderStatus("cycle-memory", storage.cycleMemory),
-        folderStatus("press-records", storage.pressRecords),
+        fixedFolderStatus(
+          "press-records",
+          storage.pressRecords,
+          "Fixed by the kernel diagnostics add-on.",
+        ),
       ]);
       return context.result(
         { commandIdentity: identity, causeCode: succeededUnchanged },

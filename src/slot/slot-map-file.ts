@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { LegacyPathRecord, StoragePath } from "../storage/rules.ts";
 import { slotMapFromText, workProfileName } from "./rules.ts";
@@ -13,19 +14,39 @@ export type SlotMapRead =
   | { readonly ok: true; readonly map: SlotMap; readonly source: string }
   | { readonly ok: false; readonly source: string; readonly problem: string };
 
-type PickedSlotMap = {
-  readonly fileName: string;
-  readonly path: string;
-  readonly text: string;
-};
+type FileRead =
+  | { readonly kind: "ok"; readonly text: string }
+  | { readonly kind: "missing" }
+  | { readonly kind: "unreadable"; readonly problem: string };
 
-async function textOf(path: string): Promise<string | undefined> {
-  const file = Bun.file(path);
-  if (!(await file.exists())) return undefined;
+type PickedSlotMap =
+  | {
+      readonly kind: "ok";
+      readonly fileName: string;
+      readonly path: string;
+      readonly text: string;
+    }
+  | {
+      readonly kind: "unreadable";
+      readonly path: string;
+      readonly problem: string;
+    };
+
+async function readText(path: string): Promise<FileRead> {
   try {
-    return await file.text();
-  } catch {
-    return undefined;
+    return { kind: "ok", text: await readFile(path, "utf8") };
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      Reflect.get(error, "code") === "ENOENT"
+    )
+      return { kind: "missing" };
+    const detail = error instanceof Error ? error.message : String(error);
+    return {
+      kind: "unreadable",
+      problem: `The slot map file cannot be read: ${detail}`,
+    };
   }
 }
 
@@ -36,15 +57,28 @@ async function pickSlotMapIn(
   if (name !== undefined) {
     const fileName = `workspaces.${name}.json`;
     const overlayPath = join(folder, fileName);
-    const overlayText = await textOf(overlayPath);
-    if (overlayText !== undefined)
-      return { fileName, path: overlayPath, text: overlayText };
+    const overlay = await readText(overlayPath);
+    if (overlay.kind === "ok")
+      return { kind: "ok", fileName, path: overlayPath, text: overlay.text };
+    if (overlay.kind === "unreadable")
+      return {
+        kind: "unreadable",
+        path: overlayPath,
+        problem: overlay.problem,
+      };
   }
   const basePath = join(folder, "workspaces.json");
-  const baseText = await textOf(basePath);
-  return baseText === undefined
-    ? undefined
-    : { fileName: "workspaces.json", path: basePath, text: baseText };
+  const base = await readText(basePath);
+  if (base.kind === "ok")
+    return {
+      kind: "ok",
+      fileName: "workspaces.json",
+      path: basePath,
+      text: base.text,
+    };
+  if (base.kind === "unreadable")
+    return { kind: "unreadable", path: basePath, problem: base.problem };
+  return undefined;
 }
 
 export async function readSlotMap(
@@ -54,8 +88,9 @@ export async function readSlotMap(
   const selector =
     folders.workProfileSelector === undefined
       ? undefined
-      : await textOf(folders.workProfileSelector);
-  const name = selector === undefined ? undefined : workProfileName(selector);
+      : await readText(folders.workProfileSelector);
+  const name =
+    selector?.kind === "ok" ? workProfileName(selector.text) : undefined;
   const current = await pickSlotMapIn(folders.config.current, name);
   const picked = current ?? (await pickSlotMapIn(folders.config.legacy, name));
   if (picked === undefined)
@@ -63,6 +98,12 @@ export async function readSlotMap(
       ok: false,
       source: join(folders.config.current, "workspaces.json"),
       problem: "The slot map file is missing.",
+    };
+  if (picked.kind === "unreadable")
+    return {
+      ok: false,
+      source: picked.path,
+      problem: picked.problem,
     };
   if (current === undefined)
     onLegacy?.(join(folders.config.current, picked.fileName), picked.path);

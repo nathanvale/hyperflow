@@ -1,8 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { command } from "agent-cli-kernel";
-import { legacyPathRecord } from "../shared/press-record.ts";
-import type { StoragePath } from "../storage/rules.ts";
 import { noInput, nothingChanged, succeededUnchanged } from "./causes.ts";
 import { pressSummary } from "../press/press-summary.ts";
 import type { PressSummary } from "../press/press-summary.ts";
@@ -29,7 +27,7 @@ async function pressesIn(folder: string): Promise<readonly PressSummary[]> {
     .sort((a, b) => (a.time < b.time ? 1 : a.time > b.time ? -1 : 0));
 }
 
-export function pressList(pressRecords: StoragePath) {
+export function pressList(pressRecords: string) {
   return command({
     identity,
     route: ["slot", "presses"],
@@ -48,33 +46,15 @@ export function pressList(pressRecords: StoragePath) {
         },
       ],
     },
-    capabilities: { diagnostics: true },
+    capabilities: {},
     run: async (input, context) => {
       const limit = input["--last"] ?? 10;
-      const currentPresses = await pressesIn(pressRecords.current);
-      if (currentPresses.length > 0) {
-        const presses = currentPresses.slice(0, limit);
-        return context.result(
-          { commandIdentity: identity, causeCode: succeededUnchanged },
-          {
-            message: `${String(presses.length)} presses in ${pressRecords.current}.`,
-            data: { folder: pressRecords.current, presses: [...presses] },
-            effects: nothingChanged,
-          },
-        );
-      }
-      const legacyPresses = await pressesIn(pressRecords.legacy);
-      if (legacyPresses.length > 0)
-        legacyPathRecord(context.diagnostics)(
-          pressRecords.current,
-          pressRecords.legacy,
-        );
-      const presses = legacyPresses.slice(0, limit);
+      const presses = (await pressesIn(pressRecords)).slice(0, limit);
       return context.result(
         { commandIdentity: identity, causeCode: succeededUnchanged },
         {
-          message: `${String(presses.length)} presses in ${pressRecords.legacy}.`,
-          data: { folder: pressRecords.legacy, presses: [...presses] },
+          message: `${String(presses.length)} presses in ${pressRecords}.`,
+          data: { folder: pressRecords, presses: [...presses] },
           effects: nothingChanged,
         },
       );

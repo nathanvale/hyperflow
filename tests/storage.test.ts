@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { join, normalize } from "node:path";
 import { storagePaths } from "../src/storage/rules.ts";
-import { makeSlotFixture } from "./support/slot-fixture.ts";
+import { makeFakePrograms, makeSlotFixture } from "./support/slot-fixture.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 const cli = join(import.meta.dir, "../src/cli.ts");
@@ -99,26 +99,6 @@ function pressRecordLines(slot: string, app: string): string {
   ].join("\n")}\n`;
 }
 
-function fakeBin(root: string, frontmost: string, windowTitle: string): string {
-  const bin = join(root, "bin");
-  mkdirSync(bin, { recursive: true });
-  writeFileSync(
-    join(bin, "osascript"),
-    `#!/bin/sh
-case "$*" in
-*AXRaise*)
-  printf '{"app":"${frontmost}","windows":2,"raised":"Window B","before":"${windowTitle}","after":"Window B","modifiers":[]}\\n'
-  exit 0;;
-esac
-printf '{"name":"${frontmost}","window":"${windowTitle}","subrole":"AXStandardWindow","modifiers":[]}\\n'
-`,
-  );
-  writeFileSync(join(bin, "open"), "#!/bin/sh\nexit 0\n");
-  chmodSync(join(bin, "osascript"), 0o755);
-  chmodSync(join(bin, "open"), 0o755);
-  return bin;
-}
-
 const segment = fc.stringMatching(/^[a-z0-9][a-z0-9_-]{0,12}$/u);
 const absolutePath = fc
   .array(segment, { minLength: 1, maxLength: 3 })
@@ -170,10 +150,9 @@ test("property: absolute XDG variables resolve under nathanvale/hyperflow and re
           current: join(nextState, "cycle-memory"),
           legacy: join(oldState, "cycle-memory"),
         });
-        expect(resolved.pressRecords).toEqual({
-          current: join(nextState, "diagnostics"),
-          legacy: join(stateBase, "my-agent-dojo", "hyperflow", "diagnostics"),
-        });
+        expect(resolved.pressRecords).toBe(
+          join(stateBase, "my-agent-dojo", "hyperflow", "diagnostics"),
+        );
       },
     ),
   );
@@ -186,119 +165,131 @@ test("storage show lists every folder with new and old paths and whether each ex
     const oldState = join(stateHome, "hyperflow");
     mkdirSync(join(configHome, "hyperflow"), { recursive: true });
     mkdirSync(join(nextState, "cycle-memory"), { recursive: true });
-    const ran = invoke(env, root, "storage", "show", "--json");
-    expect(ran.exitCode).toBe(0);
-    expect(JSON.parse(ran.stdout)).toMatchObject({
-      result: {
-        data: {
-          folders: [
-            {
-              name: "config",
-              newPath: join(configHome, "nathanvale", "hyperflow"),
-              oldPath: join(configHome, "hyperflow"),
-              newExists: false,
-              oldExists: true,
-            },
-            {
-              name: "state",
-              newPath: nextState,
-              oldPath: oldState,
-              newExists: true,
-              oldExists: false,
-            },
-            {
-              name: "profile-cycle",
-              newPath: join(nextState, "profile-cycle"),
-              oldPath: join(oldState, "profile-cycle"),
-              newExists: false,
-              oldExists: false,
-            },
-            {
-              name: "cycle-memory",
-              newPath: join(nextState, "cycle-memory"),
-              oldPath: join(oldState, "cycle-memory"),
-              newExists: true,
-              oldExists: false,
-            },
-            {
-              name: "press-records",
-              newPath: join(nextState, "diagnostics"),
-              oldPath: join(
-                stateHome,
-                "my-agent-dojo",
-                "hyperflow",
-                "diagnostics",
-              ),
-              newExists: false,
-              oldExists: false,
-            },
-          ],
+    expectData(invoke(env, root, "storage", "show", "--json"), {
+      folders: [
+        {
+          name: "config",
+          newPath: join(configHome, "nathanvale", "hyperflow"),
+          oldPath: join(configHome, "hyperflow"),
+          newExists: false,
+          oldExists: true,
         },
-      },
+        {
+          name: "state",
+          newPath: nextState,
+          oldPath: oldState,
+          newExists: true,
+          oldExists: false,
+        },
+        {
+          name: "profile-cycle",
+          newPath: join(nextState, "profile-cycle"),
+          oldPath: join(oldState, "profile-cycle"),
+          newExists: false,
+          oldExists: false,
+        },
+        {
+          name: "cycle-memory",
+          newPath: join(nextState, "cycle-memory"),
+          oldPath: join(oldState, "cycle-memory"),
+          newExists: true,
+          oldExists: false,
+        },
+        {
+          name: "press-records",
+          path: join(stateHome, "my-agent-dojo", "hyperflow", "diagnostics"),
+          exists: false,
+          note: "Fixed by the kernel diagnostics add-on.",
+        },
+      ],
     });
     expect(existsSync(join(stateHome, "my-agent-dojo"))).toBe(false);
   });
 });
 
+function writeSlotMapFile(
+  folder: string,
+  fileName: string,
+  workspaces: Record<string, unknown>,
+): string {
+  mkdirSync(folder, { recursive: true });
+  const filePath = join(folder, fileName);
+  writeFileSync(filePath, JSON.stringify({ workspaces }));
+  return filePath;
+}
+
+function expectData(
+  ran: ReturnType<typeof invoke>,
+  data: Record<string, unknown>,
+) {
+  expect(ran.exitCode).toBe(0);
+  expect(JSON.parse(ran.stdout)).toMatchObject({ result: { data } });
+}
+
+function expectLegacyDiagnostic(
+  stateHome: string,
+  newPath: string,
+  oldPath: string,
+) {
+  expect(legacyDiagnosticsIn(stateHome)).toContainEqual(
+    expect.objectContaining({
+      event: "storage.legacy-path",
+      facts: { newPath, oldPath },
+    }),
+  );
+}
+
+function expectConfigUnusable(
+  ran: ReturnType<typeof invoke>,
+  fragments: readonly string[],
+) {
+  expect(ran.exitCode).toBe(3);
+  const body: unknown = JSON.parse(ran.stdout);
+  expect(body).toMatchObject({
+    result: { causeCode: "DOMAIN_HYPERFLOW_CONFIG_UNUSABLE" },
+  });
+  const message = String(Reflect.get(Object(body), "message"));
+  for (const fragment of fragments) expect(message).toContain(fragment);
+}
+
 test("slot map falls back to the old path without moving it and records storage.legacy-path", () => {
   inFolder((root) => {
     const { configHome, stateHome, env } = xdgEnv(root);
-    const oldFile = join(configHome, "hyperflow", "workspaces.json");
+    const oldFile = writeSlotMapFile(
+      join(configHome, "hyperflow"),
+      "workspaces.json",
+      { "3": { apps: ["Legacy App"] } },
+    );
     const newFile = join(
       configHome,
       "nathanvale",
       "hyperflow",
       "workspaces.json",
     );
-    mkdirSync(join(configHome, "hyperflow"), { recursive: true });
-    writeFileSync(
-      oldFile,
-      JSON.stringify({ workspaces: { "3": { apps: ["Legacy App"] } } }),
-    );
-    const ran = invoke(env, root, "slot", "list", "--json");
-    expect(ran.exitCode).toBe(0);
-    expect(JSON.parse(ran.stdout)).toMatchObject({
-      result: {
-        data: { source: oldFile, slots: [{ slot: "3", apps: ["Legacy App"] }] },
-      },
+    expectData(invoke(env, root, "slot", "list", "--json"), {
+      source: oldFile,
+      slots: [{ slot: "3", apps: ["Legacy App"] }],
     });
     expect(existsSync(oldFile)).toBe(true);
     expect(existsSync(newFile)).toBe(false);
-    expect(legacyDiagnosticsIn(stateHome)).toContainEqual(
-      expect.objectContaining({
-        event: "storage.legacy-path",
-        facts: { newPath: newFile, oldPath: oldFile },
-      }),
-    );
+    expectLegacyDiagnostic(stateHome, newFile, oldFile);
   });
 });
 
 test("slot map at the new path wins over the old path without a legacy diagnostic", () => {
   inFolder((root) => {
     const { configHome, stateHome, env } = xdgEnv(root);
-    const oldFile = join(configHome, "hyperflow", "workspaces.json");
-    const newFile = join(
-      configHome,
-      "nathanvale",
-      "hyperflow",
+    writeSlotMapFile(join(configHome, "hyperflow"), "workspaces.json", {
+      "3": { apps: ["Old App"] },
+    });
+    const newFile = writeSlotMapFile(
+      join(configHome, "nathanvale", "hyperflow"),
       "workspaces.json",
+      { "3": { apps: ["New App"] } },
     );
-    mkdirSync(join(configHome, "hyperflow"), { recursive: true });
-    mkdirSync(join(configHome, "nathanvale", "hyperflow"), { recursive: true });
-    writeFileSync(
-      oldFile,
-      JSON.stringify({ workspaces: { "3": { apps: ["Old App"] } } }),
-    );
-    writeFileSync(
-      newFile,
-      JSON.stringify({ workspaces: { "3": { apps: ["New App"] } } }),
-    );
-    const ran = invoke(env, root, "slot", "list", "--json");
-    expect(ran.exitCode).toBe(0);
-    expect(JSON.parse(ran.stdout)).toMatchObject({
-      result: {
-        data: { source: newFile, slots: [{ slot: "3", apps: ["New App"] }] },
-      },
+    expectData(invoke(env, root, "slot", "list", "--json"), {
+      source: newFile,
+      slots: [{ slot: "3", apps: ["New App"] }],
     });
     expect(legacyDiagnosticsIn(stateHome)).toEqual([]);
   });
@@ -307,7 +298,10 @@ test("slot map at the new path wins over the old path without a legacy diagnosti
 test("cycle memory reads from the old path with a diagnostic and writes only to the new path with 0700 folders and 0600 files", () => {
   inFolder((root) => {
     const { configHome, stateHome, env } = xdgEnv(root, {
-      PATH: fakeBin(root, "Claude", "Window A"),
+      PATH: makeFakePrograms(join(root, "bin"), {
+        frontmost: "Claude",
+        windowBefore: "Window A",
+      }).bin,
     });
     mkdirSync(stateHome, { mode: 0o755, recursive: true });
     chmodSync(stateHome, 0o755);
@@ -333,12 +327,7 @@ test("cycle memory reads from the old path with a diagnostic and writes only to 
     expect(modeOf(join(stateHome, "nathanvale", "hyperflow"))).toBe(0o700);
     expect(modeOf(newDir)).toBe(0o700);
     expect(modeOf(newMemory)).toBe(0o600);
-    expect(legacyDiagnosticsIn(stateHome)).toContainEqual(
-      expect.objectContaining({
-        event: "storage.legacy-path",
-        facts: { newPath: newMemory, oldPath: oldMemory },
-      }),
-    );
+    expectLegacyDiagnostic(stateHome, newMemory, oldMemory);
   });
 });
 
@@ -384,59 +373,124 @@ test("profile cycle state falls back to the old path with a diagnostic and write
     expect(existsSync(newFile)).toBe(true);
     expect(modeOf(newDir)).toBe(0o700);
     expect(modeOf(newFile)).toBe(0o600);
-    expect(legacyDiagnosticsIn(fixture.stateHome)).toContainEqual(
-      expect.objectContaining({
-        event: "storage.legacy-path",
-        facts: { newPath: newFile, oldPath: oldFile },
-      }),
-    );
+    expectLegacyDiagnostic(fixture.stateHome, newFile, oldFile);
   } finally {
     fixture.dispose();
   }
 });
 
-test("slot presses falls back to the legacy diagnostics folder with storage.legacy-path and prefers the new folder when present", () => {
+test("slot map does not fall back to legacy when the new slot map is unreadable or invalid", () => {
+  inFolder((root) => {
+    const { configHome, stateHome, env } = xdgEnv(root);
+    const newDir = join(configHome, "nathanvale", "hyperflow");
+    writeSlotMapFile(join(configHome, "hyperflow"), "workspaces.json", {
+      "3": { apps: ["Legacy App"] },
+    });
+    const newFile = writeSlotMapFile(newDir, "workspaces.json", {
+      "3": { apps: [] },
+    });
+    expectConfigUnusable(invoke(env, root, "slot", "list", "--json"), [
+      "workspaces.3.apps",
+      newFile,
+    ]);
+    expect(legacyDiagnosticsIn(stateHome)).toEqual([]);
+
+    writeSlotMapFile(newDir, "workspaces.json", {
+      "3": { apps: ["New App"] },
+    });
+    chmodSync(newFile, 0o000);
+    try {
+      expectConfigUnusable(invoke(env, root, "slot", "list", "--json"), [
+        newFile,
+      ]);
+      expect(legacyDiagnosticsIn(stateHome)).toEqual([]);
+    } finally {
+      chmodSync(newFile, 0o600);
+    }
+  });
+});
+
+test("slot map falls back to the legacy folder only when the new folder has neither the base map nor the selected overlay", () => {
+  inFolder((root) => {
+    const { configHome, stateHome, env } = xdgEnv(root);
+    const home = env.HOME ?? join(root, "home");
+    mkdirSync(join(home, ".dotfiles_state"), { recursive: true });
+    writeFileSync(join(home, ".dotfiles_state", "work-profile"), "acme\n");
+    const newDir = join(configHome, "nathanvale", "hyperflow");
+    const oldOverlay = writeSlotMapFile(
+      join(configHome, "hyperflow"),
+      "workspaces.acme.json",
+      { "3": { apps: ["Legacy Work"] } },
+    );
+    const newOverlay = join(newDir, "workspaces.acme.json");
+
+    expectData(invoke(env, root, "slot", "list", "--json"), {
+      source: oldOverlay,
+      slots: [{ slot: "3", apps: ["Legacy Work"] }],
+    });
+    expectLegacyDiagnostic(stateHome, newOverlay, oldOverlay);
+
+    const beforeDiagnostics = legacyDiagnosticsIn(stateHome).length;
+    const newBase = writeSlotMapFile(newDir, "workspaces.json", {
+      "3": { apps: ["New Base"] },
+    });
+    expectData(invoke(env, root, "slot", "list", "--json"), {
+      source: newBase,
+      slots: [{ slot: "3", apps: ["New Base"] }],
+    });
+    expect(legacyDiagnosticsIn(stateHome)).toHaveLength(beforeDiagnostics);
+
+    writeSlotMapFile(newDir, "workspaces.acme.json", {
+      "3": { apps: ["New Work"] },
+    });
+    chmodSync(newOverlay, 0o000);
+    try {
+      expectConfigUnusable(invoke(env, root, "slot", "list", "--json"), [
+        newOverlay,
+      ]);
+      expect(legacyDiagnosticsIn(stateHome)).toHaveLength(beforeDiagnostics);
+    } finally {
+      chmodSync(newOverlay, 0o600);
+    }
+  });
+});
+
+test("slot presses reads only the kernel diagnostics folder and writes no press record or legacy diagnostic", () => {
   inFolder((root) => {
     const { stateHome, env } = xdgEnv(root);
-    const oldDir = join(stateHome, "my-agent-dojo", "hyperflow", "diagnostics");
-    const newDir = join(stateHome, "nathanvale", "hyperflow", "diagnostics");
-    mkdirSync(oldDir, { recursive: true, mode: 0o700 });
+    const kernelDir = join(
+      stateHome,
+      "my-agent-dojo",
+      "hyperflow",
+      "diagnostics",
+    );
+    const ignoredDir = join(
+      stateHome,
+      "nathanvale",
+      "hyperflow",
+      "diagnostics",
+    );
+    expectData(invoke(env, root, "slot", "presses", "--json"), {
+      folder: kernelDir,
+      presses: [],
+    });
+    expect(existsSync(kernelDir)).toBe(false);
+
+    mkdirSync(kernelDir, { recursive: true, mode: 0o700 });
     writeFileSync(
-      join(oldDir, "run-1.jsonl"),
+      join(kernelDir, "run-1.jsonl"),
       pressRecordLines("3", "Google Chrome"),
     );
-    const fromLegacy = invoke(env, root, "slot", "presses", "--json");
-    expect(fromLegacy.exitCode).toBe(0);
-    expect(JSON.parse(fromLegacy.stdout)).toMatchObject({
-      result: {
-        data: {
-          folder: oldDir,
-          presses: [{ slot: "3", causeCode: "SUCCESS_COMPLETED" }],
-        },
-      },
-    });
-    expect(legacyDiagnosticsIn(stateHome)).toContainEqual(
-      expect.objectContaining({
-        event: "storage.legacy-path",
-        facts: { newPath: newDir, oldPath: oldDir },
-      }),
-    );
-    mkdirSync(newDir, { recursive: true, mode: 0o700 });
+    mkdirSync(ignoredDir, { recursive: true, mode: 0o700 });
     writeFileSync(
-      join(newDir, "run-new.jsonl"),
+      join(ignoredDir, "run-new.jsonl"),
       pressRecordLines("5", "TextEdit"),
     );
-    const beforeCount = legacyDiagnosticsIn(stateHome).length;
-    const fromNew = invoke(env, root, "slot", "presses", "--json");
-    expect(fromNew.exitCode).toBe(0);
-    expect(JSON.parse(fromNew.stdout)).toMatchObject({
-      result: {
-        data: {
-          folder: newDir,
-          presses: [{ slot: "5", causeCode: "SUCCESS_COMPLETED" }],
-        },
-      },
+    expectData(invoke(env, root, "slot", "presses", "--json"), {
+      folder: kernelDir,
+      presses: [{ slot: "3", causeCode: "SUCCESS_COMPLETED" }],
     });
-    expect(legacyDiagnosticsIn(stateHome)).toHaveLength(beforeCount);
+    expect(readdirSync(kernelDir)).toEqual(["run-1.jsonl"]);
+    expect(legacyDiagnosticsIn(stateHome)).toEqual([]);
   });
 });

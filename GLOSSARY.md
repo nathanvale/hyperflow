@@ -128,7 +128,7 @@ One run through the press model, exported from TLC, that tests replay against th
 Code in `src/shared/` holding the press record and cycle memory, because more than one subject imports them and a subject may not import another subject. It may import only rules.
 
 **Storage**:
-The XDG base-directory folders where HyperFlow keeps its config and state under the `nathanvale` namespace, resolved in one place (`src/storage/rules.ts`). New folders are created with mode `0700` and files with mode `0600`. See also legacy path.
+The XDG base-directory folders where HyperFlow keeps its config and state under the `nathanvale` namespace, resolved in one place (`src/storage/rules.ts`). New folders are created with mode `0700` and files with mode `0600`. Press records stay at the kernel-fixed `diagnostics` folder under the `my-agent-dojo` state namespace. See also legacy path.
 
 **Legacy path**:
-An older pre-namespace folder (`hyperflow` under config or state, or the kernel's `my-agent-dojo` diagnostics folder) that HyperFlow still reads as a fallback when the file is missing at the new path, recording a `storage.legacy-path` diagnostic without moving or deleting existing files.
+An older pre-namespace folder (`hyperflow` under config or state) that HyperFlow still reads as a fallback without moving or deleting existing files, recording a `storage.legacy-path` diagnostic. For slot maps, the legacy config folder is read only when the new config folder has neither `workspaces.json` nor the selected `workspaces.<name>.json`; for cycle state, the legacy file is read when the file is missing at the new path. Press records are not a legacy path: the kernel diagnostics add-on fixes their folder.

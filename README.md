@@ -167,7 +167,8 @@ A second press while the first still runs is refused as held.
 ## Press records
 
 Each press writes a press record through the kernel diagnostics add-on. The
-add-on owns the place and the format: one private file for each run, at
+add-on fixes the place and the format (outside HyperFlow's `nathanvale/hyperflow`
+namespace): one private file for each run, at
 `$XDG_STATE_HOME/my-agent-dojo/hyperflow/diagnostics/<run id>.jsonl`, one JSON
 line for each event, with the oldest files pruned when the folder is full.
 
@@ -184,7 +185,9 @@ A press that is killed mid-way keeps the lines it already wrote, so a hang
 shows its last program with no `press.result`.
 
 `hyperflow slot presses --last 10` shows the latest press records, newest
-first, with the same fields.
+first, with the same fields. `hyperflow storage show` lists HyperFlow's config
+and state folders (including the kernel-fixed press records folder) and whether
+each exists.
 
 The "after" title is the title of the window the press raised, so a press does not wait for the window title to settle.
 
