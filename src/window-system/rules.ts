@@ -1,3 +1,5 @@
+export type Clock = () => number;
+
 export type Milliseconds = {
   readonly kind: "milliseconds";
   readonly value: number;

@@ -10,12 +10,14 @@ import { slotFocus } from "./commands/slot-focus.ts";
 import { slotList } from "./commands/slot-list.ts";
 import { slotPending } from "./commands/slot-pending.ts";
 import { slotPlan } from "./commands/slot-plan.ts";
+import { slotStats } from "./commands/slot-stats.ts";
 import { readStorage } from "./commands/storage.ts";
 import type { SlotMapFolders } from "./slot/slot-map-file.ts";
 import { storagePathsFrom } from "./storage/rules.ts";
 import type { StorageSettingOutcome } from "./storage/rules.ts";
 import type { ProgramSetup } from "./window-system/program-runner.ts";
 import { millisecondsFrom } from "./window-system/rules.ts";
+import type { Clock } from "./window-system/rules.ts";
 import { realPressWindowSystem } from "./window-system/window-system.ts";
 import type { PressWindowSystem } from "./window-system/window-system.ts";
 
@@ -32,6 +34,7 @@ export type HyperflowFolders = {
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly raycastScripts?: string;
   readonly storageProblem?: StorageSettingOutcome;
+  readonly clock?: Clock;
 };
 
 export function hyperflowCli(
@@ -85,6 +88,8 @@ export function hyperflowCli(
         state,
         storage.profileCycle,
         storage.cycleMemory,
+        storage.pressUsage,
+        folders.clock ?? Date.now,
         folders.storageProblem,
       ),
       slotPlan(
@@ -95,6 +100,7 @@ export function hyperflowCli(
       ),
       slotList(slotMapFolders, folders.storageProblem),
       slotPending(state, folders.storageProblem),
+      slotStats(storage.pressUsage, folders.storageProblem),
       pressList(storage.pressRecords, folders.storageProblem),
       readStorage(storage, folders.storageProblem),
     ],

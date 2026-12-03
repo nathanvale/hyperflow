@@ -59,6 +59,18 @@ _Avoid_: stuck press
 The diagnostic file one press writes, one line for each event from the start of the press to its result, including each program the press ran with its exit code, stderr and time.
 _Avoid_: log, trace
 
+**Press usage**:
+The private, title-free summary record written after each `slot focus` press under HyperFlow's state folder (`src/press/press-usage.ts`, `src/press/rules.ts`), one append-only JSONL file per UTC day, kept for 30 days and pruned on write. It holds time, slot, plan kind, duration, cause code, and the gap since the previous press with that press's slot, and never window titles, app content, or tab names.
+_Avoid_: telemetry, analytics
+
+**Plan kind**:
+The category of a press's focus plan (`go`, `cycle`, `keep`, `profile`, or `unplanned` when a press ends before planning), mapped from its focus steps in `src/press/rules.ts`.
+_Avoid_: press mode, action type
+
+**Slot stats**:
+The read-only command (`hyperflow slot stats`, in `src/commands/slot-stats.ts`) that reports per-slot and per-plan-kind press counts, median and p90 duration, same-slot repeat rate within 3 s, leave-for-other-slot rate within 2 s, and non-success counts, or compares two periods with `--before` and `--after`.
+_Avoid_: usage report, metrics dump
+
 **Chrome profile**:
 A Google Chrome profile, with its own windows, named at the end of each of its window titles.
 _Avoid_: Chrome account, Chrome user
@@ -119,10 +131,13 @@ _Avoid_: recording, fixture
 The single combined reading a press takes from the window system (`src/window-system/press-snapshot.ts`): the frontmost app, its front window, and, when Google Chrome is in the slot, Chrome's running state and window list. Parsed once from JSON into a readonly tagged union.
 
 **Milliseconds**:
-A non-negative integer duration in milliseconds, branded at the trust boundary (`src/window-system/rules.ts`) for program time limits and elapsed times.
+A non-negative integer duration in milliseconds, branded at the trust boundary (`src/window-system/rules.ts`) for program time limits, elapsed times, and press gaps.
+
+**Epoch milliseconds**:
+A non-negative integer timestamp in milliseconds since the Unix epoch, branded at the trust boundary (`src/press/rules.ts`) for press usage timestamps and stats windows.
 
 **Clock**:
-The injected time source (`() => number`) passed to `src/window-system/program-runner.ts` so program durations are measured without reading `Date.now()` directly.
+The injected time source (`() => number`) defined in `src/window-system/rules.ts` and passed to `src/window-system/program-runner.ts` and `src/commands/slot-focus.ts` so durations and timestamps are measured without reading `Date.now()` directly.
 
 **Press rule**:
 One promise a press keeps whatever came before it, such as "a one-window profile moves on". The press model states each press rule, and property tests check each one after every press against the fake window system.

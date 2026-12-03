@@ -183,6 +183,8 @@ is a transaction scoped to its slot. A press whose program hangs past its
 that slot supersedes it, because opening or cycling a window is safe to repeat.
 A second press while the first still runs is refused as held.
 
+Title-free press usage summaries live in `$XDG_STATE_HOME/nathanvale/hyperflow/press-usage/` (one private `YYYY-MM-DD.jsonl` file per UTC day, mode `0600` in a `0700` folder, pruned at 30 days on write).
+
 ## Press records
 
 Each press writes a press record through the kernel diagnostics add-on. The

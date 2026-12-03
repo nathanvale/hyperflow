@@ -42,6 +42,7 @@ export type WorldOptions = {
     readonly openAlso?: string;
   };
   readonly timeoutMilliseconds?: number;
+  readonly clock?: () => number;
 };
 
 export type SlotFixture = {
@@ -258,6 +259,7 @@ export function makeSlotFixture(options: WorldOptions = {}): SlotFixture {
       open: programs.open,
       programTimeoutMilliseconds: options.timeoutMilliseconds ?? 5_000,
       environment: { HOME: home },
+      ...(options.clock === undefined ? {} : { clock: options.clock }),
     });
     const run = runInProcess(cli.contract, cli.setup);
     return async (argv: readonly string[]): Promise<ResultFields> => {

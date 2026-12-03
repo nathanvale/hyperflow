@@ -16,6 +16,7 @@ export type StoragePaths = {
   readonly state: StoragePath;
   readonly profileCycle: StoragePath;
   readonly cycleMemory: StoragePath;
+  readonly pressUsage: string;
   readonly pressRecords: string;
   readonly workProfileSelector: string | undefined;
 };
@@ -53,6 +54,7 @@ export function storagePathsFrom(bases: {
       current: join(currentState, "cycle-memory"),
       legacy: join(legacyState, "cycle-memory"),
     },
+    pressUsage: join(currentState, "press-usage"),
     pressRecords: join(bases.stateHome, legacyDojo, legacyApp, "diagnostics"),
     workProfileSelector:
       bases.home === undefined
