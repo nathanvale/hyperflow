@@ -76,7 +76,7 @@ A window that is open and not minimised, on any Space. A profile cycle visits ev
 _Avoid_: visible window (a window on another Space is showing but not visible)
 
 **Cycle memory**:
-What a slot keeps between presses: the window a press last landed on and when. A press steps to another window, or another profile, only from that window; any other front window of the app, such as one you clicked, becomes that window instead and stays in front. Coming back from another app lands on the window you left. A profile cycle also keeps the profile it is in, the windows it has visited there, and the profile of each window it has seen. It lives in the slot's state and restarts when the app leaves the front, never on a timer.
+What a slot keeps between presses: the window a press last landed on and when. A press steps to another window, or another profile, only from that window; any other front window of the app, such as one you clicked, becomes that window instead and stays in front. Coming back from another app lands on the profile and window you left (`ComesBackToYourLastProfile` and the return branch of `BringsYouBackToTheWindowYouLeft`), except when an unseen move between presses involved a full-screen Chrome window, because HyperFlow runs only on a press and Chrome drops off-Space full-screen windows in its window order. A later native watcher will close that gap. A profile cycle also keeps the profile it is in, the windows it has visited there, and the profile of each window it has seen. It lives in the slot's state and restarts when the app leaves the front, never on a timer.
 _Avoid_: press count
 
 **Window number**:

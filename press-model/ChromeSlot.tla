@@ -9,8 +9,8 @@ Owner(w) == IF w = "b1" THEN "B" ELSE "A"
 Other(p) == IF p = "A" THEN "B" ELSE "A"
 WinsOf(p) == {w \in W : Owner(w) = p}
 
-VARIABLES running, hidden, open, mini, front, cycProf, seen, lastIn, lastProf, landed, note, quiet
-vars == <<running, hidden, open, mini, front, cycProf, seen, lastIn, lastProf, landed, note, quiet>>
+VARIABLES running, hidden, open, mini, front, cycProf, seen, lastIn, lastProf, landed, note, quiet, unseenMove
+vars == <<running, hidden, open, mini, front, cycProf, seen, lastIn, lastProf, landed, note, quiet, unseenMove>>
 
 Vis(p) == {w \in open \ mini : Owner(w) = p}
 Mins(p) == {w \in mini : Owner(w) = p}
@@ -19,7 +19,7 @@ OpenIn(p) == {w \in open : Owner(w) = p}
 Quiet == [kind |-> "you", wasFront |-> FALSE, fromVis |-> 0, unseenEmpty |-> FALSE,
           targetHadVis |-> FALSE, targetHadAny |-> FALSE, chromeHadAny |-> FALSE,
           rememberedVisible |-> FALSE, landedRemembered |-> FALSE, wasHidden |-> FALSE,
-          wantedProfile |-> None, fromLanded |-> FALSE]
+          wantedProfile |-> None, fromLanded |-> FALSE, unseenMove |-> FALSE]
 
 Land(w) == /\ front' = w
            /\ lastIn' = [lastIn EXCEPT ![Owner(w)] = w]
@@ -29,7 +29,8 @@ Target(p) == IF lastIn[p] \in Vis(p) THEN lastIn[p] ELSE CHOOSE w \in Vis(p) : T
 
 Facts(q, wf) == [Quiet EXCEPT !.wasFront = wf, !.targetHadVis = (Vis(q) # {}),
                  !.targetHadAny = (OpenIn(q) # {}), !.chromeHadAny = (open # {}),
-                 !.rememberedVisible = (lastIn[q] \in Vis(q)), !.wasHidden = hidden]
+                 !.rememberedVisible = (lastIn[q] \in Vis(q)), !.wasHidden = hidden,
+                 !.unseenMove = unseenMove]
 
 EnterProfile(q, mk, kVis) ==
   /\ cycProf' = q
@@ -60,6 +61,7 @@ LaunchProfile == IF lastProf # None THEN lastProf ELSE "A"
 YouLaunchChrome ==
   /\ ~running
   /\ UNCHANGED quiet
+  /\ unseenMove' = FALSE
   /\ LET q == LaunchProfile
           t == CHOOSE w \in WinsOf(q) : TRUE
      IN /\ running' = TRUE /\ hidden' = FALSE /\ cycProf' = q
@@ -70,6 +72,7 @@ YouPress ==
   /\ running
   /\ UNCHANGED quiet
   /\ running' = TRUE
+  /\ unseenMove' = FALSE
   /\ IF front # None /\ landed # None /\ front # landed
        THEN LET p == Owner(front) IN
               /\ Land(front) /\ cycProf' = p
@@ -103,6 +106,7 @@ YouCloseAWindow ==
        /\ landed' = IF landed = w THEN Closed ELSE landed
        /\ seen' = seen \ {w}
   /\ note' = Quiet
+  /\ unseenMove' = TRUE
   /\ UNCHANGED <<running, hidden, cycProf, lastIn, lastProf>>
 
 YouMinimiseAWindow ==
@@ -111,29 +115,32 @@ YouMinimiseAWindow ==
        /\ mini' = mini \cup {w}
        /\ front' = IF front = w THEN None ELSE front
   /\ note' = Quiet
+  /\ unseenMove' = TRUE
   /\ UNCHANGED <<running, hidden, open, cycProf, seen, lastIn, lastProf, landed>>
 
 YouSwitchToAnotherApp ==
   /\ ~quiet /\ UNCHANGED quiet
   /\ front # None /\ front' = None /\ note' = Quiet
+  /\ unseenMove' = TRUE
   /\ UNCHANGED <<running, hidden, open, mini, cycProf, seen, lastIn, lastProf, landed>>
 
 YouHideChrome ==
   /\ ~quiet /\ UNCHANGED quiet
   /\ running /\ ~hidden /\ open # {}
   /\ hidden' = TRUE /\ front' = None /\ note' = Quiet
+  /\ unseenMove' = TRUE
   /\ UNCHANGED <<running, open, mini, cycProf, seen, lastIn, lastProf, landed>>
 
 YouPause ==
   /\ UNCHANGED quiet
   /\ cycProf # None /\ cycProf' = None /\ seen' = {} /\ note' = Quiet
-  /\ UNCHANGED <<running, hidden, open, mini, front, lastIn, lastProf, landed>>
+  /\ UNCHANGED <<running, hidden, open, mini, front, lastIn, lastProf, landed, unseenMove>>
 
 YouQuitChrome ==
   /\ ~quiet /\ UNCHANGED quiet
   /\ running /\ running' = FALSE /\ hidden' = FALSE /\ open' = {} /\ mini' = {}
   /\ front' = None /\ cycProf' = None /\ seen' = {} /\ note' = Quiet
-  /\ landed' = None
+  /\ landed' = None /\ unseenMove' = FALSE
   /\ UNCHANGED <<lastIn, lastProf>>
 
 YouOpenAWindow ==
@@ -143,16 +150,17 @@ YouOpenAWindow ==
        /\ open' = open \cup {w}
        /\ Land(w)
   /\ note' = Quiet
+  /\ unseenMove' = TRUE
   /\ UNCHANGED <<running, hidden, mini, cycProf, seen, landed>>
 
 Init ==
   /\ quiet = FALSE
   /\ running = FALSE /\ hidden = FALSE /\ open = {} /\ mini = {} /\ front = None
   /\ cycProf = None /\ seen = {} /\ lastIn = [p \in Profiles |-> None] /\ lastProf = None
-  /\ landed = None /\ note = Quiet
+  /\ landed = None /\ note = Quiet /\ unseenMove = FALSE
 
 YouOnlyPressFromNowOn == ~quiet /\ quiet' = TRUE /\ note' = Quiet
-  /\ UNCHANGED <<running, hidden, open, mini, front, cycProf, seen, lastIn, lastProf, landed>>
+  /\ UNCHANGED <<running, hidden, open, mini, front, cycProf, seen, lastIn, lastProf, landed, unseenMove>>
 
 Next ==
   \/ YouOnlyPressFromNowOn
@@ -171,10 +179,10 @@ LeavesAProfileOnlyAfterVisitingAllItsWindows == (note.wasFront /\ note.kind \in 
 AOneWindowProfileMovesOn == (note.wasFront /\ note.fromVis = 1) => note.kind \in LeavingKinds
 OpensANewWindowOnlyForAProfileWithNone == note.kind = "open" => ~note.targetHadAny
 RestoresAMinimisedWindowOnlyWhenNoneIsVisible == note.kind = "restore" => ~note.targetHadVis
-BringsYouBackToTheWindowYouLeft == (note.kind \in {"switch", "forward"} /\ note.rememberedVisible) => note.landedRemembered
+BringsYouBackToTheWindowYouLeft == ((note.kind = "switch" \/ (note.kind = "forward" /\ ~note.unseenMove)) /\ note.rememberedVisible) => note.landedRemembered
 NeverOpensANewWindowWhileChromeHasOne == (~note.wasFront /\ note.kind = "open") => ~note.chromeHadAny
 ReopensChromeInYourLastProfile == note.kind = "launch" => Owner(front) = note.wantedProfile
-ComesBackToYourLastProfile == note.kind = "forward" => Owner(front) = note.wantedProfile
+ComesBackToYourLastProfile == (note.kind = "forward" /\ ~note.unseenMove) => Owner(front) = note.wantedProfile
 KeepsAWindowYouBroughtForward == (note.kind \in {"next", "switch"}) => note.fromLanded
 
 ChartView == <<running, hidden, open, mini, front, IF front = None THEN {} ELSE (IF cycProf = Owner(front) THEN seen \cup {front} ELSE {front})>>

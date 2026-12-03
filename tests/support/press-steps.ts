@@ -18,6 +18,7 @@ import {
   chromeQuit,
   judgePress,
   noteReadable,
+  noteUnseenMove,
   seeDesk,
   userFocused,
   userLanded,
@@ -98,6 +99,7 @@ function opensWindow({ world, memory }: ActContext, profile: number) {
   if (!owner.running || owner.hidden) return;
   userOpensWindow(world, profiles[profile] ?? "Work");
   userLanded(memory, seeDesk(world));
+  if (hasFullScreenWindow(world)) noteUnseenMove(memory);
 }
 
 function makesFullScreen(context: ActContext) {
@@ -107,11 +109,15 @@ function makesFullScreen(context: ActContext) {
     return;
   userMakesFullScreen(world, target.id);
   userLanded(memory, seeDesk(world));
+  if (hasFullScreenWindow(world)) noteUnseenMove(memory);
 }
 
-function hides({ world }: ActContext) {
+function hides({ world, memory }: ActContext) {
   const owner = appOf(world, chrome);
-  if (owner.running && owner.windows.length > 0) userHidesChrome(world);
+  if (owner.running && owner.windows.length > 0) {
+    userHidesChrome(world);
+    if (hasFullScreenWindow(world)) noteUnseenMove(memory);
+  }
 }
 
 function quits({ world, memory }: ActContext) {
@@ -125,16 +131,22 @@ const acts: Readonly<
 > = {
   close: ({ world, memory, target }) => {
     if (target === undefined) return;
+    const hadFullScreen = hasFullScreenWindow(world);
     userClosesWindow(world, target.id);
     userFocused(memory, seeDesk(world));
+    if (hadFullScreen || hasFullScreenWindow(world)) noteUnseenMove(memory);
   },
   minimise: ({ world, memory, target }) => {
     if (target === undefined) return;
     userMinimisesWindow(world, target.id);
     userFocused(memory, seeDesk(world));
+    if (hasFullScreenWindow(world)) noteUnseenMove(memory);
   },
   "full-screen": makesFullScreen,
-  "switch-away": ({ world }) => userSwitchesAway(world),
+  "switch-away": ({ world, memory }) => {
+    userSwitchesAway(world);
+    if (hasFullScreenWindow(world)) noteUnseenMove(memory);
+  },
   hide: hides,
   quit: quits,
 };
