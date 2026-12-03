@@ -14,7 +14,9 @@ import {
   recordProfileCycleState,
 } from "../profile-cycle/profile-cycle-state.ts";
 import { titleText } from "../press/press-line.ts";
+import type { CycleMemoryPath } from "../shared/cycle-memory.ts";
 import type { PressRecord } from "../shared/press-record.ts";
+import type { LegacyPathRecord } from "../storage/rules.ts";
 
 const launchWaitMilliseconds = 3_000;
 const launchPollMilliseconds = 250;
@@ -29,12 +31,18 @@ export type ProfileLaunchOutcome =
 
 async function windowsAfterLaunch(
   provider: GroupingProvider,
-  stateFolder: string,
+  stateFolder: CycleMemoryPath,
   slot: string,
+  onLegacy?: LegacyPathRecord,
 ): Promise<ChromeRead> {
   const began = Date.now();
   for (;;) {
-    const reading = await readGroupingWindows(provider, stateFolder, slot);
+    const reading = await readGroupingWindows(
+      provider,
+      stateFolder,
+      slot,
+      onLegacy,
+    );
     if (reading.readable && reading.windows.titles.length > 0) return reading;
     if (Date.now() - began >= launchWaitMilliseconds) return reading;
     await new Promise((resolve) => setTimeout(resolve, launchPollMilliseconds));
@@ -128,11 +136,12 @@ async function bringForward(
 
 export async function profileLaunch(
   provider: GroupingProvider,
-  stateFolder: string,
+  stateFolder: CycleMemoryPath,
   slot: string,
   record: PressRecord,
+  onLegacy?: LegacyPathRecord,
 ): Promise<ProfileLaunchOutcome> {
-  const read = await windowsAfterLaunch(provider, stateFolder, slot);
+  const read = await windowsAfterLaunch(provider, stateFolder, slot, onLegacy);
   if (!read.readable) return { ok: false, message: read.reason };
   const reading = read.windows;
   if (reading.titles.length === 0)
@@ -141,7 +150,7 @@ export async function profileLaunch(
       message: `${provider.label} launched, but no window appeared`,
     };
   const last =
-    (await readProfileCycleState(stateFolder, slot))?.profile ?? null;
+    (await readProfileCycleState(stateFolder, slot, onLegacy))?.profile ?? null;
   const launchedProfile = reading.groups[0] ?? null;
   const target = launchedProfile ?? last ?? reading.profiles?.[0] ?? null;
   const moved = await bringForward(provider, reading, target, record);
@@ -158,13 +167,18 @@ export async function profileLaunch(
       message: `${provider.label} launched, but no window in ${titleText(target ?? "no profile")} could be brought to the front`,
     };
   const landed = moved.action === "kept" ? launchedProfile : target;
-  await recordProfileCycleState(stateFolder, slot, {
-    profile: landed,
-    presses: 1,
-    at: Date.now(),
-    windowProfiles: withWindowProfile(read.known, moved.opened, target),
-    ...(moved.landed === undefined ? {} : { landed: moved.landed }),
-  });
+  await recordProfileCycleState(
+    stateFolder,
+    slot,
+    {
+      profile: landed,
+      presses: 1,
+      at: Date.now(),
+      windowProfiles: withWindowProfile(read.known, moved.opened, target),
+      ...(moved.landed === undefined ? {} : { landed: moved.landed }),
+    },
+    onLegacy,
+  );
   return {
     ok: true,
     line: `${provider.label} launched, ${titleText(landed ?? "no profile")}: ${titleText(moved.after)}`,

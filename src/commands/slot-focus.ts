@@ -11,6 +11,7 @@ import {
 import type { PressWindowSystem } from "../window-system/window-system.ts";
 import type { SlotMapFolders } from "../slot/slot-map-file.ts";
 import { readCycleMemory } from "../shared/cycle-memory.ts";
+import type { CycleMemoryPath } from "../shared/cycle-memory.ts";
 import { recordChromeSlotWindow } from "./profile-cycle-run.ts";
 import { openPress, planSlot } from "./plan-slot.ts";
 import { pressProblem, pressMessage, runFocusSteps } from "./focus-steps.ts";
@@ -32,8 +33,8 @@ export function slotFocus(
   folders: SlotMapFolders,
   windowSystem: PressWindowSystem,
   state: ReturnType<typeof stateAddon>,
-  profileMemoryFolder: string,
-  memoryFolder: string,
+  profileMemoryFolder: CycleMemoryPath,
+  memoryFolder: CycleMemoryPath,
 ) {
   return changing({
     identity,
@@ -246,7 +247,7 @@ export function slotFocus(
     ],
     run: async (input, context) => {
       const stopped = () => context.signal.aborted;
-      const { record, found } = await openPress(
+      const { record, onLegacy, found } = await openPress(
         folders,
         input.slot,
         context.diagnostics,
@@ -281,7 +282,7 @@ export function slotFocus(
               stopped,
               record,
             ),
-            await readCycleMemory(memoryFolder, input.slot),
+            await readCycleMemory(memoryFolder, input.slot, onLegacy),
           );
           if (!planned.ok) {
             unreadable = planned.message;
@@ -313,6 +314,7 @@ export function slotFocus(
             profileMemoryFolder,
             memoryFolder,
             record,
+            onLegacy,
           );
           await transaction.record(
             "slot.focus",
@@ -331,6 +333,7 @@ export function slotFocus(
                   apps: found.slot.apps,
                   grouping: found.slot.grouping,
                   memoryFolder,
+                  onLegacy,
                 },
               );
               return { observed: done.observed, succeeded: done.succeeded };

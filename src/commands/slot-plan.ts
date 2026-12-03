@@ -1,4 +1,5 @@
 import { readCycleMemory } from "../shared/cycle-memory.ts";
+import type { CycleMemoryPath } from "../shared/cycle-memory.ts";
 import { command, station } from "agent-cli-kernel";
 import {
   causes,
@@ -17,7 +18,7 @@ const identity = "hyperflow.slot-plan" as const;
 export function slotPlan(
   folders: SlotMapFolders,
   windowSystem: PressWindowSystem,
-  memoryFolder: string,
+  memoryFolder: CycleMemoryPath,
 ) {
   return command({
     identity,
@@ -78,7 +79,7 @@ export function slotPlan(
       }),
     ],
     run: async (input, context) => {
-      const { record, found } = await openPress(
+      const { record, onLegacy, found } = await openPress(
         folders,
         input.slot,
         context.diagnostics,
@@ -91,7 +92,7 @@ export function slotPlan(
           () => context.signal.aborted,
           record,
         ),
-        await readCycleMemory(memoryFolder, input.slot),
+        await readCycleMemory(memoryFolder, input.slot, onLegacy),
       );
       if (!planned.ok) {
         record.result(planned.causeCode, planned.message);

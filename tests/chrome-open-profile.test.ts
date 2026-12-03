@@ -34,7 +34,13 @@ function chromeWithOneWorkTab(openAlso?: string) {
 function savedWindowProfiles(fixture: SlotFixture): unknown {
   const saved: unknown = JSON.parse(
     readFileSync(
-      join(fixture.stateHome, "hyperflow", "profile-cycle", "3.json"),
+      join(
+        fixture.stateHome,
+        "nathanvale",
+        "hyperflow",
+        "profile-cycle",
+        "3.json",
+      ),
       "utf8",
     ),
   );

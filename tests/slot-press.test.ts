@@ -53,7 +53,13 @@ test("a burst of presses while one runs: each extra press is refused and logged,
   ).toHaveLength(1);
   const state: unknown = JSON.parse(
     readFileSync(
-      join(fixture.stateHome, "hyperflow", "profile-cycle", "3.json"),
+      join(
+        fixture.stateHome,
+        "nathanvale",
+        "hyperflow",
+        "profile-cycle",
+        "3.json",
+      ),
       "utf8",
     ),
   );

@@ -22,9 +22,11 @@ function invoke(home: string, ...argv: string[]) {
 function withHome(slotMap: string, body: (home: string) => void) {
   const home = testFolder("hyperflow-cli-");
   try {
-    mkdirSync(join(home, ".config", "hyperflow"), { recursive: true });
+    mkdirSync(join(home, ".config", "nathanvale", "hyperflow"), {
+      recursive: true,
+    });
     writeFileSync(
-      join(home, ".config", "hyperflow", "workspaces.json"),
+      join(home, ".config", "nathanvale", "hyperflow", "workspaces.json"),
       slotMap,
     );
     body(home);
@@ -55,7 +57,7 @@ test("an unknown slot exits 3 with one line on stderr", () => {
     expect(ran.stdout).toMatch(/^Diagnostics: .*\n$/);
     expect(ran.stderr).toContain("DOMAIN_HYPERFLOW_UNKNOWN_SLOT");
     expect(ran.stderr).toContain(
-      join(home, ".config", "hyperflow", "workspaces.json"),
+      join(home, ".config", "nathanvale", "hyperflow", "workspaces.json"),
     );
   });
 });

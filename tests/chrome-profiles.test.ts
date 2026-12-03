@@ -91,7 +91,13 @@ test("slow presses with long gaps still move on to the next profile", async () =
     `B${suffix}Home`,
     `C${suffix}Work`,
   ]);
-  const file = join(fixture.stateHome, "hyperflow", "profile-cycle", "3.json");
+  const file = join(
+    fixture.stateHome,
+    "nathanvale",
+    "hyperflow",
+    "profile-cycle",
+    "3.json",
+  );
   const seen: string[] = [];
   for (let press = 0; press < 3; press += 1) {
     await fixture.run(["slot", "focus", "3"]);
@@ -455,7 +461,13 @@ test("two windows with the same bounds and different profiles are not guessed: t
   expect(text).toContain('"ambiguousWindows":2');
   const saved: unknown = JSON.parse(
     readFileSync(
-      join(fixture.stateHome, "hyperflow", "profile-cycle", "3.json"),
+      join(
+        fixture.stateHome,
+        "nathanvale",
+        "hyperflow",
+        "profile-cycle",
+        "3.json",
+      ),
       "utf8",
     ),
   );

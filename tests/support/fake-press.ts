@@ -42,9 +42,9 @@ export function fakeDesk(
   const home = join(root, "home");
   const configHome = join(home, ".config");
   const stateHome = join(home, ".local", "state");
-  mkdirSync(join(configHome, "hyperflow"), { recursive: true });
+  mkdirSync(join(configHome, "nathanvale", "hyperflow"), { recursive: true });
   writeFileSync(
-    join(configHome, "hyperflow", "workspaces.json"),
+    join(configHome, "nathanvale", "hyperflow", "workspaces.json"),
     JSON.stringify({ workspaces }),
   );
   const groupingProviders = new Map<string, string>([

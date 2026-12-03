@@ -1,6 +1,19 @@
 import type { DiagnosticsCapability, JsonValue } from "agent-cli-kernel";
+import type { LegacyPathRecord } from "../storage/rules.ts";
 import { problemWith } from "../window-system/rules.ts";
 import type { ProgramName, ProgramOutcome } from "../window-system/rules.ts";
+
+export function legacyPathRecord(
+  diagnostics: DiagnosticsCapability,
+): LegacyPathRecord {
+  const seen = new Set<string>();
+  return (newPath, oldPath) => {
+    const key = `${newPath}\0${oldPath}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    diagnostics.record("storage.legacy-path", { newPath, oldPath }, "warning");
+  };
+}
 
 export type PressRecord = {
   readonly event: (name: string, facts: JsonValue) => void;

@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { LegacyPathRecord, StoragePath } from "../storage/rules.ts";
+
+export type CycleMemoryPath = string | StoragePath;
 
 export function cycleMemoryWindow(
   number: string | null | undefined,
@@ -12,18 +15,30 @@ export function cycleMemoryWindow(
   return `title:${createHash("sha256").update(title).digest("hex").slice(0, 16)}`;
 }
 
+function currentFolderOf(location: CycleMemoryPath): string {
+  return typeof location === "string" ? location : location.current;
+}
+
+function legacyFolderOf(location: CycleMemoryPath): string | undefined {
+  return typeof location === "string" ? undefined : location.legacy;
+}
+
 function fileOf(folder: string, slot: string): string {
   return join(folder, `${slot}.json`);
 }
 
-export async function readSlotMemory(
-  folder: string,
-  slot: string,
-): Promise<Record<string, unknown> | undefined> {
+function isMissingError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    Object.hasOwn(error, "code") &&
+    Reflect.get(error, "code") === "ENOENT"
+  );
+}
+
+function objectFromJson(text: string): Record<string, unknown> | undefined {
   try {
-    const parsed: unknown = JSON.parse(
-      await readFile(fileOf(folder, slot), "utf8"),
-    );
+    const parsed: unknown = JSON.parse(text);
     return typeof parsed === "object" &&
       parsed !== null &&
       !Array.isArray(parsed)
@@ -34,21 +49,46 @@ export async function readSlotMemory(
   }
 }
 
-export async function readCycleMemory(
-  folder: string,
+export async function readSlotMemory(
+  location: CycleMemoryPath,
   slot: string,
+  onLegacy?: LegacyPathRecord,
+): Promise<Record<string, unknown> | undefined> {
+  const currentFile = fileOf(currentFolderOf(location), slot);
+  try {
+    return objectFromJson(await readFile(currentFile, "utf8"));
+  } catch (error) {
+    if (!isMissingError(error)) return undefined;
+  }
+  const legacyFolder = legacyFolderOf(location);
+  if (legacyFolder === undefined) return undefined;
+  const legacyFile = fileOf(legacyFolder, slot);
+  try {
+    const text = await readFile(legacyFile, "utf8");
+    onLegacy?.(currentFile, legacyFile);
+    return objectFromJson(text);
+  } catch {
+    return undefined;
+  }
+}
+
+export async function readCycleMemory(
+  location: CycleMemoryPath,
+  slot: string,
+  onLegacy?: LegacyPathRecord,
 ): Promise<string | undefined> {
-  const parsed = await readSlotMemory(folder, slot);
+  const parsed = await readSlotMemory(location, slot, onLegacy);
   const window: unknown =
     parsed === undefined ? undefined : Reflect.get(parsed, "window");
   return typeof window === "string" ? window : undefined;
 }
 
 export async function recordSlotFile(
-  folder: string,
+  location: CycleMemoryPath,
   slot: string,
   text: string,
 ): Promise<void> {
+  const folder = currentFolderOf(location);
   await mkdir(folder, { recursive: true, mode: 0o700 });
   const file = fileOf(folder, slot);
   const pending = `${file}.${String(process.pid)}.${crypto.randomUUID()}.pending`;
@@ -62,13 +102,14 @@ export async function recordSlotFile(
 }
 
 export async function recordCycleMemory(
-  folder: string,
+  location: CycleMemoryPath,
   slot: string,
   window: string,
+  onLegacy?: LegacyPathRecord,
 ): Promise<void> {
-  const earlier = (await readSlotMemory(folder, slot)) ?? {};
+  const earlier = (await readSlotMemory(location, slot, onLegacy)) ?? {};
   await recordSlotFile(
-    folder,
+    location,
     slot,
     JSON.stringify({ ...earlier, window, at: Date.now() }),
   );

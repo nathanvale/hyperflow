@@ -349,7 +349,12 @@ test("leaving full-screen Chrome via a shared non-profile slot still returns to 
 test("pressing another slot still activates it and records a diagnostic when the Chrome slot folder is unwritable", async () => {
   const setup = chromeWithFullScreen();
   const desk = fakeDesk(setup.world, fullScreenSlots);
-  const profileFolder = join(desk.stateHome, "hyperflow", "profile-cycle");
+  const profileFolder = join(
+    desk.stateHome,
+    "nathanvale",
+    "hyperflow",
+    "profile-cycle",
+  );
   mkdirSync(profileFolder, { recursive: true });
   chmodSync(profileFolder, 0o500);
   try {

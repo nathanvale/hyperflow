@@ -1,6 +1,7 @@
 import type { DiagnosticsCapability } from "agent-cli-kernel";
-import { pressRecord } from "../shared/press-record.ts";
+import { legacyPathRecord, pressRecord } from "../shared/press-record.ts";
 import { cycleMemoryWindow } from "../shared/cycle-memory.ts";
+import type { LegacyPathRecord } from "../storage/rules.ts";
 import { cycleMemoryChanged, planFocus } from "../slot/rules.ts";
 import type { FocusStep, Slot, SlotMap } from "../slot/rules.ts";
 import { readSlotMap } from "../slot/slot-map-file.ts";
@@ -25,8 +26,9 @@ export type SlotFound =
 async function readSlot(
   folders: SlotMapFolders,
   id: string,
+  onLegacy: LegacyPathRecord,
 ): Promise<SlotFound> {
-  const loaded = await readSlotMap(folders);
+  const loaded = await readSlotMap(folders, onLegacy);
   if (!loaded.ok)
     return {
       ok: false,
@@ -50,8 +52,9 @@ export async function openPress(
   identity: string,
 ) {
   const record = pressRecord(diagnostics);
+  const onLegacy = legacyPathRecord(diagnostics);
   record.start(identity, id);
-  return { record, found: await readSlot(folders, id) };
+  return { record, onLegacy, found: await readSlot(folders, id, onLegacy) };
 }
 
 export type SlotPlan =

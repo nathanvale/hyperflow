@@ -20,7 +20,9 @@ import {
 } from "../profile-cycle/profile-cycle-state.ts";
 import type { FocusStep, SlotMap } from "../slot/rules.ts";
 import { titleText } from "../press/press-line.ts";
+import type { CycleMemoryPath } from "../shared/cycle-memory.ts";
 import type { PressRecord } from "../shared/press-record.ts";
+import type { LegacyPathRecord } from "../storage/rules.ts";
 
 export type ProfileCycleOutcome =
   | { readonly ok: true; readonly line: string }
@@ -56,15 +58,16 @@ export type ChromeRead =
 
 export async function readGroupingWindows(
   provider: GroupingProvider,
-  stateFolder: string,
+  stateFolder: CycleMemoryPath,
   slot: string,
+  onLegacy?: LegacyPathRecord,
 ): Promise<ChromeRead> {
   const reading = await provider.readWindows();
   if (!reading.readable) return reading;
   const groups = provider.supports.listGroups
     ? await provider.listGroups()
     : null;
-  const state = await readProfileCycleState(stateFolder, slot);
+  const state = await readProfileCycleState(stateFolder, slot, onLegacy);
   const built = chromeWindowsFrom(
     reading.version,
     groups,
@@ -156,11 +159,12 @@ async function takeMove(
 
 async function planAndRaise(
   provider: GroupingProvider,
-  stateFolder: string,
+  stateFolder: CycleMemoryPath,
   slot: string,
   record: PressRecord,
+  onLegacy?: LegacyPathRecord,
 ): Promise<Attempt> {
-  const read = await readGroupingWindows(provider, stateFolder, slot);
+  const read = await readGroupingWindows(provider, stateFolder, slot, onLegacy);
   if (!read.readable)
     return { kind: "failed", observed: true, message: read.reason };
   const reading = read.windows;
@@ -218,14 +222,21 @@ async function planAndRaise(
 
 export async function cycleProfiles(
   provider: GroupingProvider,
-  stateFolder: string,
+  stateFolder: CycleMemoryPath,
   slot: string,
   record: PressRecord,
+  onLegacy?: LegacyPathRecord,
 ): Promise<ProfileCycleOutcome> {
-  const first = await planAndRaise(provider, stateFolder, slot, record);
+  const first = await planAndRaise(
+    provider,
+    stateFolder,
+    slot,
+    record,
+    onLegacy,
+  );
   const done =
     first.kind === "vanished"
-      ? await planAndRaise(provider, stateFolder, slot, record)
+      ? await planAndRaise(provider, stateFolder, slot, record, onLegacy)
       : first;
   if (done.kind === "vanished")
     return {
@@ -241,7 +252,7 @@ export async function cycleProfiles(
       message: done.message,
     };
   const { move, step } = done;
-  await recordProfileCycleState(stateFolder, slot, move.state);
+  await recordProfileCycleState(stateFolder, slot, move.state, onLegacy);
   const profile = titleText(move.profile ?? "no profile");
   return {
     ok: true,
@@ -251,25 +262,32 @@ export async function cycleProfiles(
 
 export async function startProfileCycle(
   provider: GroupingProvider,
-  stateFolder: string,
+  stateFolder: CycleMemoryPath,
   slot: string,
   record: PressRecord,
+  onLegacy?: LegacyPathRecord,
 ): Promise<void> {
-  const read = await readGroupingWindows(provider, stateFolder, slot);
+  const read = await readGroupingWindows(provider, stateFolder, slot, onLegacy);
   const front =
     read.readable && read.windows.titles.length > 0
       ? (read.windows.groups[0] ?? null)
-      : ((await readProfileCycleState(stateFolder, slot))?.profile ?? null);
+      : ((await readProfileCycleState(stateFolder, slot, onLegacy))?.profile ??
+        null);
   record.event("press.profile", { move: "restart", profile: front });
   const landed = read.readable ? read.windows.ids[0] : undefined;
-  await recordProfileCycleState(stateFolder, slot, {
-    profile: front,
-    presses: 1,
-    at: Date.now(),
-    visited: landed === undefined ? [] : [landed],
-    ...(landed === undefined ? {} : { landed }),
-    ...(read.readable ? { windowProfiles: read.known } : {}),
-  });
+  await recordProfileCycleState(
+    stateFolder,
+    slot,
+    {
+      profile: front,
+      presses: 1,
+      at: Date.now(),
+      visited: landed === undefined ? [] : [landed],
+      ...(landed === undefined ? {} : { landed }),
+      ...(read.readable ? { windowProfiles: read.known } : {}),
+    },
+    onLegacy,
+  );
 }
 
 function isOtherSpace(window: ChromeWindow): boolean {
@@ -315,9 +333,10 @@ export async function recordChromeSlotWindow(
   steps: readonly FocusStep[],
   map: SlotMap,
   last: LastChromeWindow,
-  profileMemoryFolder: string,
-  memoryFolder: string,
+  profileMemoryFolder: CycleMemoryPath,
+  memoryFolder: CycleMemoryPath,
   record: PressRecord,
+  onLegacy?: LegacyPathRecord,
 ): Promise<void> {
   if (frontmost !== chromeApp) return;
   const leavesChrome = steps.some(
@@ -335,6 +354,7 @@ export async function recordChromeSlotWindow(
             : memoryFolder,
           slotId,
           last,
+          onLegacy,
         );
       } catch (error) {
         record.event("press.return-record-failed", {
@@ -359,10 +379,11 @@ export async function raiseLastWindow(
   chrome: ChromeController,
   record: PressRecord,
   place?: {
-    readonly folder: string;
+    readonly folder: CycleMemoryPath;
     readonly slot: string;
     readonly grouping: string | undefined;
-    readonly memoryFolder: string;
+    readonly memoryFolder: CycleMemoryPath;
+    readonly onLegacy?: LegacyPathRecord;
   },
 ): Promise<boolean> {
   const reading = await chrome.readWindows();
@@ -372,7 +393,7 @@ export async function raiseLastWindow(
   const hasChromeGrouping = place?.grouping === chromeGroupingProviderName;
   const state =
     place !== undefined && hasChromeGrouping
-      ? await readProfileCycleState(place.folder, place.slot)
+      ? await readProfileCycleState(place.folder, place.slot, place.onLegacy)
       : undefined;
   const recorded =
     place === undefined
@@ -380,6 +401,7 @@ export async function raiseLastWindow(
       : await readLastChromeWindow(
           hasChromeGrouping ? place.folder : place.memoryFolder,
           place.slot,
+          place.onLegacy,
         );
   const window = pickReturnWindow(showing, recorded, state);
   if (window === undefined) return false;

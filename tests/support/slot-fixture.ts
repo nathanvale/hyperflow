@@ -128,10 +128,10 @@ export function makeSlotFixture(options: WorldOptions = {}): SlotFixture {
     chromeFile,
     JSON.stringify(options.chrome ?? { version: "1", titles: [] }),
   );
-  mkdirSync(join(configHome, "hyperflow"), { recursive: true });
+  mkdirSync(join(configHome, "nathanvale", "hyperflow"), { recursive: true });
   mkdirSync(bin, { recursive: true });
   writeFileSync(
-    join(configHome, "hyperflow", "workspaces.json"),
+    join(configHome, "nathanvale", "hyperflow", "workspaces.json"),
     configText(options),
   );
   writeFileSync(frontFile, options.frontmost ?? "Finder");
