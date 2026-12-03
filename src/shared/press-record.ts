@@ -1,6 +1,6 @@
 import type { DiagnosticsCapability, JsonValue } from "agent-cli-kernel";
-import { problemWith } from "./app-controller.ts";
-import type { ProgramName, ProgramOutcome } from "./app-controller.ts";
+import { problemWith } from "../window-system/rules.ts";
+import type { ProgramName, ProgramOutcome } from "../window-system/rules.ts";
 
 export type PressRecord = {
   readonly event: (name: string, facts: JsonValue) => void;

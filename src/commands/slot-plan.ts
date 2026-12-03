@@ -1,4 +1,4 @@
-import { readCycleMemory } from "./cycle-memory.ts";
+import { readCycleMemory } from "../shared/cycle-memory.ts";
 import { command, station } from "agent-cli-kernel";
 import {
   causes,
@@ -8,8 +8,8 @@ import {
   stationWords,
   succeededUnchanged,
 } from "./causes.ts";
-import type { PressWindowSystem } from "./window-system.ts";
-import type { SlotMapFolders } from "./slot-map-file.ts";
+import type { PressWindowSystem } from "../window-system/window-system.ts";
+import type { SlotMapFolders } from "../slot/slot-map-file.ts";
 import { openPress, planSlot } from "./plan-slot.ts";
 
 const identity = "hyperflow.slot-plan" as const;

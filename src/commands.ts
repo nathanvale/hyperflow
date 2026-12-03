@@ -3,16 +3,16 @@ import { contractFor } from "agent-cli-kernel";
 import { diagnosticsAddon } from "agent-cli-kernel/addons/diagnostics";
 import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { stateAddon } from "agent-cli-kernel/addons/state";
-import { causes } from "./causes.ts";
-import type { ProgramSetup } from "./program-runner.ts";
-import type { SlotMapFolders } from "./slot-map-file.ts";
-import { realPressWindowSystem } from "./window-system.ts";
-import type { PressWindowSystem } from "./window-system.ts";
-import { slotFocus } from "./slot-focus.ts";
-import { slotList } from "./slot-list.ts";
-import { slotPending } from "./slot-pending.ts";
-import { pressList } from "./press-list.ts";
-import { slotPlan } from "./slot-plan.ts";
+import { causes } from "./commands/causes.ts";
+import type { ProgramSetup } from "./window-system/program-runner.ts";
+import type { SlotMapFolders } from "./slot/slot-map-file.ts";
+import { realPressWindowSystem } from "./window-system/window-system.ts";
+import type { PressWindowSystem } from "./window-system/window-system.ts";
+import { slotFocus } from "./commands/slot-focus.ts";
+import { slotList } from "./commands/slot-list.ts";
+import { slotPending } from "./commands/slot-pending.ts";
+import { pressList } from "./commands/press-list.ts";
+import { slotPlan } from "./commands/slot-plan.ts";
 
 export type HyperflowFolders = SlotMapFolders & {
   readonly stateHome: string;

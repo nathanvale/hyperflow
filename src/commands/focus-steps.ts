@@ -1,16 +1,19 @@
-import type { WindowCycleOutcome } from "./app-controller.ts";
-import { cycleMemoryWindow, recordCycleMemory } from "./cycle-memory.ts";
-import { pressLine } from "./press-line.ts";
-import type { FrontmostAfterPress } from "./press-line.ts";
-import type { PressRecord } from "./press-record.ts";
+import type { WindowCycleOutcome } from "../window-system/rules.ts";
+import {
+  cycleMemoryWindow,
+  recordCycleMemory,
+} from "../shared/cycle-memory.ts";
+import { pressLine } from "../press/press-line.ts";
+import type { FrontmostAfterPress } from "../press/press-line.ts";
+import type { PressRecord } from "../shared/press-record.ts";
 import { profileLaunch } from "./profile-launch.ts";
 import {
   cycleProfiles,
   raiseLastWindow,
   startProfileCycle,
 } from "./profile-cycle-run.ts";
-import type { FocusStep, WindowSystemStep } from "./rules.ts";
-import type { WindowSystem } from "./window-system.ts";
+import type { FocusStep, WindowSystemStep } from "../slot/rules.ts";
+import type { WindowSystem } from "../window-system/window-system.ts";
 
 export type FocusStepsOutcome = {
   readonly observed: boolean;

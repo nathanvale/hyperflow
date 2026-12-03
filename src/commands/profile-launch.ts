@@ -1,6 +1,9 @@
-import type { ChromeController, ChromeStep } from "./chrome-controller.ts";
-import { titleProfile } from "./profile-cycle.ts";
-import type { ChromeWindows } from "./profile-cycle.ts";
+import type {
+  ChromeController,
+  ChromeStep,
+} from "../window-system/chrome-controller.ts";
+import { titleProfile } from "../profile-cycle/rules.ts";
+import type { ChromeWindows } from "../profile-cycle/rules.ts";
 import {
   readChrome,
   recordProfileWindow,
@@ -10,9 +13,9 @@ import type { ChromeRead } from "./profile-cycle-run.ts";
 import {
   readProfileCycleState,
   recordProfileCycleState,
-} from "./profile-cycle-state.ts";
-import { titleText } from "./press-line.ts";
-import type { PressRecord } from "./press-record.ts";
+} from "../profile-cycle/profile-cycle-state.ts";
+import { titleText } from "../press/press-line.ts";
+import type { PressRecord } from "../shared/press-record.ts";
 
 const launchWaitMilliseconds = 3_000;
 const launchPollMilliseconds = 250;

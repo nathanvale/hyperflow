@@ -1,4 +1,4 @@
-import type { WindowSystem } from "../../src/window-system.ts";
+import type { WindowSystem } from "../../src/window-system/window-system.ts";
 
 export const textEdit = "TextEdit";
 export const chromeApp = "Google Chrome";

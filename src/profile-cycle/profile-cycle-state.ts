@@ -1,5 +1,5 @@
-import { readSlotMemory, recordSlotFile } from "./cycle-memory.ts";
-import type { LastChromeWindow, ProfileCycleState } from "./profile-cycle.ts";
+import { readSlotMemory, recordSlotFile } from "../shared/cycle-memory.ts";
+import type { LastChromeWindow, ProfileCycleState } from "./rules.ts";
 
 function textOrNull(value: unknown): string | null | undefined {
   return typeof value === "string" || value === null ? value : undefined;

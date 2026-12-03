@@ -1,11 +1,11 @@
-import { chromeWindowsRead } from "../../src/chrome-controller.ts";
-import type { ChromeStep } from "../../src/chrome-controller.ts";
+import { chromeWindowsRead } from "../../src/window-system/chrome-controller.ts";
+import type { ChromeStep } from "../../src/window-system/chrome-controller.ts";
 import type {
   FocusStepResult,
   FrontmostApp,
-} from "../../src/app-controller.ts";
-import type { WindowSystemStep } from "../../src/rules.ts";
-import type { WindowSystem } from "../../src/window-system.ts";
+} from "../../src/window-system/real-app-windows.ts";
+import type { WindowSystemStep } from "../../src/slot/rules.ts";
+import type { WindowSystem } from "../../src/window-system/window-system.ts";
 
 export const chrome = "Google Chrome";
 const desktopSpace = 1;
@@ -291,7 +291,7 @@ function restoreFinder(world: FakeWorld): FocusStepResult {
   return done;
 }
 
-const isFullScreen = (w: FakeWindow) => w.space >= fullScreenSpaces;
+export const isFullScreen = (w: FakeWindow) => w.space >= fullScreenSpaces;
 
 function frontmost(world: FakeWorld): FrontmostApp {
   const first = axWindows(world, world.front)[0];

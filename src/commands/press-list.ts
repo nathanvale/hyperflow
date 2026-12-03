@@ -2,8 +2,8 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { command } from "agent-cli-kernel";
 import { noInput, nothingChanged, succeededUnchanged } from "./causes.ts";
-import { pressSummary } from "./press-summary.ts";
-import type { PressSummary } from "./press-summary.ts";
+import { pressSummary } from "../press/press-summary.ts";
+import type { PressSummary } from "../press/press-summary.ts";
 
 const identity = "hyperflow.slot-presses" as const;
 const recordBytes = 1_000_000;

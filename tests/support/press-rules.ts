@@ -74,6 +74,7 @@ export type CycleMemory = {
   seen: Set<string>;
   readonly learnable: Set<string>;
   pressLanded: string | undefined;
+  unseenMove: boolean;
 };
 
 export function freshMemory(): CycleMemory {
@@ -84,6 +85,7 @@ export function freshMemory(): CycleMemory {
     seen: new Set(),
     learnable: new Set(),
     pressLanded: undefined,
+    unseenMove: false,
   };
 }
 
@@ -100,10 +102,15 @@ export function userFocused(memory: CycleMemory, desk: DeskSeen): void {
   if (desk.landed !== null) memory.lastProfile = desk.landed.profile;
 }
 
+export function noteUnseenMove(memory: CycleMemory): void {
+  memory.unseenMove = true;
+}
+
 export function chromeQuit(memory: CycleMemory): void {
   memory.pressLanded = undefined;
   memory.cycleProfile = undefined;
   memory.seen = new Set();
+  memory.unseenMove = false;
 }
 
 type PressSeen = {
@@ -129,6 +136,7 @@ function comesBack(press: PressSeen): boolean {
   return (
     from !== null ||
     !before.running ||
+    memory.unseenMove ||
     memory.lastProfile === null ||
     showing(before, memory.lastProfile).length === 0 ||
     landed.profile === memory.lastProfile
@@ -159,7 +167,9 @@ function knownFromWindows(press: PressSeen) {
 
 function bringsYouBack(press: PressSeen): boolean {
   const { before, from, landed, memory } = press;
-  const entered = from === null || from.profile !== landed.profile;
+  const entered =
+    (from === null && !memory.unseenMove) ||
+    (from !== null && from.profile !== landed.profile);
   const remembered = memory.lastIn.get(landed.profile);
   const rememberedShowing = showing(
     before,
@@ -272,6 +282,7 @@ export function judgePress(
   defaultProfile: string | null,
 ): PressRule[] {
   const broken = brokenRules(before, after, memory, defaultProfile);
+  memory.unseenMove = false;
   const landed = after.landed;
   if (landed === null) return broken;
   const from = before.chromeFront ? before.landed : null;

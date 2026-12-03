@@ -1,11 +1,11 @@
 import type { DiagnosticsCapability } from "agent-cli-kernel";
-import { pressRecord } from "./press-record.ts";
-import { cycleMemoryWindow } from "./cycle-memory.ts";
-import { cycleMemoryChanged, planFocus } from "./rules.ts";
-import type { FocusStep, Slot, SlotMap } from "./rules.ts";
-import { readSlotMap } from "./slot-map-file.ts";
-import type { SlotMapFolders } from "./slot-map-file.ts";
-import type { WindowSystem } from "./window-system.ts";
+import { pressRecord } from "../shared/press-record.ts";
+import { cycleMemoryWindow } from "../shared/cycle-memory.ts";
+import { cycleMemoryChanged, planFocus } from "../slot/rules.ts";
+import type { FocusStep, Slot, SlotMap } from "../slot/rules.ts";
+import { readSlotMap } from "../slot/slot-map-file.ts";
+import type { SlotMapFolders } from "../slot/slot-map-file.ts";
+import type { WindowSystem } from "../window-system/window-system.ts";
 
 export type SlotFound =
   | {

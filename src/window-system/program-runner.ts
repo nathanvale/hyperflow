@@ -4,12 +4,9 @@ import type {
   ProgramRequest,
   ProgramResult,
 } from "agent-cli-kernel";
-import type {
-  ProgramName,
-  ProgramOutcome,
-  ProgramRun,
-} from "./app-controller.ts";
-import type { PressRecord } from "./press-record.ts";
+import type { ProgramRun } from "./real-app-windows.ts";
+import type { ProgramName, ProgramOutcome } from "./rules.ts";
+import type { PressRecord } from "../shared/press-record.ts";
 
 export type ProgramSetup = {
   readonly paths: Readonly<Record<ProgramName, ParsedPath>>;

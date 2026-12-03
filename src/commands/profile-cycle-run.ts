@@ -1,25 +1,28 @@
-import type { ChromeController, ChromeStep } from "./chrome-controller.ts";
+import type {
+  ChromeController,
+  ChromeStep,
+} from "../window-system/chrome-controller.ts";
 import {
   chromeWindowsFrom,
   planProfileMove,
   titleProfile,
-} from "./profile-cycle.ts";
+} from "../profile-cycle/rules.ts";
 import type {
   ChromeWindow,
   ChromeWindows,
   LastChromeWindow,
   ProfileCycleState,
-} from "./profile-cycle.ts";
-import type { ProfileMove } from "./profile-cycle.ts";
+} from "../profile-cycle/rules.ts";
+import type { ProfileMove } from "../profile-cycle/rules.ts";
 import {
   readLastChromeWindow,
   readProfileCycleState,
   recordLastChromeWindow,
   recordProfileCycleState,
-} from "./profile-cycle-state.ts";
-import type { FocusStep, SlotMap } from "./rules.ts";
-import { titleText } from "./press-line.ts";
-import type { PressRecord } from "./press-record.ts";
+} from "../profile-cycle/profile-cycle-state.ts";
+import type { FocusStep, SlotMap } from "../slot/rules.ts";
+import { titleText } from "../press/press-line.ts";
+import type { PressRecord } from "../shared/press-record.ts";
 
 export type ProfileCycleOutcome =
   | { readonly ok: true; readonly line: string }
