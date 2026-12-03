@@ -25,6 +25,14 @@ Land(w) == /\ front' = w
            /\ lastIn' = [lastIn EXCEPT ![Owner(w)] = w]
            /\ lastProf' = Owner(w)
 
+ResyncMemory(w) ==
+  /\ IF unseenMove
+       THEN /\ front' = w
+            /\ lastIn' = [p \in Profiles |-> IF p = Owner(w) THEN w ELSE None]
+            /\ lastProf' = Owner(w)
+       ELSE Land(w)
+  /\ unseenMove' = FALSE
+
 Target(p) == IF lastIn[p] \in Vis(p) THEN lastIn[p] ELSE CHOOSE w \in Vis(p) : TRUE
 
 Facts(q, wf) == [Quiet EXCEPT !.wasFront = wf, !.targetHadVis = (Vis(q) # {}),
@@ -37,14 +45,14 @@ EnterProfile(q, mk, kVis) ==
   /\ hidden' = FALSE
   /\ IF Vis(q) # {}
        THEN LET t == Target(q) IN
-              /\ Land(t) /\ seen' = {t} /\ open' = open /\ mini' = mini
+              /\ ResyncMemory(t) /\ seen' = {t} /\ open' = open /\ mini' = mini
               /\ note' = [mk EXCEPT !.kind = kVis, !.landedRemembered = (t = lastIn[q])]
      ELSE IF Mins(q) # {}
        THEN LET t == CHOOSE w \in Mins(q) : TRUE IN
-              /\ Land(t) /\ seen' = {t} /\ open' = open /\ mini' = mini \ {t}
+              /\ ResyncMemory(t) /\ seen' = {t} /\ open' = open /\ mini' = mini \ {t}
               /\ note' = [mk EXCEPT !.kind = "restore"]
      ELSE LET t == CHOOSE w \in WinsOf(q) : TRUE IN
-              /\ Land(t) /\ seen' = {t} /\ open' = open \cup {t} /\ mini' = mini
+              /\ ResyncMemory(t) /\ seen' = {t} /\ open' = open \cup {t} /\ mini' = mini
               /\ note' = [mk EXCEPT !.kind = "open"]
 
 ForwardProfile ==
@@ -72,10 +80,9 @@ YouPress ==
   /\ running
   /\ UNCHANGED quiet
   /\ running' = TRUE
-  /\ unseenMove' = FALSE
   /\ IF front # None /\ landed # None /\ front # landed
        THEN LET p == Owner(front) IN
-              /\ Land(front) /\ cycProf' = p
+              /\ ResyncMemory(front) /\ cycProf' = p
               /\ seen' = IF cycProf = p THEN seen \cup {front} ELSE {front}
               /\ open' = open /\ mini' = mini /\ hidden' = FALSE
               /\ note' = [Quiet EXCEPT !.kind = "keep"]
@@ -85,7 +92,7 @@ YouPress ==
                 u == Vis(p) \ s
             IN IF u # {}
                  THEN LET t == CHOOSE w \in u : TRUE IN
-                        /\ Land(t) /\ seen' = s \cup {t} /\ cycProf' = p
+                        /\ ResyncMemory(t) /\ seen' = s \cup {t} /\ cycProf' = p
                         /\ open' = open /\ mini' = mini /\ hidden' = FALSE
                         /\ note' = [Quiet EXCEPT !.kind = "next", !.wasFront = TRUE,
                                     !.fromVis = Cardinality(Vis(p)), !.unseenEmpty = FALSE,
@@ -179,7 +186,7 @@ LeavesAProfileOnlyAfterVisitingAllItsWindows == (note.wasFront /\ note.kind \in 
 AOneWindowProfileMovesOn == (note.wasFront /\ note.fromVis = 1) => note.kind \in LeavingKinds
 OpensANewWindowOnlyForAProfileWithNone == note.kind = "open" => ~note.targetHadAny
 RestoresAMinimisedWindowOnlyWhenNoneIsVisible == note.kind = "restore" => ~note.targetHadVis
-BringsYouBackToTheWindowYouLeft == ((note.kind = "switch" \/ (note.kind = "forward" /\ ~note.unseenMove)) /\ note.rememberedVisible) => note.landedRemembered
+BringsYouBackToTheWindowYouLeft == (note.kind \in {"switch", "forward"} /\ ~note.unseenMove /\ note.rememberedVisible) => note.landedRemembered
 NeverOpensANewWindowWhileChromeHasOne == (~note.wasFront /\ note.kind = "open") => ~note.chromeHadAny
 ReopensChromeInYourLastProfile == note.kind = "launch" => Owner(front) = note.wantedProfile
 ComesBackToYourLastProfile == (note.kind = "forward" /\ ~note.unseenMove) => Owner(front) = note.wantedProfile

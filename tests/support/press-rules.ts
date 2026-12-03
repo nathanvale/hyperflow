@@ -106,6 +106,12 @@ export function noteUnseenMove(memory: CycleMemory): void {
   memory.unseenMove = true;
 }
 
+function resyncMemory(memory: CycleMemory, landed: WindowSeen): void {
+  if (memory.unseenMove) memory.lastIn.clear();
+  land(memory, landed);
+  memory.unseenMove = false;
+}
+
 export function chromeQuit(memory: CycleMemory): void {
   memory.pressLanded = undefined;
   memory.cycleProfile = undefined;
@@ -168,8 +174,7 @@ function knownFromWindows(press: PressSeen) {
 function bringsYouBack(press: PressSeen): boolean {
   const { before, from, landed, memory } = press;
   const entered =
-    (from === null && !memory.unseenMove) ||
-    (from !== null && from.profile !== landed.profile);
+    !memory.unseenMove && (from === null || from.profile !== landed.profile);
   const remembered = memory.lastIn.get(landed.profile);
   const rememberedShowing = showing(
     before,
@@ -282,7 +287,6 @@ export function judgePress(
   defaultProfile: string | null,
 ): PressRule[] {
   const broken = brokenRules(before, after, memory, defaultProfile);
-  memory.unseenMove = false;
   const landed = after.landed;
   if (landed === null) return broken;
   const from = before.chromeFront ? before.landed : null;
@@ -296,7 +300,7 @@ export function judgePress(
   } else memory.seen = new Set([landed.id]);
   memory.cycleProfile = landed.profile;
   memory.pressLanded = landed.id;
-  land(memory, landed);
+  resyncMemory(memory, landed);
   for (const window of after.windows)
     if (!before.windows.some((old) => old.id === window.id))
       memory.learnable.add(window.id);

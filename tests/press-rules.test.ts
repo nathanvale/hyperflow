@@ -269,3 +269,33 @@ test("after an unseen switch-away with a normal window on another desktop Space,
     desk.dispose();
   }
 });
+
+test("after an unseen move reorders another profile, a press resyncs cycle memory before returning to it", async () => {
+  const desk = fakeDesk(startingWorld());
+  const memory = freshMemory();
+  try {
+    await pressAndJudge(desk, memory);
+    userActs(desk.world, memory, { kind: "open", profile: 0 });
+    userActs(desk.world, memory, { kind: "full-screen", window: 1 });
+    userActs(desk.world, memory, { kind: "switch-away" });
+    userActs(desk.world, memory, { kind: "open", profile: 1 });
+    const first = await pressAndJudge(desk, memory);
+    const second = await pressAndJudge(desk, memory);
+    const third = await pressAndJudge(desk, memory);
+    expect({
+      first: first.broken,
+      second: second.broken,
+      third: third.broken,
+      landedProfile: seeDesk(desk.world).landed?.profile,
+      unseenMove: memory.unseenMove,
+    }).toEqual({
+      first: [],
+      second: [],
+      third: [],
+      landedProfile: "Work",
+      unseenMove: false,
+    });
+  } finally {
+    desk.dispose();
+  }
+});
