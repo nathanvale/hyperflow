@@ -114,22 +114,6 @@ function hides({ world }: ActContext) {
   if (owner.running && owner.windows.length > 0) userHidesChrome(world);
 }
 
-function switchesAway({ world, memory }: ActContext) {
-  const before = seeDesk(world);
-  userSwitchesAway(world);
-  const front = appOf(world, chrome).windows.find(
-    (window) => !window.minimised,
-  );
-  if (
-    before.chromeFront &&
-    before.landed !== null &&
-    before.landed.id !== memory.pressLanded &&
-    front !== undefined &&
-    front.id !== before.landed.id
-  )
-    userLanded(memory, { ...seeDesk(world), landed: front });
-}
-
 function quits({ world, memory }: ActContext) {
   if (!appOf(world, chrome).running) return;
   userQuitsChrome(world);
@@ -150,7 +134,7 @@ const acts: Readonly<
     userFocused(memory, seeDesk(world));
   },
   "full-screen": makesFullScreen,
-  "switch-away": switchesAway,
+  "switch-away": ({ world }) => userSwitchesAway(world),
   hide: hides,
   quit: quits,
 };

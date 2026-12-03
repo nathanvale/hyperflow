@@ -312,16 +312,9 @@ function pickReturnWindow(
   state: ProfileCycleState | undefined,
 ): ChromeWindow | undefined {
   const first = showing[0];
-  if (first === undefined) return undefined;
-  if (recorded !== undefined) {
-    const matched = matchRecordedWindow(showing, recorded, state?.landed);
-    return matched !== undefined && isOtherSpace(matched) ? matched : first;
-  }
-  const landed =
-    state?.landed === undefined
-      ? undefined
-      : showing.find((entry) => entry.id === state.landed);
-  return landed !== undefined && isOtherSpace(landed) ? landed : first;
+  if (first === undefined || recorded === undefined) return first;
+  const matched = matchRecordedWindow(showing, recorded, state?.landed);
+  return matched !== undefined && isOtherSpace(matched) ? matched : first;
 }
 
 export async function raiseLastWindow(
