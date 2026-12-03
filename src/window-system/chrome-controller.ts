@@ -41,10 +41,13 @@ function run() {
   const titles = listOf(() => process.windows.name());
   const positions = listOf(() => process.windows.position());
   const sizes = listOf(() => process.windows.size());
-  const seen = titles.map((title, at) => ({
-    title: title,
-    bounds: [positions[at][0], positions[at][1], sizes[at][0], sizes[at][1]],
-  }));
+  const seen = [];
+  titles.forEach((title, at) => {
+    const position = positions[at];
+    const size = sizes[at];
+    if (Array.isArray(position) && Array.isArray(size) && position.length >= 2 && size.length >= 2)
+      seen.push({ title: title, bounds: [position[0], position[1], size[0], size[1]] });
+  });
   const chrome = Application("Google Chrome");
   const windows = listOf(() => chrome.windows()).map((window) => {
     const bounds = window.bounds();

@@ -44,7 +44,7 @@ export function runProgramWith(
     const details = programDetails(result);
     const timedOut = details?.timedOut === true;
     const truncated =
-      details?.stdoutTruncated === true || result.outputTruncated;
+      details !== undefined ? details.stdoutTruncated : result.outputTruncated;
     const elapsed = millisecondsFrom(Math.max(0, Math.round(clock() - began)));
     const outcome: ProgramOutcome = {
       observed:

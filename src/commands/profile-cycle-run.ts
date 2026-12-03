@@ -12,8 +12,8 @@ import type {
   ChromeWindows,
   LastChromeWindow,
   ProfileCycleState,
+  ProfileMove,
 } from "../profile-cycle/rules.ts";
-import type { ProfileMove } from "../profile-cycle/rules.ts";
 import {
   readLastChromeWindow,
   readProfileCycleState,
@@ -130,6 +130,15 @@ function landedOn(
   return id === undefined ? [] : [id];
 }
 
+function unsupported(label: string, action: string): GroupingStep {
+  return {
+    observed: true,
+    done: false,
+    vanished: false,
+    failure: `${label} does not support ${action}`,
+  };
+}
+
 async function takeMove(
   provider: GroupingProvider,
   reading: ChromeWindows,
@@ -138,12 +147,7 @@ async function takeMove(
 ): Promise<GroupingStep> {
   if (move.kind === "raise") {
     if (!provider.supports.raiseWindow)
-      return {
-        observed: true,
-        done: false,
-        vanished: false,
-        failure: `${provider.label} does not support raising a window`,
-      };
+      return unsupported(provider.label, "raising a window");
     return provider.raiseWindow(
       reading.ids[move.index] ?? "",
       move.title,
@@ -155,21 +159,11 @@ async function takeMove(
     if (provider.restoreWindow !== undefined)
       return provider.restoreWindow(id, move.title);
     if (!provider.supports.raiseWindow)
-      return {
-        observed: true,
-        done: false,
-        vanished: false,
-        failure: `${provider.label} does not support raising a window`,
-      };
+      return unsupported(provider.label, "raising a window");
     return provider.raiseWindow(id, move.title, move.profile);
   }
   if (!provider.supports.openWindow)
-    return {
-      observed: true,
-      done: false,
-      vanished: false,
-      failure: `${provider.label} does not support opening a window`,
-    };
+    return unsupported(provider.label, "opening a window");
   const step = await provider.openWindow(move.profile);
   recordProfileWindow(record, step);
   return step;
@@ -425,10 +419,31 @@ function pickReturnWindow(
 export type LastWindowOutcome =
   | {
       readonly raised: true;
-      readonly front: FrontmostAfterPress;
+      readonly front: FrontmostAfterPress | undefined;
       readonly afterChrome: ChromeWindowsSnapshot | undefined;
     }
   | { readonly raised: false };
+
+function lastWindowOutcome(
+  window: ChromeWindow,
+  after: string | null,
+  grouped: boolean,
+  known: Readonly<Record<string, string>> | undefined,
+  snapshot: ChromeWindowsSnapshot | undefined,
+): LastWindowOutcome {
+  const stale =
+    (isOtherSpace(window) && known?.[window.id] === undefined) ||
+    window.ambiguous;
+  const front =
+    grouped && !stale
+      ? { name: chromeApp, window: window.seenTitle ?? after ?? window.title }
+      : undefined;
+  const afterChrome =
+    snapshot === undefined || stale
+      ? undefined
+      : chromeSnapshotWithFrontmostWindow(snapshot, window.id, false);
+  return { raised: true, front, afterChrome };
+}
 
 export async function raiseLastWindow(
   chrome: ChromeController,
@@ -443,26 +458,21 @@ export async function raiseLastWindow(
   initialChrome?: ChromeWindowsSnapshot,
 ): Promise<LastWindowOutcome> {
   const reading = initialChrome
-    ? {
-        readable: true as const,
-        version: initialChrome.version,
-        profiles: initialChrome.profiles,
-        windows: initialChrome.windows,
-      }
+    ? { readable: true as const, windows: initialChrome.windows }
     : await chrome.readWindows();
   const showing = reading.readable
     ? reading.windows.filter((entry) => !entry.minimised)
     : [];
-  const hasChromeGrouping = place?.grouping === chromeGroupingProviderName;
+  const grouped = place?.grouping === chromeGroupingProviderName;
   const state =
-    place !== undefined && hasChromeGrouping
+    place !== undefined && grouped
       ? await readProfileCycleState(place.folder, place.slot, place.onLegacy)
       : undefined;
   const recorded =
     place === undefined
       ? undefined
       : await readLastChromeWindow(
-          hasChromeGrouping ? place.folder : place.memoryFolder,
+          grouped ? place.folder : place.memoryFolder,
           place.slot,
           place.onLegacy,
         );
@@ -474,17 +484,13 @@ export async function raiseLastWindow(
     onOtherSpace: isOtherSpace(window),
     fromRecordedWindow: window !== showing[0],
   });
-  if (!step.done) return { raised: false };
-  const snapshot = initialChrome;
-  return {
-    raised: true,
-    front: {
-      name: chromeApp,
-      window: window.seenTitle ?? step.after ?? window.title,
-    },
-    afterChrome:
-      snapshot === undefined
-        ? undefined
-        : chromeSnapshotWithFrontmostWindow(snapshot, window.id, false),
-  };
+  return step.done
+    ? lastWindowOutcome(
+        window,
+        step.after,
+        grouped,
+        state?.windowProfiles,
+        initialChrome,
+      )
+    : { raised: false };
 }

@@ -128,10 +128,20 @@ function frontmostProcessInfo() {
   const active = workspace ? workspace.frontmostApplication : null;
   if (active) {
     const pid = Number(active.processIdentifier);
-    const localized = active.localizedName;
-    const name = ObjC.unwrap ? String(ObjC.unwrap(localized)) : String(localized);
     const front = Application("System Events").processes.whose({ unixId: pid })[0];
-    return { name: name, pid: pid, front: front };
+    let name = null;
+    try {
+      const processName = front.name();
+      if (typeof processName === "string" && processName.length > 0) name = processName;
+    } catch (error) {}
+    if (name === null) {
+      const localized = active.localizedName;
+      const unwrapped = localized !== null && localized !== undefined
+        ? (ObjC.unwrap ? ObjC.unwrap(localized) : localized)
+        : null;
+      if (typeof unwrapped === "string" && unwrapped.length > 0) name = unwrapped;
+    }
+    if (name !== null) return { name: name, pid: pid, front: front };
   }
   const front = Application("System Events").processes.whose({ frontmost: true })[0];
   return { name: front.name(), pid: front.unixId(), front: front };
@@ -201,10 +211,13 @@ function chromeSnapshot(frontProcess, frontName) {
   const titles = listOf(() => process.windows.name());
   const positions = listOf(() => process.windows.position());
   const sizes = listOf(() => process.windows.size());
-  const seen = titles.map((title, at) => ({
-    title: title,
-    bounds: [positions[at][0], positions[at][1], sizes[at][0], sizes[at][1]],
-  }));
+  const seen = [];
+  titles.forEach((title, at) => {
+    const position = positions[at];
+    const size = sizes[at];
+    if (Array.isArray(position) && Array.isArray(size) && position.length >= 2 && size.length >= 2)
+      seen.push({ title: title, bounds: [position[0], position[1], size[0], size[1]] });
+  });
   const windows = listOf(() => chrome.windows()).map((window) => {
     const bounds = window.bounds();
     return {
@@ -258,7 +271,7 @@ subroles.forEach((subrole, index) => {
 });
 const before = titles.length > 0 ? titles[0] : null;
 let raised = null;
-let landed = standard.length > 0 ? standard[0] : null;
+let landed = standard.length > 0 ? 0 : null;
 if (standard.length > 1) {
   const rearmost = standard[standard.length - 1];
   raised = titles[rearmost] === undefined ? null : titles[rearmost];

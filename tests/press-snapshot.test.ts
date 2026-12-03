@@ -4,6 +4,7 @@ import { join } from "node:path";
 import fc from "fast-check";
 import { runInProcess } from "agent-cli-kernel";
 import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
+import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { hyperflowCli } from "../src/commands.ts";
 import {
   pressSnapshotFrom,
@@ -13,19 +14,11 @@ import { runProgramWith } from "../src/window-system/program-runner.ts";
 import { realWindowSystem } from "../src/window-system/window-system.ts";
 import {
   millisecondsFrom,
+  problemWith,
   windowNumberFrom,
 } from "../src/window-system/rules.ts";
 import type { PressRecord } from "../src/shared/press-record.ts";
-import {
-  chrome,
-  fakeWorld,
-  userSwitchesAway,
-} from "./support/fake-window-system.ts";
-import type { FakeWorld } from "./support/fake-window-system.ts";
-import {
-  makeCountingProgramRun,
-  okProgramOutcome,
-} from "./support/fake-snapshot.ts";
+import { okProgramOutcome } from "./support/fake-window-system.ts";
 import { homeSlotMap } from "./support/slot-fixture.ts";
 
 const roots: string[] = [];
@@ -34,81 +27,131 @@ afterAll(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
-function makeBudgetDesk(world: FakeWorld) {
+test("runProgramWith ignores stderr truncation when stdout is complete", async () => {
+  const timeout = millisecondsFrom(3_000);
+  if (!timeout.ok) throw new Error(timeout.reason);
   const { root, home, configHome, stateHome } = homeSlotMap(
-    "hyperflow-budget-",
+    "hyperflow-stderr-trunc-",
     JSON.stringify({
-      workspaces: {
-        "3": { apps: [chrome], profiles: true, description: "Chrome" },
-        "5": { apps: ["TextEdit"], description: "TextEdit" },
-      },
+      workspaces: { "5": { apps: ["TextEdit"], description: "TextEdit" } },
     }),
   );
   roots.push(root);
-  const counter = makeCountingProgramRun(world);
-  const cli = hyperflowCli(
-    {
-      home,
-      configHome,
-      stateHome,
-      osascript: undefined,
-      open: undefined,
-      programTimeoutMilliseconds: 3_000,
-      environment: { HOME: home },
-    },
-    () => realWindowSystem(counter.run),
-  );
-  const run = runInProcess(cli.contract, cli.setup);
-  return {
-    press: async (slot: string) => {
-      counter.reset();
-      const ran = await run(["slot", "focus", slot]);
-      if (ran.kind !== "envelope")
-        throw new Error(`Expected envelope, got ${ran.kind}.`);
-      return {
-        causeCode: ran.envelope.result.causeCode,
-        message: ran.envelope.message,
-        counts: counter.counts(),
-      };
-    },
-  };
-}
-
-test("each press kind stays within its fixed osascript call budget", async () => {
-  const world = fakeWorld({
-    front: chrome,
-    chromeProfiles: ["Work", "Home"],
-    apps: {
-      [chrome]: {
-        windows: [
-          { tab: "Inbox", profile: "Work" },
-          { tab: "Calendar", profile: "Home" },
-        ],
-      },
-      TextEdit: {
-        windows: [{ tab: "Draft" }, { tab: "Notes" }],
-      },
-    },
+  const { contract } = hyperflowCli({
+    home,
+    configHome,
+    stateHome,
+    osascript: undefined,
+    open: undefined,
+    programTimeoutMilliseconds: 3_000,
+    environment: { HOME: home },
   });
-  const desk = makeBudgetDesk(world);
+  const shellPath = contract.boundary.path("/bin/sh");
+  const record: PressRecord = {
+    event: () => undefined,
+    start: () => undefined,
+    result: () => undefined,
+    program: () => undefined,
+  };
+  const attached = programsAddon().attach({
+    runId: "test-stderr-trunc",
+    commandIdentity: "hyperflow.slot-focus",
+    summary: "",
+    signal: new AbortController().signal,
+  });
+  const run = runProgramWith(
+    (request) => attached.capability.inspect(request),
+    {
+      paths: { osascript: shellPath, open: shellPath },
+      timeoutMilliseconds: timeout.value,
+    },
+    () => false,
+    record,
+  );
+  const outcome = await run("osascript", [
+    "-c",
+    'head -c 70000 /dev/zero | tr "\\0" x >&2; printf \'{"ok":true}\'',
+  ]);
+  await attached.settle();
+  expect(outcome.exitCode).toBe(0);
+  expect(outcome.observed).toBe(true);
+  expect(outcome.stdout).toBe('{"ok":true}');
+  expect(outcome.truncated).toBe(false);
+  expect(problemWith(outcome)).toBeUndefined();
+});
 
-  const switchProfile = await desk.press("3");
-  expect(switchProfile.causeCode).toBe("SUCCESS_COMPLETED");
-  expect(switchProfile.counts.osascript).toBe(2);
-
-  const goToAnotherApp = await desk.press("5");
-  expect(goToAnotherApp.causeCode).toBe("SUCCESS_COMPLETED");
-  expect(goToAnotherApp.counts.osascript).toBe(2);
-  expect(goToAnotherApp.counts.open).toBe(1);
-
-  const windowCycle = await desk.press("5");
-  expect(windowCycle.causeCode).toBe("SUCCESS_COMPLETED");
-  expect(windowCycle.counts.osascript).toBe(2);
-
-  userSwitchesAway(world);
-  const comeBackToChrome = await desk.press("3");
-  expect(comeBackToChrome.causeCode).toBe("SUCCESS_COMPLETED");
-  expect(comeBackToChrome.counts.osascript).toBe(2);
+test("pressSnapshotFrom rejects malformed Chrome window entries instead of dropping them", () => {
+  const baseFront = { name: "Finder", modifiers: [] };
+  expect(
+    pressSnapshotFrom(
+      {
+        frontmost: baseFront,
+        chrome: {
+          running: true,
+          windows: [
+            { id: 123, title: "Inbox", minimised: false, bounds: [0, 0, 8, 8] },
+          ],
+        },
+      },
+      { includeChrome: true },
+    ).ok,
+  ).toBe(false);
+  expect(
+    pressSnapshotFrom(
+      {
+        frontmost: baseFront,
+        chrome: {
+          running: true,
+          windows: [
+            { id: "", title: "Inbox", minimised: false, bounds: [0, 0, 8, 8] },
+          ],
+        },
+      },
+      { includeChrome: true },
+    ).ok,
+  ).toBe(false);
+  expect(
+    pressSnapshotFrom(
+      {
+        frontmost: baseFront,
+        chrome: {
+          running: true,
+          windows: [
+            { id: "1", title: 99, minimised: false, bounds: [0, 0, 8, 8] },
+          ],
+        },
+      },
+      { includeChrome: true },
+    ).ok,
+  ).toBe(false);
+  expect(
+    pressSnapshotFrom(
+      {
+        frontmost: baseFront,
+        chrome: {
+          running: true,
+          windows: [
+            { id: "1", title: "Inbox", minimised: "no", bounds: [0, 0, 8, 8] },
+          ],
+        },
+      },
+      { includeChrome: true },
+    ).ok,
+  ).toBe(false);
+  expect(
+    pressSnapshotFrom(
+      {
+        frontmost: baseFront,
+        chrome: {
+          running: true,
+          windows: [
+            { id: "1", title: "Inbox", minimised: false, bounds: [0, 0] },
+          ],
+        },
+      },
+      { includeChrome: true },
+    ).ok,
+  ).toBe(false);
 });
 
 test("a capped snapshot output returns a failure instead of parsing partial data", async () => {

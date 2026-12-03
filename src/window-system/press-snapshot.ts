@@ -145,6 +145,42 @@ function parseProfiles(value: unknown): ReadResult<readonly string[] | null> {
   return { ok: true, value: found };
 }
 
+function validateChromeWindows(
+  windowsField: readonly unknown[],
+): ReadResult<true> {
+  for (const item of windowsField) {
+    if (!isPlainObject(item))
+      return {
+        ok: false,
+        reason: "Press snapshot Chrome window must be an object.",
+      };
+    const id = field(item, "id");
+    if (typeof id !== "string" || id.length === 0)
+      return {
+        ok: false,
+        reason: "Press snapshot Chrome window is missing a string id.",
+      };
+    if (typeof field(item, "title") !== "string")
+      return {
+        ok: false,
+        reason: "Press snapshot Chrome window title must be a string.",
+      };
+    if (typeof field(item, "minimised") !== "boolean")
+      return {
+        ok: false,
+        reason:
+          "Press snapshot Chrome window minimised flag must be a boolean.",
+      };
+    const bounds = parseOptionalBounds(field(item, "bounds"));
+    if (!bounds.ok)
+      return {
+        ok: false,
+        reason: "Press snapshot Chrome window bounds must be four numbers.",
+      };
+  }
+  return { ok: true, value: true };
+}
+
 function parseChromeSnapshot(
   raw: unknown,
   includeChrome: boolean,
@@ -165,6 +201,8 @@ function parseChromeSnapshot(
   const windowsField = field(raw, "windows");
   if (!Array.isArray(windowsField))
     return { ok: false, reason: "Press snapshot is missing Chrome windows." };
+  const validWindows = validateChromeWindows(windowsField);
+  if (!validWindows.ok) return validWindows;
   const versionField = field(raw, "version");
   if (
     versionField !== null &&

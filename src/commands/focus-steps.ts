@@ -422,7 +422,7 @@ async function runSteps(
     if (!done.succeeded) return done;
     cycle = done.cycle ?? cycle;
     profileLine = done.profileLine ?? profileLine;
-    front = done.front ?? front;
+    front = done.front;
     afterChrome = done.afterChrome ?? afterChrome;
   }
   return cycle !== undefined || profileLine !== undefined || front !== undefined
