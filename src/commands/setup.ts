@@ -1,4 +1,4 @@
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { changing, station } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
@@ -19,7 +19,7 @@ import {
   starterSlotMap,
 } from "../slot/rules.ts";
 import { readSlotMap, readSlotMapPath } from "../slot/slot-map-file.ts";
-import type { SlotMapFolders } from "../slot/slot-map-file.ts";
+import type { SlotMapFolders, SlotMapPathRead } from "../slot/slot-map-file.ts";
 import type { StoragePaths, StorageSettingOutcome } from "../storage/rules.ts";
 import type { AccessibilityPermission } from "../window-system/real-app-windows.ts";
 import type { PressWindowSystem } from "../window-system/window-system.ts";
@@ -31,6 +31,16 @@ const pendingStep = {
   command: "hyperflow.slot-pending",
   args: [],
 } as const;
+
+function handoff(reason: string) {
+  return {
+    handoff: {
+      owner: "human",
+      reason,
+      inspect: [pendingStep],
+    },
+  } as const;
+}
 
 const unresolvedRepair =
   "Run slot pending to see the operation id, then check the HyperFlow config and state folders by hand. Setup stays blocked until a qualified close exists.";
@@ -57,6 +67,7 @@ type SetupStep =
       readonly name: "slot-map";
       readonly status: SetupStatus;
       readonly path: string;
+      readonly problem?: string;
       readonly chromeGrouping?: string;
     }
   | {
@@ -112,7 +123,9 @@ function accessibilityStep(permission: AccessibilityPermission): SetupStep {
       name: "accessibility",
       status: "kept",
       granted: true,
-      detail: "Accessibility permission is granted.",
+      settingsPage: accessibilitySettingsPage,
+      appsToAllow: ["Raycast"],
+      detail: `Accessibility permission is granted for the current process. Open ${accessibilitySettingsPage} to confirm Raycast is also allowed.`,
     };
   return {
     name: "accessibility",
@@ -121,7 +134,7 @@ function accessibilityStep(permission: AccessibilityPermission): SetupStep {
     settingsPage: accessibilitySettingsPage,
     appsToAllow: ["Raycast", "Terminal"],
     reason: permission.reason,
-    detail: `Open ${accessibilitySettingsPage} and allow Raycast (and your terminal app when running HyperFlow from the shell).`,
+    detail: `Current process lacks Accessibility permission. Open ${accessibilitySettingsPage} and allow Raycast (and your terminal app when running HyperFlow from the shell).`,
   };
 }
 
@@ -142,19 +155,35 @@ function raycastStep(scriptsFolder: string): SetupStep {
 async function slotMapStep(
   configCurrent: string,
   slotMapFolders: SlotMapFolders,
-  existingSlotMap: string | undefined,
+  existingSlotMap: SlotMapPathRead,
 ): Promise<SetupStep> {
-  const existingMap =
-    existingSlotMap === undefined
-      ? undefined
-      : await readSlotMap(slotMapFolders);
-  const showChromeGrouping = !(
-    existingMap?.ok === true && hasChromeGrouping(existingMap.map)
-  );
+  if (existingSlotMap.kind === "missing")
+    return {
+      name: "slot-map",
+      status: "created",
+      path: join(configCurrent, "workspaces.json"),
+      chromeGrouping: chromeProfileGrouping,
+    };
+  if (existingSlotMap.kind === "unreadable")
+    return {
+      name: "slot-map",
+      status: "needs-you",
+      path: existingSlotMap.path,
+      problem: existingSlotMap.problem,
+    };
+  const existingMap = await readSlotMap(slotMapFolders);
+  if (!existingMap.ok)
+    return {
+      name: "slot-map",
+      status: "needs-you",
+      path: existingMap.source,
+      problem: existingMap.problem,
+    };
+  const showChromeGrouping = !hasChromeGrouping(existingMap.map);
   return {
     name: "slot-map",
-    status: existingSlotMap === undefined ? "created" : "kept",
-    path: existingSlotMap ?? join(configCurrent, "workspaces.json"),
+    status: "kept",
+    path: existingSlotMap.path,
     ...(showChromeGrouping ? { chromeGrouping: chromeProfileGrouping } : {}),
   };
 }
@@ -192,17 +221,24 @@ function setupSummary(
   return `HyperFlow setup (${summary}); ${String(folderCount)} storage folders.`;
 }
 
+async function writeStarterSlotMap(starterPath: string): Promise<void> {
+  const pending = `${starterPath}.${String(process.pid)}.${crypto.randomUUID()}.pending`;
+  try {
+    await writeFile(pending, starterSlotMap, { mode: 0o600, flag: "wx" });
+    await rename(pending, starterPath);
+  } catch (error) {
+    await rm(pending, { force: true });
+    throw error;
+  }
+}
+
 async function writeSetupChanges(
   missingFolders: readonly string[],
   starterPath: string | undefined,
 ): Promise<void> {
   for (const folder of missingFolders)
     await mkdir(folder, { recursive: true, mode: 0o700 });
-  if (starterPath !== undefined)
-    await writeFile(starterPath, starterSlotMap, {
-      mode: 0o600,
-      flag: "wx",
-    });
+  if (starterPath !== undefined) await writeStarterSlotMap(starterPath);
 }
 
 async function confirmSetupChanges(
@@ -257,13 +293,7 @@ export function setupCommand(
         trigger: "Another HyperFlow setup run is active.",
         repairAction:
           "Wait for that setup run to finish, then run setup again.",
-        guidance: {
-          handoff: {
-            owner: "human",
-            reason: "Another HyperFlow setup run is active.",
-            inspect: [pendingStep],
-          },
-        },
+        guidance: handoff("Another HyperFlow setup run is active."),
         independentObservable: "hyperflow.setup:held",
       }),
       station(causes, {
@@ -275,13 +305,7 @@ export function setupCommand(
         causeCode: "DOMAIN_HYPERFLOW_SETUP_UNRESOLVED",
         trigger: "An earlier setup run never finished.",
         repairAction: unresolvedRepair,
-        guidance: {
-          handoff: {
-            owner: "human",
-            reason: "An earlier setup run never finished.",
-            inspect: [pendingStep],
-          },
-        },
+        guidance: handoff("An earlier setup run never finished."),
         independentObservable: "hyperflow.setup:unresolved",
       }),
       station(causes, {
@@ -292,14 +316,9 @@ export function setupCommand(
           "A required HyperFlow storage path is not a directory, or the state folder cannot take a setup transaction.",
         repairAction:
           "Read the message, then remove or rename any blocking file and repair the HyperFlow storage folders.",
-        guidance: {
-          handoff: {
-            owner: "human",
-            reason:
-              "A required HyperFlow storage path is not a directory, or the state folder cannot take a setup transaction.",
-            inspect: [pendingStep],
-          },
-        },
+        guidance: handoff(
+          "A required HyperFlow storage path is not a directory, or the state folder cannot take a setup transaction.",
+        ),
         independentObservable: "hyperflow.setup:unavailable",
       }),
       station(causes, {
@@ -311,13 +330,7 @@ export function setupCommand(
         causeCode: "DOMAIN_HYPERFLOW_SETUP_PARTIAL",
         trigger: "Setup stopped before its write started.",
         repairAction: unresolvedRepair,
-        guidance: {
-          handoff: {
-            owner: "human",
-            reason: "Setup stopped before its write started.",
-            inspect: [pendingStep],
-          },
-        },
+        guidance: handoff("Setup stopped before its write started."),
         independentObservable: "hyperflow.setup:partial",
       }),
       station(causes, {
@@ -327,14 +340,9 @@ export function setupCommand(
         trigger:
           "Created folders or the starter slot map were not confirmed on read-back.",
         repairAction: unresolvedRepair,
-        guidance: {
-          handoff: {
-            owner: "human",
-            reason:
-              "Created folders or the starter slot map were not confirmed on read-back.",
-            inspect: [pendingStep],
-          },
-        },
+        guidance: handoff(
+          "Created folders or the starter slot map were not confirmed on read-back.",
+        ),
         independentObservable: "hyperflow.setup:unconfirmed",
       }),
     ],
@@ -366,7 +374,7 @@ export function setupCommand(
           },
         );
       const starterPath =
-        existingSlotMap === undefined
+        existingSlotMap.kind === "missing"
           ? join(storage.config.current, "workspaces.json")
           : undefined;
       const record = pressRecord(context.diagnostics);

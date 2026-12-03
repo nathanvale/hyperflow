@@ -1,32 +1,52 @@
-import { access } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import type { StoragePath, StoragePaths } from "../storage/rules.ts";
 
-async function pathExists(path: string): Promise<boolean> {
-  return access(path).then(
-    () => true,
-    () => false,
-  );
+type FolderCheck =
+  | { readonly exists: boolean }
+  | { readonly exists: "unknown"; readonly problem: string };
+
+async function checkFolder(path: string): Promise<FolderCheck> {
+  try {
+    return { exists: (await stat(path)).isDirectory() };
+  } catch (error) {
+    const code: unknown =
+      typeof error === "object" && error !== null
+        ? Reflect.get(error, "code")
+        : undefined;
+    if (code === "ENOENT" || code === "ENOTDIR") return { exists: false };
+    const detail = error instanceof Error ? error.message : String(error);
+    return {
+      exists: "unknown",
+      problem: `Cannot inspect folder: ${detail}`,
+    };
+  }
 }
 
 async function folderStatus(name: string, pair: StoragePath) {
-  const [newExists, oldExists] = await Promise.all([
-    pathExists(pair.current),
-    pathExists(pair.legacy),
+  const [nextCheck, oldCheck] = await Promise.all([
+    checkFolder(pair.current),
+    checkFolder(pair.legacy),
   ]);
   return {
     name,
     newPath: pair.current,
     oldPath: pair.legacy,
-    newExists,
-    oldExists,
+    newExists: nextCheck.exists,
+    ...(nextCheck.exists === "unknown"
+      ? { newProblem: nextCheck.problem }
+      : {}),
+    oldExists: oldCheck.exists,
+    ...(oldCheck.exists === "unknown" ? { oldProblem: oldCheck.problem } : {}),
   };
 }
 
 async function fixedFolderStatus(name: string, path: string, note: string) {
+  const checked = await checkFolder(path);
   return {
     name,
     path,
-    exists: await pathExists(path),
+    exists: checked.exists,
+    ...(checked.exists === "unknown" ? { problem: checked.problem } : {}),
     note,
   };
 }

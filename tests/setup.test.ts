@@ -4,6 +4,7 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -237,6 +238,7 @@ test("fresh setup run creates 0700 folders, valid starter slot map, Raycast guid
     expect(existsSync(join(xdgConfig, "nathanvale"))).toBe(false);
     expect(existsSync(slotMapFile)).toBe(true);
     expect(modeOf(slotMapFile)).toBe(0o600);
+    expect(readdirSync(configDir)).toEqual(["workspaces.json"]);
 
     const parsed = slotMapFromText(readFileSync(slotMapFile, "utf8"));
     expect(parsed.ok).toBe(true);
@@ -450,6 +452,11 @@ test("permission check reports both granted and missing Accessibility through th
       if (granted) {
         expect(step?.status).toBe("kept");
         expect(step?.granted).toBe(true);
+        expect(String(step?.detail)).toContain("current process");
+        expect(String(step?.detail)).toContain("Raycast");
+        expect(step?.settingsPage).toBe(
+          "System Settings > Privacy & Security > Accessibility",
+        );
       } else {
         expect(step?.status).toBe("needs-you");
         expect(step?.granted).toBe(false);
