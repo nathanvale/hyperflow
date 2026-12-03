@@ -6,10 +6,12 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { readPressUsage } from "../src/press/press-usage.ts";
 import {
   epochMillisecondsFrom,
   planKindFrom,
@@ -20,6 +22,7 @@ import {
 import { millisecondsFrom } from "../src/window-system/rules.ts";
 import { makeSlotFixture } from "./support/slot-fixture.ts";
 import type { SlotFixture } from "./support/slot-fixture.ts";
+import { testFolder } from "./support/test-folder.ts";
 
 const fixtures: SlotFixture[] = [];
 
@@ -381,5 +384,84 @@ test("property: every formatted press usage summary round-trips through readPres
         }
       },
     ),
+  );
+});
+
+const independentRetentionWindowMilliseconds = 30 * 24 * 60 * 60 * 1000;
+
+test("property: readPressUsage excludes every record older than 30 days even in a read-only folder", async () => {
+  const nowMs = Date.parse("2026-12-03T12:00:00.000Z");
+  const nowEpoch = epochMillisecondsFrom(nowMs);
+  if (!nowEpoch.ok) throw new Error("Invalid fixed clock.");
+  const cutoffMs = nowMs - independentRetentionWindowMilliseconds;
+  const ageMsArb = fc.oneof(
+    fc.constant(independentRetentionWindowMilliseconds + 1),
+    fc.constant(independentRetentionWindowMilliseconds),
+    fc.constant(independentRetentionWindowMilliseconds - 1),
+    fc.integer({ min: 0, max: 60 * 24 * 60 * 60 * 1000 }),
+  );
+
+  await fc.assert(
+    fc.asyncProperty(
+      fc.array(
+        fc.record({
+          ageMs: ageMsArb,
+          slot: slotArb,
+          kind: kindArb,
+          durationMs: fc.integer({ min: 0, max: 2_000 }),
+          causeCode: causeArb,
+        }),
+        { minLength: 1, maxLength: 12 },
+      ),
+      async (items) => {
+        const folder = testFolder("hyperflow-retention-prop-");
+        try {
+          const byDay = new Map<string, string[]>();
+          const expectedTimes: number[] = [];
+          for (const item of items) {
+            const timeMs = nowMs - item.ageMs;
+            const epoch = epochMillisecondsFrom(timeMs);
+            const duration = millisecondsFrom(item.durationMs);
+            if (!epoch.ok || !duration.ok)
+              throw new Error("Invalid generated timestamp.");
+            const iso = new Date(timeMs).toISOString();
+            const day = iso.slice(0, 10);
+            const line = pressUsageLineFrom({
+              kind: item.kind,
+              time: iso,
+              timeMilliseconds: epoch.value,
+              slot: item.slot,
+              durationMilliseconds: duration.value,
+              causeCode: item.causeCode,
+            });
+            const lines = byDay.get(day) ?? [];
+            lines.push(line);
+            byDay.set(day, lines);
+            if (timeMs >= cutoffMs) expectedTimes.push(timeMs);
+          }
+          for (const [day, lines] of byDay) {
+            writeFileSync(
+              join(folder, `${day}.jsonl`),
+              `${lines.join("\n")}\n`,
+              {
+                mode: 0o600,
+              },
+            );
+          }
+          chmodSync(folder, 0o500);
+          const read = await readPressUsage(folder, nowEpoch.value);
+          expect(read.ok).toBe(true);
+          if (!read.ok) throw new Error(read.reason);
+          const actualTimes = read.value
+            .map((rec) => rec.timeMilliseconds.value)
+            .sort((a, b) => a - b);
+          expect(actualTimes).toEqual(expectedTimes.sort((a, b) => a - b));
+        } finally {
+          chmodSync(folder, 0o700);
+          rmSync(folder, { recursive: true, force: true });
+        }
+      },
+    ),
+    { numRuns: 20 },
   );
 });
