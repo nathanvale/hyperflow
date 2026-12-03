@@ -16,6 +16,10 @@ import {
   startProfileCycle,
 } from "./profile-cycle-run.ts";
 import type { FocusStep, WindowSystemStep } from "../slot/rules.ts";
+import type {
+  ChromeWindowsSnapshot,
+  PressSnapshot,
+} from "../window-system/press-snapshot.ts";
 import type { WindowSystem } from "../window-system/window-system.ts";
 
 export type FocusStepsOutcome = {
@@ -25,6 +29,7 @@ export type FocusStepsOutcome = {
   readonly cycle?: WindowCycleOutcome | undefined;
   readonly profileLine?: string | undefined;
   readonly front?: FrontmostAfterPress | undefined;
+  readonly afterChrome?: ChromeWindowsSnapshot | undefined;
   readonly reopenedWithoutWindow?: boolean;
   readonly launchMissed?: boolean;
 };
@@ -67,6 +72,7 @@ export type ProfileCycleFolder = {
   readonly grouping: string | undefined;
   readonly memoryFolder: CycleMemoryPath;
   readonly onLegacy?: LegacyPathRecord;
+  readonly snapshot?: PressSnapshot | undefined;
 };
 
 const chromeApp = "Google Chrome";
@@ -94,6 +100,14 @@ function recordCycle(record: PressRecord, cycle: WindowCycleOutcome): void {
   });
 }
 
+function runningChromeOf(
+  place: ProfileCycleFolder,
+): ChromeWindowsSnapshot | undefined {
+  return place.snapshot?.chrome.state === "running"
+    ? place.snapshot.chrome
+    : undefined;
+}
+
 async function profileStep(
   provider: GroupingProvider,
   windows: WindowSystem,
@@ -106,9 +120,15 @@ async function profileStep(
     place.slot,
     record,
     place.onLegacy,
+    runningChromeOf(place),
   );
   if (moved.ok)
-    return { observed: true, succeeded: true, profileLine: moved.line };
+    return {
+      observed: true,
+      succeeded: true,
+      profileLine: moved.line,
+      afterChrome: moved.afterChrome,
+    };
   if (moved.empty === true)
     return reopenIntoProfile(provider, windows, record, place);
   return { observed: moved.observed, succeeded: false, failure: moved.message };
@@ -234,11 +254,33 @@ async function chromeLaunch(
 ): Promise<FocusStepsOutcome | undefined> {
   if (step.kind !== "activate" || step.app !== chromeApp) return undefined;
   const chrome = windows.chrome;
-  const counted = await chrome.showing();
-  if (counted?.running === true && (counted.showing ?? 0) > 0)
-    return (await raiseLastWindow(chrome, record, place))
-      ? { observed: true, succeeded: true }
+  const chromeSnapshot = place.snapshot?.chrome;
+  const counted =
+    chromeSnapshot?.state === "running"
+      ? {
+          running: true,
+          showing: chromeSnapshot.showing,
+          minimised: chromeSnapshot.minimised,
+        }
+      : chromeSnapshot?.state === "not-running"
+        ? { running: false, showing: null, minimised: null }
+        : await chrome.showing();
+  if (counted?.running === true && (counted.showing ?? 0) > 0) {
+    const raised = await raiseLastWindow(
+      chrome,
+      record,
+      place,
+      runningChromeOf(place),
+    );
+    return raised.raised
+      ? {
+          observed: true,
+          succeeded: true,
+          front: raised.front,
+          afterChrome: raised.afterChrome,
+        }
       : undefined;
+  }
   const provider = providerOf(windows, place);
   if (provider === undefined) return undefined;
   if (counted?.running === true && (counted.minimised ?? 0) > 0)
@@ -251,8 +293,9 @@ async function plainStep(
   step: WindowSystemStep,
   windows: WindowSystem,
   record: PressRecord,
+  readFrontAfter: boolean,
 ): Promise<FocusStepsOutcome> {
-  const outcome = await windows.perform(step);
+  const outcome = await windows.perform(step, { readFrontAfter });
   if (outcome.cycle !== undefined) recordCycle(record, outcome.cycle);
   if (!outcome.succeeded)
     return {
@@ -262,7 +305,12 @@ async function plainStep(
       cycle: outcome.cycle,
     };
   if (step.kind === "reopen") return reopened(step.app, windows, record);
-  return { observed: true, succeeded: true, cycle: outcome.cycle };
+  return {
+    observed: true,
+    succeeded: true,
+    cycle: outcome.cycle,
+    front: outcome.front,
+  };
 }
 
 async function frontAfter(windows: WindowSystem): Promise<FocusStepsOutcome> {
@@ -298,6 +346,7 @@ export async function runFocusSteps(
       place.slot,
       record,
       place.onLegacy,
+      done.afterChrome,
     );
   const landed = done.succeeded
     ? done.cycle === undefined
@@ -320,8 +369,20 @@ async function runOneStep(
   record: PressRecord,
   place: ProfileCycleFolder,
   provider: GroupingProvider | undefined,
+  readFrontAfter: boolean,
 ): Promise<FocusStepsOutcome> {
-  if (step.kind === "keep-window") return frontAfter(windows);
+  if (step.kind === "keep-window")
+    return place.snapshot !== undefined
+      ? {
+          observed: true,
+          succeeded: true,
+          front: {
+            name: place.snapshot.frontmost.name,
+            window: place.snapshot.frontmost.window,
+            number: place.snapshot.frontmost.windowNumber?.value ?? null,
+          },
+        }
+      : frontAfter(windows);
   if (step.kind === "cycle-profiles")
     return provider === undefined
       ? {
@@ -332,7 +393,7 @@ async function runOneStep(
       : profileStep(provider, windows, record, place);
   return (
     (await chromeLaunch(step, windows, record, place)) ??
-    (await plainStep(step, windows, record))
+    (await plainStep(step, windows, record, readFrontAfter))
   );
 }
 
@@ -345,14 +406,34 @@ async function runSteps(
 ): Promise<FocusStepsOutcome> {
   let cycle: WindowCycleOutcome | undefined;
   let profileLine: string | undefined;
-  for (const step of steps) {
-    const done = await runOneStep(step, windows, record, place, provider);
-    if (!done.succeeded || done.front !== undefined) return done;
+  let front: FrontmostAfterPress | undefined;
+  let afterChrome: ChromeWindowsSnapshot | undefined;
+  for (let index = 0; index < steps.length; index += 1) {
+    const step = steps[index];
+    if (step === undefined) continue;
+    const done = await runOneStep(
+      step,
+      windows,
+      record,
+      place,
+      provider,
+      index === steps.length - 1,
+    );
+    if (!done.succeeded) return done;
     cycle = done.cycle ?? cycle;
     profileLine = done.profileLine ?? profileLine;
+    front = done.front;
+    afterChrome = done.afterChrome ?? afterChrome;
   }
-  return cycle !== undefined || profileLine !== undefined
-    ? { observed: true, succeeded: true, cycle, profileLine }
+  return cycle !== undefined || profileLine !== undefined || front !== undefined
+    ? {
+        observed: true,
+        succeeded: true,
+        cycle,
+        profileLine,
+        front,
+        afterChrome,
+      }
     : frontAfter(windows);
 }
 

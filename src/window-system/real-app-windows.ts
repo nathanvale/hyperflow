@@ -1,6 +1,13 @@
 import type { WindowSystemStep } from "../slot/rules.ts";
+import { readPressSnapshot } from "./press-snapshot.ts";
+import type {
+  PressSnapshotInput,
+  PressSnapshotResult,
+} from "./press-snapshot.ts";
 import { problemWith } from "./rules.ts";
 import type {
+  FrontmostWindow,
+  Milliseconds,
   ProgramName,
   ProgramOutcome,
   WindowCycleOutcome,
@@ -11,11 +18,16 @@ type AppWindow = {
   readonly window: string | null;
 };
 
+export type FocusStepInput = {
+  readonly readFrontAfter?: boolean;
+};
+
 export type FocusStepResult = {
   readonly observed: boolean;
   readonly succeeded: boolean;
   readonly failure: string | undefined;
   readonly cycle: WindowCycleOutcome | undefined;
+  readonly front?: FrontmostWindow | undefined;
 };
 
 export type FrontmostApp =
@@ -33,6 +45,7 @@ export type FrontmostApp =
 export type ProgramRun = (
   tool: ProgramName,
   args: readonly string[],
+  timeoutMilliseconds?: Milliseconds,
 ) => Promise<ProgramOutcome>;
 
 export type AccessibilityPermission =
@@ -41,7 +54,13 @@ export type AccessibilityPermission =
 
 export type RealAppWindows = {
   readonly frontmostProcess: () => Promise<FrontmostApp>;
-  readonly perform: (step: WindowSystemStep) => Promise<FocusStepResult>;
+  readonly snapshot: (
+    options: PressSnapshotInput,
+  ) => Promise<PressSnapshotResult>;
+  readonly perform: (
+    step: WindowSystemStep,
+    options?: FocusStepInput,
+  ) => Promise<FocusStepResult>;
   readonly accessibility: () => Promise<AccessibilityPermission>;
 };
 
@@ -100,8 +119,34 @@ function modifierNames() {
   if (flags & 0x100000) found.push("command");
   return found;
 }
+function listOf(read) {
+  try { return read(); } catch (error) { return []; }
+}
 ${windowNumberAt.toString()}
-function windowIdentity(process, index) {
+function frontmostProcessInfo() {
+  const workspace = $.NSWorkspace && $.NSWorkspace.sharedWorkspace;
+  const active = workspace ? workspace.frontmostApplication : null;
+  if (active) {
+    const pid = Number(active.processIdentifier);
+    const front = Application("System Events").processes.whose({ unixId: pid })[0];
+    let name = null;
+    try {
+      const processName = front.name();
+      if (typeof processName === "string" && processName.length > 0) name = processName;
+    } catch (error) {}
+    if (name === null) {
+      const localized = active.localizedName;
+      const unwrapped = localized !== null && localized !== undefined
+        ? (ObjC.unwrap ? ObjC.unwrap(localized) : localized)
+        : null;
+      if (typeof unwrapped === "string" && unwrapped.length > 0) name = unwrapped;
+    }
+    if (name !== null) return { name: name, pid: pid, front: front };
+  }
+  const front = Application("System Events").processes.whose({ frontmost: true })[0];
+  return { name: front.name(), pid: front.unixId(), front: front };
+}
+function windowIdentity(process, pid, index) {
   let positions = null;
   let sizes = null;
   let bounds = null;
@@ -117,36 +162,106 @@ function windowIdentity(process, index) {
     minimised = process.windows.attributes.byName("AXMinimized").value();
   } catch (error) {}
   if (minimised[index] === true) bounds = null;
-  if (positions === null || sizes === null) return { number: null, bounds: bounds };
+  if (positions === null || sizes === null || minimised[index] === true) return { number: null, bounds: bounds };
   try {
+    ObjC.import("CoreGraphics");
     const frames = positions.map((at, at_index) => minimised[at_index] === true ? null : [at[0], at[1], sizes[at_index][0], sizes[at_index][1]]);
     const listed = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, 0)));
-    return { number: windowNumberAt(listed, process.unixId(), frames, index), bounds: bounds };
+    return { number: windowNumberAt(listed, pid, frames, index), bounds: bounds };
   } catch (error) { return { number: null, bounds: bounds }; }
 }
-function windowNumber(process, index) {
-  return windowIdentity(process, index).number;
+function windowNumber(process, pid, index) {
+  return windowIdentity(process, pid, index).number;
 }
 function frontWindow() {
-  const front = Application("System Events").processes.whose({ frontmost: true })[0];
+  const info = frontmostProcessInfo();
+  const front = info.front;
   let window = null;
   let subrole = null;
   try { window = front.windows[0].name(); } catch (error) {}
   try { subrole = front.windows[0].subrole(); } catch (error) {}
-  const identity = windowIdentity(front, 0);
-  return { name: front.name(), window: window, subrole: subrole, number: identity.number, bounds: identity.bounds };
+  const identity =
+    window === null && subrole === null
+      ? { number: null, bounds: null }
+      : windowIdentity(front, info.pid, 0);
+  return {
+    name: info.name,
+    window: window,
+    subrole: subrole,
+    number: identity.number,
+    bounds: identity.bounds,
+    process: front,
+  };
 }
 `;
 
-const frontmostScript = `ObjC.import("AppKit");ObjC.import("CoreGraphics");${modifierNames}
+const frontmostScript = `ObjC.import("AppKit");${modifierNames}
 const front = frontWindow();
 JSON.stringify({ name: front.name, window: front.window, subrole: front.subrole, number: front.number, bounds: front.bounds, modifiers: modifierNames() });`;
 
-const cycleWindowsScript = `ObjC.import("AppKit");ObjC.import("CoreGraphics");${modifierNames}
-const front = Application("System Events").processes.whose({ frontmost: true })[0];
-function listOf(read) {
-  try { return read(); } catch (error) { return []; }
+const pressSnapshotScript = `ObjC.import("AppKit");${modifierNames}
+function chromeSnapshot(frontProcess, frontName) {
+  const chrome = Application("Google Chrome");
+  const running = frontName === "Google Chrome" || chrome.running();
+  if (!running) return { running: false };
+  const process =
+    frontName === "Google Chrome"
+      ? frontProcess
+      : Application("System Events").processes.byName("Google Chrome");
+  const titles = listOf(() => process.windows.name());
+  const positions = listOf(() => process.windows.position());
+  const sizes = listOf(() => process.windows.size());
+  const seen = [];
+  titles.forEach((title, at) => {
+    const position = positions[at];
+    const size = sizes[at];
+    if (Array.isArray(position) && Array.isArray(size) && position.length >= 2 && size.length >= 2)
+      seen.push({ title: title, bounds: [position[0], position[1], size[0], size[1]] });
+  });
+  const windows = listOf(() => chrome.windows()).map((window) => {
+    const bounds = window.bounds();
+    return {
+      id: String(window.id()),
+      order: window.index(),
+      title: window.name(),
+      minimised: window.minimized(),
+      bounds: [bounds.x, bounds.y, bounds.width, bounds.height],
+    };
+  }).sort((one, two) => one.order - two.order);
+  let profiles = null;
+  try {
+    const items = process.menuBars[0].menuBarItems.byName("Profiles").menus[0].menuItems.name();
+    profiles = [];
+    for (const item of items) {
+      if (item === null || item === "") break;
+      profiles.push(item);
+    }
+  } catch (error) {}
+  let version = null;
+  try { version = chrome.version(); } catch (error) {}
+  return { running: true, version: version, profiles: profiles, windows: windows, seen: seen };
 }
+function run(argv) {
+  const purpose = "hyperflow-press-snapshot";
+  const front = frontWindow();
+  const payload = {
+    purpose: purpose,
+    frontmost: {
+      name: front.name,
+      window: front.window,
+      subrole: front.subrole,
+      number: front.number,
+      bounds: front.bounds,
+      modifiers: modifierNames(),
+    },
+  };
+  if (argv[0] === "1") payload.chrome = chromeSnapshot(front.process, front.name);
+  return JSON.stringify(payload);
+}`;
+
+const cycleWindowsScript = `ObjC.import("AppKit");${modifierNames}
+const info = frontmostProcessInfo();
+const front = info.front;
 const subroles = listOf(() => front.windows.subrole());
 const minimised = listOf(() => front.windows.attributes.byName("AXMinimized").value());
 const titles = listOf(() => front.windows.name());
@@ -156,16 +271,16 @@ subroles.forEach((subrole, index) => {
 });
 const before = titles.length > 0 ? titles[0] : null;
 let raised = null;
-let landed = standard.length > 0 ? standard[0] : null;
+let landed = standard.length > 0 ? 0 : null;
 if (standard.length > 1) {
   const rearmost = standard[standard.length - 1];
   raised = titles[rearmost] === undefined ? null : titles[rearmost];
   landed = rearmost;
 }
-const landedNumber = landed === null ? null : windowNumber(front, landed);
+const landedNumber = landed === null ? null : windowNumber(front, info.pid, landed);
 if (standard.length > 1) front.windows[landed].actions.byName("AXRaise").perform();
 JSON.stringify({
-  app: front.name(),
+  app: info.name,
   windows: standard.length,
   raised: raised,
   before: before,
@@ -243,47 +358,91 @@ function cycleReading(text: string): WindowCycleOutcome | undefined {
   };
 }
 
+function landedFromFrontmost(
+  reading: FrontmostApp,
+): FrontmostWindow | undefined {
+  return reading.readable
+    ? {
+        name: reading.name,
+        window: reading.window,
+        number: reading.windowNumber ?? null,
+      }
+    : undefined;
+}
+
+function runStepProgram(
+  run: ProgramRun,
+  step: WindowSystemStep,
+): Promise<ProgramOutcome> {
+  if (step.kind === "activate" || step.kind === "reopen")
+    return run("open", ["-a", step.app]);
+  if (step.kind === "cycle-windows")
+    return run("osascript", ["-l", "JavaScript", "-e", cycleWindowsScript]);
+  return run("osascript", ["-e", restoreFinderScript]);
+}
+
+async function frontAfterStep(
+  step: WindowSystemStep,
+  cycle: WindowCycleOutcome | undefined,
+  options: FocusStepInput | undefined,
+  readFrontmost: () => Promise<FrontmostApp>,
+): Promise<FrontmostWindow | undefined> {
+  if (cycle !== undefined && cycle.app !== null)
+    return {
+      name: cycle.app,
+      window: cycle.after,
+      number: cycle.landedNumber ?? null,
+    };
+  if (step.kind === "activate" && options?.readFrontAfter !== false)
+    return landedFromFrontmost(await readFrontmost());
+  return undefined;
+}
+
 export function realAppWindows(run: ProgramRun): RealAppWindows {
+  async function frontmostProcess(): Promise<FrontmostApp> {
+    const outcome = await run("osascript", [
+      "-l",
+      "JavaScript",
+      "-e",
+      frontmostScript,
+    ]);
+    const failure = problemWith(outcome);
+    if (failure !== undefined)
+      return { readable: false, reason: `System Events: ${failure}` };
+    const parsed = json(outcome.stdout.trim());
+    const reading = readingOf(parsed);
+    return reading === null
+      ? { readable: false, reason: "System Events named no app" }
+      : {
+          readable: true,
+          name: reading.name,
+          window: reading.window,
+          windowSubrole:
+            typeof field(parsed, "subrole") === "string"
+              ? String(field(parsed, "subrole"))
+              : null,
+          windowNumber: titleOf(field(parsed, "number")),
+          windowBounds: boundsText(field(parsed, "bounds")),
+          modifiers: names(field(parsed, "modifiers")),
+        };
+  }
   return {
-    async frontmostProcess() {
+    frontmostProcess,
+    async snapshot(options) {
       const outcome = await run("osascript", [
         "-l",
         "JavaScript",
         "-e",
-        frontmostScript,
+        pressSnapshotScript,
+        options.includeChrome ? "1" : "0",
       ]);
       const failure = problemWith(outcome);
       if (failure !== undefined)
-        return { readable: false, reason: `System Events: ${failure}` };
-      const parsed = json(outcome.stdout.trim());
-      const reading = readingOf(parsed);
-      return reading === null
-        ? { readable: false, reason: "System Events named no app" }
-        : {
-            readable: true,
-            name: reading.name,
-            window: reading.window,
-            windowSubrole:
-              typeof field(parsed, "subrole") === "string"
-                ? String(field(parsed, "subrole"))
-                : null,
-            windowNumber: titleOf(field(parsed, "number")),
-            windowBounds: boundsText(field(parsed, "bounds")),
-            modifiers: names(field(parsed, "modifiers")),
-          };
+        return { ok: false, reason: `System Events: ${failure}` };
+      return readPressSnapshot(outcome.stdout.trim(), options);
     },
-    async perform(step) {
-      const outcome =
-        step.kind === "activate" || step.kind === "reopen"
-          ? await run("open", ["-a", step.app])
-          : step.kind === "cycle-windows"
-            ? await run("osascript", [
-                "-l",
-                "JavaScript",
-                "-e",
-                cycleWindowsScript,
-              ])
-            : await run("osascript", ["-e", restoreFinderScript]);
+    async perform(step, options) {
+      const outcome = await runStepProgram(run, step);
       const failure = problemWith(outcome);
       const cycle =
         step.kind === "cycle-windows" && failure === undefined
@@ -293,11 +452,16 @@ export function realAppWindows(run: ProgramRun): RealAppWindows {
         cycle?.windows === 0
           ? "the app has no standard window to cycle"
           : undefined;
+      const succeeded = failure === undefined && noWindows === undefined;
+      const front = succeeded
+        ? await frontAfterStep(step, cycle, options, frontmostProcess)
+        : undefined;
       return {
         observed: outcome.observed,
-        succeeded: failure === undefined && noWindows === undefined,
+        succeeded,
         failure: failure ?? noWindows,
         cycle,
+        front,
       };
     },
     async accessibility() {

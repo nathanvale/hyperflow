@@ -24,26 +24,57 @@ function listedWindow(
 function jxaAppWindows(
   front: unknown,
   readListed: () => readonly SystemWindow[],
+  extra?: {
+    readonly workspace?: {
+      readonly processIdentifier: number;
+      readonly localizedName: unknown;
+    } | null;
+    readonly fallbackFront?: unknown;
+    readonly chromeApp?: unknown;
+    readonly chromeProcess?: unknown;
+  },
 ) {
   return realAppWindows((tool, args): Promise<ProgramOutcome> => {
-    const script = args[args.length - 1] ?? "";
-    const output: unknown = runInNewContext(script, {
+    const scriptIndex = args.indexOf("-e");
+    const script = scriptIndex >= 0 ? (args[scriptIndex + 1] ?? "") : "";
+    const scriptArgv = scriptIndex >= 0 ? args.slice(scriptIndex + 2) : [];
+    const wrapped = script.includes("function run(argv)")
+      ? `${script}\nrun(${JSON.stringify(scriptArgv)});`
+      : script;
+    const output: unknown = runInNewContext(wrapped, {
       ObjC: {
         import: () => undefined,
         castRefToObject: (value: unknown) => value,
         deepUnwrap: (value: unknown) => value,
+        unwrap: (value: unknown) => value,
       },
       $: {
         NSEvent: { modifierFlags: 0 },
+        ...(extra?.workspace !== undefined
+          ? {
+              NSWorkspace: {
+                sharedWorkspace: { frontmostApplication: extra.workspace },
+              },
+            }
+          : {}),
         kCGWindowListOptionOnScreenOnly: 1,
         kCGWindowListExcludeDesktopElements: 2,
         CGWindowListCopyWindowInfo: readListed,
       },
-      Application: () => ({
-        processes: {
-          whose: () => [front],
-        },
-      }),
+      Application: (name: string) => {
+        if (name === "Google Chrome" && extra?.chromeApp !== undefined)
+          return extra.chromeApp;
+        return {
+          processes: {
+            whose: (filter: Record<string, unknown>) =>
+              Object.hasOwn(filter, "frontmost") &&
+              extra?.fallbackFront !== undefined
+                ? [extra.fallbackFront]
+                : [front],
+            byName: () => extra?.chromeProcess ?? front,
+          },
+        };
+      },
     });
     return Promise.resolve({
       observed: tool === "osascript",
@@ -230,5 +261,196 @@ test("frontmost window bounds are null when the window is minimised", async () =
     windowNumber: null,
     windowBounds: null,
     modifiers: [],
+  });
+});
+
+test("frontmost, snapshot, and cycle use the System Events process name when NSWorkspace localizedName differs", async () => {
+  const listed = [
+    listedWindow(2000, 0, 33, 800, 600),
+    listedWindow(2001, 100, 33, 800, 600),
+  ];
+  const raised: number[] = [];
+  const makeItem = (index: number) => ({
+    name: () => (index === 0 ? "Shell 1" : "Shell 2"),
+    subrole: () => "AXStandardWindow",
+    actions: {
+      byName: () => ({
+        perform: () => {
+          raised.push(index);
+        },
+      }),
+    },
+  });
+  const front = {
+    name: () => "ghostty",
+    unixId: () => pid,
+    windows: {
+      0: makeItem(0),
+      1: makeItem(1),
+      name: () => ["Shell 1", "Shell 2"],
+      subrole: () => ["AXStandardWindow", "AXStandardWindow"],
+      position: () => [
+        [0, 33],
+        [100, 33],
+      ],
+      size: () => [
+        [800, 600],
+        [800, 600],
+      ],
+      attributes: { byName: () => ({ value: () => [false, false] }) },
+    },
+  };
+  const system = jxaAppWindows(front, () => listed, {
+    workspace: { processIdentifier: pid, localizedName: "Ghostty" },
+  });
+
+  const reading = await system.frontmostProcess();
+  expect(reading.readable).toBe(true);
+  if (reading.readable) expect(reading.name).toBe("ghostty");
+
+  const snap = await system.snapshot({ includeChrome: false });
+  expect(snap.ok).toBe(true);
+  if (snap.ok) expect(snap.value.frontmost.name).toBe("ghostty");
+
+  const cycled = await system.perform({ kind: "cycle-windows" });
+  expect(cycled.succeeded).toBe(true);
+  expect(cycled.cycle?.app).toBe("ghostty");
+  expect(cycled.front?.name).toBe("ghostty");
+  expect(raised).toEqual([1]);
+});
+
+test("frontmostProcess guards a nil NSWorkspace localizedName instead of returning undefined text", async () => {
+  const brokenPidFront = {
+    name: () => {
+      throw new Error("process lookup failed");
+    },
+    unixId: () => pid,
+    windows: {},
+  };
+  const fallbackFront = {
+    name: () => "ghostty",
+    unixId: () => pid,
+    windows: {
+      0: { name: () => "Shell", subrole: () => "AXStandardWindow" },
+      position: () => [[0, 33]],
+      size: () => [[800, 600]],
+      attributes: { byName: () => ({ value: () => [false] }) },
+    },
+  };
+  const system = jxaAppWindows(
+    brokenPidFront,
+    () => [listedWindow(2000, 0, 33, 800, 600)],
+    {
+      workspace: { processIdentifier: pid, localizedName: undefined },
+      fallbackFront,
+    },
+  );
+  const reading = await system.frontmostProcess();
+  expect(reading.readable).toBe(true);
+  if (reading.readable) {
+    expect(reading.name).toBe("ghostty");
+    expect(reading.window).toBe("Shell");
+  }
+});
+
+test("snapshot survives missing Chrome accessibility geometry without throwing", async () => {
+  const front = {
+    name: () => "Finder",
+    unixId: () => pid,
+    windows: {
+      0: { name: () => "Home", subrole: () => "AXStandardWindow" },
+      position: () => [[0, 33]],
+      size: () => [[800, 600]],
+      attributes: { byName: () => ({ value: () => [false] }) },
+    },
+  };
+  const chromeProcess = {
+    windows: {
+      name: () => ["Inbox - Google Chrome – Work"],
+      position: () => {
+        throw new Error("AXPosition unavailable");
+      },
+      size: () => [[800, 600]],
+    },
+    menuBars: [],
+  };
+  const chromeApp = {
+    running: () => true,
+    version: () => "158.0",
+    windows: () => [
+      {
+        id: () => 101,
+        index: () => 1,
+        name: () => "Inbox",
+        minimized: () => false,
+        bounds: () => ({ x: 0, y: 33, width: 800, height: 600 }),
+      },
+    ],
+  };
+  const system = jxaAppWindows(
+    front,
+    () => [listedWindow(2000, 0, 33, 800, 600)],
+    { chromeApp, chromeProcess },
+  );
+  const snap = await system.snapshot({ includeChrome: true });
+  expect(snap.ok).toBe(true);
+  if (snap.ok && snap.value.chrome.state === "running") {
+    expect(snap.value.chrome.windows).toHaveLength(1);
+    expect(snap.value.chrome.windows[0]?.title).toBe("Inbox");
+  }
+});
+
+test("window cycling returns the actual front window number when a dialog sits in front of one standard window", async () => {
+  const raised: number[] = [];
+  const listed = [
+    listedWindow(2000, 0, 33, 400, 300),
+    listedWindow(2001, 100, 33, 800, 600),
+  ];
+  const front = {
+    name: () => "TextEdit",
+    unixId: () => pid,
+    windows: {
+      0: {
+        actions: {
+          byName: () => ({
+            perform: () => {
+              raised.push(0);
+            },
+          }),
+        },
+      },
+      1: {
+        actions: {
+          byName: () => ({
+            perform: () => {
+              raised.push(1);
+            },
+          }),
+        },
+      },
+      subrole: () => ["AXDialog", "AXStandardWindow"],
+      attributes: { byName: () => ({ value: () => [false, false] }) },
+      name: () => ["Find", "Doc"],
+      position: () => [
+        [0, 33],
+        [100, 33],
+      ],
+      size: () => [
+        [400, 300],
+        [800, 600],
+      ],
+    },
+  };
+  const result = await jxaAppWindows(front, () => listed).perform({
+    kind: "cycle-windows",
+  });
+  expect(result.succeeded).toBe(true);
+  expect(raised).toEqual([]);
+  expect(result.cycle?.after).toBe("Find");
+  expect(result.cycle?.landedNumber).toBe("2000");
+  expect(result.front).toEqual({
+    name: "TextEdit",
+    window: "Find",
+    number: "2000",
   });
 });

@@ -1,6 +1,6 @@
 import type { ProgramRun } from "./real-app-windows.ts";
 import { problemWith } from "./rules.ts";
-import type { ProgramOutcome } from "./rules.ts";
+import type { FrontmostWindow, ProgramOutcome } from "./rules.ts";
 import type { ChromeWindow } from "../profile-cycle/rules.ts";
 
 const chromeWindows = `
@@ -41,10 +41,13 @@ function run() {
   const titles = listOf(() => process.windows.name());
   const positions = listOf(() => process.windows.position());
   const sizes = listOf(() => process.windows.size());
-  const seen = titles.map((title, at) => ({
-    title: title,
-    bounds: [positions[at][0], positions[at][1], sizes[at][0], sizes[at][1]],
-  }));
+  const seen = [];
+  titles.forEach((title, at) => {
+    const position = positions[at];
+    const size = sizes[at];
+    if (Array.isArray(position) && Array.isArray(size) && position.length >= 2 && size.length >= 2)
+      seen.push({ title: title, bounds: [position[0], position[1], size[0], size[1]] });
+  });
   const chrome = Application("Google Chrome");
   const windows = listOf(() => chrome.windows()).map((window) => {
     const bounds = window.bounds();
@@ -148,6 +151,7 @@ export type ChromeStep =
       readonly observed: boolean;
       readonly done: true;
       readonly after: string | null;
+      readonly front?: FrontmostWindow | undefined;
       readonly opened?: string;
       readonly unrecorded?: string;
     }
@@ -201,7 +205,7 @@ function listed(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
 }
 
-function windowsOf(
+export function chromeWindowsFromResult(
   windowsValue: unknown,
   seenValue: unknown,
 ): readonly ChromeWindow[] {
@@ -255,7 +259,10 @@ export function chromeWindowsRead(value: unknown): ChromeWindowsRead {
     readable: true,
     version: typeof version === "string" ? version : null,
     profiles: texts(field(value, "profiles")),
-    windows: windowsOf(field(value, "windows"), field(value, "seen")),
+    windows: chromeWindowsFromResult(
+      field(value, "windows"),
+      field(value, "seen"),
+    ),
   };
 }
 
@@ -270,11 +277,13 @@ function stepOf(outcome: ProgramOutcome, action: string): ChromeStep {
     };
   const value = parsed(outcome);
   const after = field(value, "after");
+  const windowTitle = typeof after === "string" ? after : null;
   return field(value, "done") === true
     ? {
         observed: true,
         done: true,
-        after: typeof after === "string" ? after : null,
+        after: windowTitle,
+        front: { name: "Google Chrome", window: windowTitle },
       }
     : {
         observed: true,

@@ -5,17 +5,20 @@ import type {
   ProgramResult,
 } from "agent-cli-kernel";
 import type { ProgramRun } from "./real-app-windows.ts";
-import type { ProgramName, ProgramOutcome } from "./rules.ts";
+import { millisecondsFrom } from "./rules.ts";
+import type { Milliseconds, ProgramName, ProgramOutcome } from "./rules.ts";
 import type { PressRecord } from "../shared/press-record.ts";
+
+export type Clock = () => number;
 
 export type ProgramSetup = {
   readonly paths: Readonly<Record<ProgramName, ParsedPath>>;
-  readonly timeoutMilliseconds: number;
+  readonly timeoutMilliseconds: Milliseconds;
 };
 
 export type StartProgram = (request: ProgramRequest) => Promise<ProgramResult>;
 
-const outputLimitBytes = 4_096;
+const outputLimitBytes = 65_536;
 const shutdownMilliseconds = 500;
 
 export function runProgramWith(
@@ -23,18 +26,26 @@ export function runProgramWith(
   setup: ProgramSetup,
   stopped: () => boolean,
   record: PressRecord,
+  clock: Clock = Date.now,
 ): ProgramRun {
-  return async (tool, args) => {
-    const began = Date.now();
+  return async (
+    tool,
+    args,
+    timeoutMilliseconds = setup.timeoutMilliseconds,
+  ) => {
+    const began = clock();
     const result = await start({
       executable: setup.paths[tool],
       args,
-      timeoutMilliseconds: setup.timeoutMilliseconds,
+      timeoutMilliseconds: timeoutMilliseconds.value,
       outputLimitBytes,
       shutdownMilliseconds,
     });
     const details = programDetails(result);
     const timedOut = details?.timedOut === true;
+    const truncated =
+      details !== undefined ? details.stdoutTruncated : result.outputTruncated;
+    const elapsed = millisecondsFrom(Math.max(0, Math.round(clock() - began)));
     const outcome: ProgramOutcome = {
       observed:
         !stopped() &&
@@ -46,7 +57,8 @@ export function runProgramWith(
       stdout: result.stdout,
       stderr: result.stderr,
       timedOut,
-      durationMilliseconds: Date.now() - began,
+      truncated,
+      durationMilliseconds: elapsed.ok ? elapsed.value.value : 0,
     };
     record.program(tool, args, outcome);
     return outcome;

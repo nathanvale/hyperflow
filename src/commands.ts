@@ -15,6 +15,7 @@ import type { SlotMapFolders } from "./slot/slot-map-file.ts";
 import { storagePathsFrom } from "./storage/rules.ts";
 import type { StorageSettingOutcome } from "./storage/rules.ts";
 import type { ProgramSetup } from "./window-system/program-runner.ts";
+import { millisecondsFrom } from "./window-system/rules.ts";
 import { realPressWindowSystem } from "./window-system/window-system.ts";
 import type { PressWindowSystem } from "./window-system/window-system.ts";
 
@@ -52,12 +53,14 @@ export function hyperflowCli(
   const programs = (): ProgramSetup => {
     if (folders.osascript === undefined || folders.open === undefined)
       throw new Error("osascript and open must be on PATH.");
+    const timeout = millisecondsFrom(folders.programTimeoutMilliseconds);
+    if (!timeout.ok) throw new Error(timeout.reason);
     return {
       paths: {
         osascript: contract.boundary.path(folders.osascript),
         open: contract.boundary.path(folders.open),
       },
-      timeoutMilliseconds: folders.programTimeoutMilliseconds,
+      timeoutMilliseconds: timeout.value,
     };
   };
   const windowSystem = windowSystemFor ?? realPressWindowSystem(programs);

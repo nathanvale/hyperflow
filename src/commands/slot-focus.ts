@@ -343,6 +343,7 @@ export function slotFocus(
                   grouping: found.slot.grouping,
                   memoryFolder,
                   onLegacy,
+                  snapshot: planned.snapshot,
                 },
               );
               return { observed: done.observed, succeeded: done.succeeded };

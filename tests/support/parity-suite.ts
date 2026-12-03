@@ -26,27 +26,32 @@ export type ParityCase = {
   readonly run: (desk: ParityWindows) => Promise<unknown>;
 };
 
+async function readFront(desk: ParityWindows) {
+  const reading = await desk.system.snapshot({ includeChrome: false });
+  return reading.ok ? reading.value.frontmost : undefined;
+}
+
 async function front(desk: ParityWindows) {
-  const reading = await desk.system.frontmost();
-  return reading.readable
-    ? {
-        app: reading.name,
-        window: desk.labelOf(reading.window),
-        subrole: reading.windowSubrole,
-      }
-    : { unreadable: true };
+  const value = await readFront(desk);
+  return value === undefined
+    ? { unreadable: true }
+    : {
+        app: value.name,
+        window: desk.labelOf(value.window),
+        subrole: value.windowSubrole,
+      };
 }
 
 async function frontWithBounds(desk: ParityWindows) {
-  const reading = await desk.system.frontmost();
-  return reading.readable
-    ? {
-        app: reading.name,
-        window: desk.labelOf(reading.window),
-        subrole: reading.windowSubrole,
-        hasBounds: typeof reading.windowBounds === "string",
-      }
-    : { unreadable: true };
+  const value = await readFront(desk);
+  return value === undefined
+    ? { unreadable: true }
+    : {
+        app: value.name,
+        window: desk.labelOf(value.window),
+        subrole: value.windowSubrole,
+        hasBounds: typeof value.windowBounds === "string",
+      };
 }
 
 async function cycle(desk: ParityWindows) {
@@ -63,10 +68,11 @@ async function ownChromeWindows(
   desk: ParityWindows,
   labels: readonly string[],
 ) {
-  const reading = await desk.system.chrome.readWindows();
-  if (!reading.readable) return { unreadable: true };
+  const reading = await desk.system.snapshot({ includeChrome: true });
+  if (!reading.ok || reading.value.chrome.state !== "running")
+    return { unreadable: true };
   const ids = new Map(labels.map((label) => [desk.idOf(label), label]));
-  return reading.windows.flatMap((window) => {
+  return reading.value.chrome.windows.flatMap((window) => {
     const label = ids.get(window.id);
     return label === undefined
       ? []
