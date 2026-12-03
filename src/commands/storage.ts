@@ -1,10 +1,5 @@
-import { access } from "node:fs/promises";
 import { command, station } from "agent-cli-kernel";
-import type {
-  StoragePath,
-  StoragePaths,
-  StorageSettingOutcome,
-} from "../storage/rules.ts";
+import type { StoragePaths, StorageSettingOutcome } from "../storage/rules.ts";
 import {
   causes,
   noInput,
@@ -14,52 +9,9 @@ import {
   storageSettingStation,
   succeededUnchanged,
 } from "./causes.ts";
+import { storageList } from "./storage-list.ts";
 
 const identity = "hyperflow.storage-show" as const;
-
-async function pathExists(path: string): Promise<boolean> {
-  return access(path).then(
-    () => true,
-    () => false,
-  );
-}
-
-async function folderStatus(name: string, pair: StoragePath) {
-  const [newExists, oldExists] = await Promise.all([
-    pathExists(pair.current),
-    pathExists(pair.legacy),
-  ]);
-  return {
-    name,
-    newPath: pair.current,
-    oldPath: pair.legacy,
-    newExists,
-    oldExists,
-  };
-}
-
-async function fixedFolderStatus(name: string, path: string, note: string) {
-  return {
-    name,
-    path,
-    exists: await pathExists(path),
-    note,
-  };
-}
-
-export async function storageList(storage: StoragePaths) {
-  return Promise.all([
-    folderStatus("config", storage.config),
-    folderStatus("state", storage.state),
-    folderStatus("profile-cycle", storage.profileCycle),
-    folderStatus("cycle-memory", storage.cycleMemory),
-    fixedFolderStatus(
-      "press-records",
-      storage.pressRecords,
-      "Fixed by the kernel diagnostics add-on.",
-    ),
-  ]);
-}
 
 export function readStorage(
   storage: StoragePaths,

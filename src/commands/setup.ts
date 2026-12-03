@@ -1,4 +1,4 @@
-import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { changing, station } from "agent-cli-kernel";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
@@ -11,10 +11,14 @@ import {
   storageSettingStation,
   succeededCompleted,
 } from "./causes.ts";
-import { storageList } from "./storage.ts";
+import { storageList } from "./storage-list.ts";
 import { pressRecord } from "../shared/press-record.ts";
-import { chromeProfileGrouping, starterSlotMap } from "../slot/rules.ts";
-import { readSlotMapPath } from "../slot/slot-map-file.ts";
+import {
+  chromeProfileGrouping,
+  hasChromeGrouping,
+  starterSlotMap,
+} from "../slot/rules.ts";
+import { readSlotMap, readSlotMapPath } from "../slot/slot-map-file.ts";
 import type { SlotMapFolders } from "../slot/slot-map-file.ts";
 import type { StoragePaths, StorageSettingOutcome } from "../storage/rules.ts";
 import type { AccessibilityPermission } from "../window-system/real-app-windows.ts";
@@ -53,7 +57,7 @@ type SetupStep =
       readonly name: "slot-map";
       readonly status: SetupStatus;
       readonly path: string;
-      readonly chromeGrouping: string;
+      readonly chromeGrouping?: string;
     }
   | {
       readonly name: "accessibility";
@@ -71,20 +75,34 @@ type SetupStep =
       readonly steps: readonly string[];
     };
 
-async function pathExists(path: string): Promise<boolean> {
-  return access(path).then(
-    () => true,
-    () => false,
-  );
+type FolderState = "directory" | "missing" | "not-directory";
+
+async function folderState(path: string): Promise<FolderState> {
+  try {
+    return (await stat(path)).isDirectory() ? "directory" : "not-directory";
+  } catch (error) {
+    const code: unknown =
+      typeof error === "object" && error !== null
+        ? Reflect.get(error, "code")
+        : undefined;
+    return code === "ENOENT" ? "missing" : "not-directory";
+  }
 }
 
 async function folderPartition(paths: readonly string[]) {
   const checks = await Promise.all(
-    paths.map(async (path) => ({ path, exists: await pathExists(path) })),
+    paths.map(async (path) => ({ path, state: await folderState(path) })),
   );
   return {
-    missing: checks.filter((item) => !item.exists).map((item) => item.path),
-    existing: checks.filter((item) => item.exists).map((item) => item.path),
+    missing: checks
+      .filter((item) => item.state === "missing")
+      .map((item) => item.path),
+    existing: checks
+      .filter((item) => item.state === "directory")
+      .map((item) => item.path),
+    notDirectories: checks
+      .filter((item) => item.state === "not-directory")
+      .map((item) => item.path),
   };
 }
 
@@ -116,7 +134,51 @@ function raycastStep(scriptsFolder: string): SetupStep {
       "Open Raycast Settings > Extensions > Script Commands.",
       `Add the script directory: ${scriptsFolder}`,
       "Bind a hotkey to each HyperFlow slot script (hyperflow-slot.sh, hyperflow-chrome.sh, or copies for your other slots).",
+      "Skip this step if your HyperFlow slot hotkeys are already bound in Raycast.",
     ],
+  };
+}
+
+async function slotMapStep(
+  configCurrent: string,
+  slotMapFolders: SlotMapFolders,
+  existingSlotMap: string | undefined,
+): Promise<SetupStep> {
+  const existingMap =
+    existingSlotMap === undefined
+      ? undefined
+      : await readSlotMap(slotMapFolders);
+  const showChromeGrouping = !(
+    existingMap?.ok === true && hasChromeGrouping(existingMap.map)
+  );
+  return {
+    name: "slot-map",
+    status: existingSlotMap === undefined ? "created" : "kept",
+    path: existingSlotMap ?? join(configCurrent, "workspaces.json"),
+    ...(showChromeGrouping ? { chromeGrouping: chromeProfileGrouping } : {}),
+  };
+}
+
+function transactionFailure(kind: string): {
+  readonly causeCode:
+    | "DOMAIN_HYPERFLOW_SETUP_HELD"
+    | "DOMAIN_HYPERFLOW_SETUP_UNRESOLVED"
+    | "DOMAIN_HYPERFLOW_SETUP_UNAVAILABLE";
+  readonly message: string;
+} {
+  if (kind === "held-lock")
+    return {
+      causeCode: "DOMAIN_HYPERFLOW_SETUP_HELD",
+      message: `Setup did not run: ${kind}.`,
+    };
+  if (kind === "unresolved-case")
+    return {
+      causeCode: "DOMAIN_HYPERFLOW_SETUP_UNRESOLVED",
+      message: `Setup did not run: ${kind}.`,
+    };
+  return {
+    causeCode: "DOMAIN_HYPERFLOW_SETUP_UNAVAILABLE",
+    message: `Setup did not run: ${kind}.`,
   };
 }
 
@@ -147,10 +209,13 @@ async function confirmSetupChanges(
   requiredFolders: readonly string[],
   starterPath: string | undefined,
 ): Promise<boolean> {
-  const foldersPresent = await Promise.all(requiredFolders.map(pathExists));
-  if (foldersPresent.some((present) => !present)) return false;
+  const folderStates = await Promise.all(requiredFolders.map(folderState));
+  if (folderStates.some((state) => state !== "directory")) return false;
   if (starterPath === undefined) return true;
-  return (await readFile(starterPath, "utf8")) === starterSlotMap;
+  return readFile(starterPath, "utf8").then(
+    (content) => content === starterSlotMap,
+    () => false,
+  );
 }
 
 export function setupCommand(
@@ -223,14 +288,15 @@ export function setupCommand(
         ...stationWords,
         commandIdentity: identity,
         causeCode: "DOMAIN_HYPERFLOW_SETUP_UNAVAILABLE",
-        trigger: "The HyperFlow state folder cannot take a setup transaction.",
+        trigger:
+          "A required HyperFlow storage path is not a directory, or the state folder cannot take a setup transaction.",
         repairAction:
-          "Read the message, then repair the HyperFlow state folder.",
+          "Read the message, then remove or rename any blocking file and repair the HyperFlow storage folders.",
         guidance: {
           handoff: {
             owner: "human",
             reason:
-              "The HyperFlow state folder cannot take a setup transaction.",
+              "A required HyperFlow storage path is not a directory, or the state folder cannot take a setup transaction.",
             inspect: [pendingStep],
           },
         },
@@ -287,16 +353,31 @@ export function setupCommand(
         folderPartition(requiredFolders),
         readSlotMapPath(slotMapFolders),
       ]);
+      if (partition.notDirectories.length > 0)
+        return context.result(
+          {
+            commandIdentity: identity,
+            causeCode: "DOMAIN_HYPERFLOW_SETUP_UNAVAILABLE",
+          },
+          {
+            message: `Required storage path is not a directory: ${partition.notDirectories.join(", ")}.`,
+            data: null,
+            effects: nothingChanged,
+          },
+        );
       const starterPath =
         existingSlotMap === undefined
           ? join(storage.config.current, "workspaces.json")
           : undefined;
       const record = pressRecord(context.diagnostics);
-      const permission = await windowSystem(
-        (request) => context.programs.inspect(request),
-        () => context.signal.aborted,
-        record,
-      ).accessibility();
+      const [slotStep, permission] = await Promise.all([
+        slotMapStep(storage.config.current, slotMapFolders, existingSlotMap),
+        windowSystem(
+          (request) => context.programs.inspect(request),
+          () => context.signal.aborted,
+          record,
+        ).accessibility(),
+      ]);
       const steps: readonly SetupStep[] = [
         {
           name: "storage",
@@ -310,13 +391,7 @@ export function setupCommand(
           created: partition.missing,
           kept: partition.existing,
         },
-        {
-          name: "slot-map",
-          status: starterPath === undefined ? "kept" : "created",
-          path:
-            existingSlotMap ?? join(storage.config.current, "workspaces.json"),
-          chromeGrouping: chromeProfileGrouping,
-        },
+        slotStep,
         accessibilityStep(permission),
         raycastStep(raycastScripts),
       ];
@@ -340,16 +415,11 @@ export function setupCommand(
         },
       );
       if (outcome.kind !== "ran") {
-        const causeCode =
-          outcome.kind === "held-lock"
-            ? "DOMAIN_HYPERFLOW_SETUP_HELD"
-            : outcome.kind === "unresolved-case"
-              ? "DOMAIN_HYPERFLOW_SETUP_UNRESOLVED"
-              : "DOMAIN_HYPERFLOW_SETUP_UNAVAILABLE";
+        const failure = transactionFailure(outcome.kind);
         return context.result(
-          { commandIdentity: identity, causeCode },
+          { commandIdentity: identity, causeCode: failure.causeCode },
           {
-            message: `Setup did not run: ${outcome.kind}.`,
+            message: failure.message,
             data: null,
             effects: nothingChanged,
           },

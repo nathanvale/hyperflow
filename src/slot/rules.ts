@@ -1,5 +1,6 @@
 import type { Validation } from "agent-cli-kernel";
 import {
+  chromeGroupingProviderApp,
   chromeGroupingProviderName,
   groupingProviderApps,
 } from "../grouping-provider/rules.ts";
@@ -18,6 +19,17 @@ export const starterSlotMap = `${JSON.stringify(
 
 export const chromeProfileGrouping =
   'Add "grouping": "chrome-profiles" to the Google Chrome slot in workspaces.json to turn on Chrome profile cycling.';
+
+export function hasChromeGrouping(map: SlotMap): boolean {
+  for (const slot of map.slots.values()) {
+    if (
+      slot.apps.includes(chromeGroupingProviderApp) &&
+      slot.grouping !== undefined
+    )
+      return true;
+  }
+  return false;
+}
 
 export type Slot = {
   readonly apps: readonly string[];

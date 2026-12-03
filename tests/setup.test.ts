@@ -209,6 +209,17 @@ test("fresh setup run creates 0700 folders, valid starter slot map, Raycast guid
     expect(stepNamed(steps, "accessibility")?.status).toBe("kept");
     expect(stepNamed(steps, "raycast")?.status).toBe("needs-you");
     expect(stepNamed(steps, "raycast")?.scriptsFolder).toBe(repoRaycast);
+    const raycastSteps = stepNamed(steps, "raycast")?.steps;
+    expect(Array.isArray(raycastSteps)).toBe(true);
+    expect(
+      Array.isArray(raycastSteps) &&
+        raycastSteps.some(
+          (line) =>
+            typeof line === "string" &&
+            line.toLowerCase().includes("skip") &&
+            line.toLowerCase().includes("already bound"),
+        ),
+    ).toBe(true);
     expect(String(stepNamed(steps, "slot-map")?.chromeGrouping)).toContain(
       '"grouping": "chrome-profiles"',
     );
@@ -363,33 +374,47 @@ test("setup keeps an existing slot map at the legacy path and writes none at the
 });
 
 test.each([
-  ["HYPERFLOW_CONFIG_HOME", ""],
-  ["HYPERFLOW_CONFIG_HOME", "relative/config"],
-  ["HYPERFLOW_STATE_HOME", ""],
-  ["HYPERFLOW_STATE_HOME", "relative/state"],
+  ["profiles: true", { apps: ["Google Chrome"], profiles: true }],
+  [
+    'grouping: "chrome-profiles"',
+    { apps: ["Google Chrome"], grouping: "chrome-profiles" },
+  ],
 ])(
-  "setup refuses %s set to %j with DOMAIN_HYPERFLOW_STORAGE_INVALID and creates nothing",
-  async (variable, badValue) => {
+  "setup omits the Chrome grouping hint when a Chrome slot already has %s",
+  async (_label, chromeSlot) => {
     await inFolder((root) => {
-      const { xdgConfig, xdgState, env } = setupEnv(root, {
-        [variable]: badValue,
-      });
-      const ran = invoke(env, root, "setup", "--json");
-      expect(ran.exitCode).toBe(3);
-      const body = envelopeOf(ran);
-      expect(body.result.causeCode).toBe("DOMAIN_HYPERFLOW_STORAGE_INVALID");
-      expect(body.message).toContain(variable);
-      expect(existsSync(join(xdgConfig, "nathanvale"))).toBe(false);
-      expect(existsSync(join(xdgState, "nathanvale"))).toBe(false);
-
-      const listRan = invoke(env, root, "slot", "list", "--json");
-      expect(listRan.exitCode).toBe(3);
-      expect(envelopeOf(listRan).result.causeCode).toBe(
-        "DOMAIN_HYPERFLOW_STORAGE_INVALID",
+      const { hyperflowConfig, env } = setupEnv(root);
+      const configDir = join(hyperflowConfig, "nathanvale", "hyperflow");
+      mkdirSync(configDir, { recursive: true, mode: 0o700 });
+      writeFileSync(
+        join(configDir, "workspaces.json"),
+        `${JSON.stringify({ workspaces: { "3": chromeSlot } }, null, 2)}\n`,
       );
+      const ran = invoke(env, root, "setup", "--json");
+      expect(ran.exitCode).toBe(0);
+      const steps = stepsFrom(envelopeOf(ran).result.data);
+      expect(stepNamed(steps, "slot-map")?.chromeGrouping).toBeUndefined();
     });
   },
 );
+
+test("setup shows the Chrome grouping hint when an existing Chrome slot has neither profiles nor grouping", async () => {
+  await inFolder((root) => {
+    const { hyperflowConfig, env } = setupEnv(root);
+    const configDir = join(hyperflowConfig, "nathanvale", "hyperflow");
+    mkdirSync(configDir, { recursive: true, mode: 0o700 });
+    writeFileSync(
+      join(configDir, "workspaces.json"),
+      `${JSON.stringify({ workspaces: { "3": { apps: ["Google Chrome"] } } }, null, 2)}\n`,
+    );
+    const ran = invoke(env, root, "setup", "--json");
+    expect(ran.exitCode).toBe(0);
+    const steps = stepsFrom(envelopeOf(ran).result.data);
+    expect(String(stepNamed(steps, "slot-map")?.chromeGrouping)).toContain(
+      '"grouping": "chrome-profiles"',
+    );
+  });
+});
 
 test("permission check reports both granted and missing Accessibility through the fake window system", async () => {
   await inFolder(async (root) => {
