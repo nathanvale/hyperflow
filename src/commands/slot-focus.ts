@@ -20,6 +20,10 @@ import { openPress, planSlot } from "./plan-slot.ts";
 import { pressProblem, pressMessage, runFocusSteps } from "./focus-steps.ts";
 import type { FocusStepsOutcome } from "./focus-steps.ts";
 import type { FocusStep } from "../slot/rules.ts";
+import { recordPressUsage } from "../press/press-usage.ts";
+import { epochMillisecondsFrom } from "../press/rules.ts";
+import { millisecondsFrom } from "../window-system/rules.ts";
+import type { Clock } from "../window-system/rules.ts";
 
 const identity = "hyperflow.slot-focus" as const;
 
@@ -38,6 +42,8 @@ export function slotFocus(
   state: ReturnType<typeof stateAddon>,
   profileMemoryFolder: CycleMemoryPath,
   memoryFolder: CycleMemoryPath,
+  usageFolder: string,
+  clock: Clock,
   storageProblem?: StorageSettingOutcome,
 ) {
   return changing({
@@ -255,6 +261,7 @@ export function slotFocus(
         return context.result(
           ...storageSettingResult(identity, storageProblem),
         );
+      const startedRaw = Math.max(0, Math.round(clock()));
       const stopped = () => context.signal.aborted;
       const { record, onLegacy, found } = await openPress(
         folders,
@@ -262,17 +269,41 @@ export function slotFocus(
         context.diagnostics,
         identity,
       );
-      const answer: typeof context.result = (selected, facts) => {
-        record.result(selected.causeCode, facts.message);
-        return context.result(selected, facts);
+      let steps: readonly FocusStep[] = [];
+      const recordOutcome = async (
+        causeCode: string,
+        message: string,
+      ): Promise<void> => {
+        record.result(causeCode, message);
+        const startedAt = epochMillisecondsFrom(startedRaw);
+        const duration = millisecondsFrom(
+          Math.max(0, Math.round(clock() - startedRaw)),
+        );
+        if (startedAt.ok && duration.ok) {
+          await recordPressUsage({
+            folder: usageFolder,
+            startedAt: startedAt.value,
+            slot: input.slot,
+            steps,
+            durationMilliseconds: duration.value,
+            causeCode,
+            onFailure: (reason) =>
+              context.diagnostics.record(
+                "press.usage-failed",
+                { reason },
+                "warning",
+              ),
+          });
+        }
       };
-      if (!found.ok)
-        return answer(
+      if (!found.ok) {
+        await recordOutcome(found.causeCode, found.message);
+        return context.result(
           { commandIdentity: identity, causeCode: found.causeCode },
           { message: found.message, data: null, effects: nothingChanged },
         );
+      }
       let unreadable: string | undefined;
-      let steps: readonly FocusStep[] = [];
       let frontmostName = "";
       let done: FocusStepsOutcome = { observed: false, succeeded: false };
       const outcome = await state.transaction(
@@ -359,76 +390,79 @@ export function slotFocus(
             : outcome.kind === "unresolved-case"
               ? "DOMAIN_HYPERFLOW_SLOT_UNRESOLVED"
               : "DOMAIN_HYPERFLOW_SLOT_UNAVAILABLE";
-        return answer(
+        const message = `Slot ${input.slot} was not pressed: ${outcome.kind}.`;
+        await recordOutcome(causeCode, message);
+        return context.result(
           { commandIdentity: identity, causeCode },
-          {
-            message: `Slot ${input.slot} was not pressed: ${outcome.kind}.`,
-            data: null,
-            effects: nothingChanged,
-          },
+          { message, data: null, effects: nothingChanged },
         );
       }
-      if (unreadable !== undefined)
-        return answer(
+      if (unreadable !== undefined) {
+        await recordOutcome(
+          "DOMAIN_HYPERFLOW_FRONTMOST_UNREADABLE",
+          unreadable,
+        );
+        return context.result(
           {
             commandIdentity: identity,
             causeCode: "DOMAIN_HYPERFLOW_FRONTMOST_UNREADABLE",
           },
           { message: unreadable, data: null, effects: nothingChanged },
         );
-      if (outcome.proof.transactionState === "unchanged")
-        return answer(
+      }
+      if (outcome.proof.transactionState === "unchanged") {
+        const message = `Nothing was done for slot ${input.slot}.`;
+        await recordOutcome("DOMAIN_HYPERFLOW_SLOT_UNAVAILABLE", message);
+        return context.result(
           {
             commandIdentity: identity,
             causeCode: "DOMAIN_HYPERFLOW_SLOT_UNAVAILABLE",
           },
-          {
-            message: `Nothing was done for slot ${input.slot}.`,
-            data: null,
-            effects: nothingChanged,
-          },
+          { message, data: null, effects: nothingChanged },
         );
-      if (outcome.proof.transactionState === "partially-completed")
-        return answer(
+      }
+      if (outcome.proof.transactionState === "partially-completed") {
+        const message = `Slot ${input.slot} stopped before its step started.`;
+        await recordOutcome("DOMAIN_HYPERFLOW_SLOT_PARTIAL", message);
+        return context.result(
           {
             commandIdentity: identity,
             causeCode: "DOMAIN_HYPERFLOW_SLOT_PARTIAL",
           },
-          {
-            message: `Slot ${input.slot} stopped before its step started.`,
-            data: null,
-            transaction: outcome.proof,
-          },
+          { message, data: null, transaction: outcome.proof },
         );
-      if (outcome.proof.transactionState !== "completed")
-        return answer(
+      }
+      if (outcome.proof.transactionState !== "completed") {
+        const message = `Slot ${input.slot} is not confirmed.`;
+        await recordOutcome("DOMAIN_HYPERFLOW_SLOT_UNCONFIRMED", message);
+        return context.result(
           {
             commandIdentity: identity,
             causeCode: "DOMAIN_HYPERFLOW_SLOT_UNCONFIRMED",
           },
-          {
-            message: `Slot ${input.slot} is not confirmed.`,
-            data: null,
-            transaction: outcome.proof,
-          },
+          { message, data: null, transaction: outcome.proof },
         );
+      }
       if (!done.succeeded) {
         const failed = pressProblem(done, input.slot, frontmostName);
-        return answer(
+        await recordOutcome(failed.causeCode, failed.message);
+        return context.result(
           { commandIdentity: identity, causeCode: failed.causeCode },
           { message: failed.message, data: null, transaction: outcome.proof },
         );
       }
-      return answer(
+      const message = pressMessage(
+        input.slot,
+        done,
+        steps,
+        frontmostName,
+        found.map.processNames,
+      );
+      await recordOutcome(succeededCompleted, message);
+      return context.result(
         { commandIdentity: identity, causeCode: succeededCompleted },
         {
-          message: pressMessage(
-            input.slot,
-            done,
-            steps,
-            frontmostName,
-            found.map.processNames,
-          ),
+          message,
           data: { slot: input.slot, steps: steps.length },
           transaction: outcome.proof,
         },
