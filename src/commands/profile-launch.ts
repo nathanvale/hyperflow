@@ -21,7 +21,7 @@ import type { LegacyPathRecord } from "../storage/rules.ts";
 const launchWaitMilliseconds = 3_000;
 const launchPollMilliseconds = 250;
 
-export type ProfileLaunchOutcome =
+type ProfileLaunchOutcome =
   | { readonly ok: true; readonly line: string }
   | {
       readonly ok: false;

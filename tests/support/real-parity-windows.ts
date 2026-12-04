@@ -319,7 +319,7 @@ async function openOwnChromeWindow(
   return only.id;
 }
 
-export type RealParityWindows = ParityWindows & {
+type RealParityWindows = ParityWindows & {
   readonly cleanUp: () => Promise<void>;
 };
 

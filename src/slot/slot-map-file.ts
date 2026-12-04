@@ -10,7 +10,7 @@ export type SlotMapFolders = {
   readonly groupingProviders?: ReadonlyMap<string, string>;
 };
 
-export type SlotMapRead =
+type SlotMapRead =
   | { readonly ok: true; readonly map: SlotMap; readonly source: string }
   | { readonly ok: false; readonly source: string; readonly problem: string };
 

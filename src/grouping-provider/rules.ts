@@ -14,7 +14,7 @@ export type GroupingProviderSteps = {
   readonly openWindow: boolean;
 };
 
-export type GroupingWindow = {
+type GroupingWindow = {
   readonly id: string;
   readonly title: string;
   readonly minimised: boolean;
@@ -23,7 +23,7 @@ export type GroupingWindow = {
   readonly bounds?: string;
 };
 
-export type GroupingWindowsRead =
+type GroupingWindowsRead =
   | {
       readonly readable: true;
       readonly version: string | null;
@@ -47,7 +47,7 @@ export type GroupingStep =
       readonly failure: string;
     };
 
-export type GroupingShowing = {
+type GroupingShowing = {
   readonly running: boolean;
   readonly showing: number | null;
   readonly minimised: number | null;

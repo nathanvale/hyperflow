@@ -20,7 +20,7 @@ export type ParityWindows = {
   readonly labelOf: (text: string | null) => string | null;
 };
 
-export type ParityCase = {
+type ParityCase = {
   readonly name: string;
   readonly apps: readonly string[];
   readonly run: (desk: ParityWindows) => Promise<unknown>;

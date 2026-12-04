@@ -137,7 +137,7 @@ function run(argv) {
   return JSON.stringify({ purpose, done: true, after: argv[1] });
 }`;
 
-export type ChromeWindowsRead =
+type ChromeWindowsRead =
   | {
       readonly readable: true;
       readonly version: string | null;
@@ -162,7 +162,7 @@ export type ChromeStep =
       readonly failure: string;
     };
 
-export type ShowingWindows = {
+type ShowingWindows = {
   readonly running: boolean;
   readonly showing: number | null;
   readonly minimised: number | null;
