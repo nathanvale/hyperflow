@@ -9,23 +9,22 @@ type Activation = {
   readonly line: string;
 };
 
+function field(item: unknown, key: string): unknown {
+  return typeof item === "object" && item !== null && Object.hasOwn(item, key)
+    ? Reflect.get(item, key)
+    : undefined;
+}
+
 function activationsFrom(text: string): readonly Activation[] {
-  const parsed: unknown = JSON.parse(text);
-  const listed =
-    typeof parsed === "object" && parsed !== null && "activations" in parsed
-      ? parsed.activations
-      : undefined;
+  const listed = field(JSON.parse(text), "activations");
   if (!Array.isArray(listed))
     throw new Error(
       "tests/press-line-parity.json has no activations list. Repair: restore the file, then rerun bun test tests/press-line-parity.test.ts.",
     );
   return listed.map((item: unknown): Activation => {
-    const fields = new Map(
-      typeof item === "object" && item !== null ? Object.entries(item) : [],
-    );
-    const [name, app, line] = ["name", "app", "line"].map((key) =>
-      fields.get(key),
-    );
+    const name = field(item, "name");
+    const app = field(item, "app");
+    const line = field(item, "line");
     if (
       typeof name !== "string" ||
       typeof app !== "string" ||
