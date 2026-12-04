@@ -47,7 +47,7 @@ only_in 'NSAppleEventDescriptor|AEDeterminePermissionToAutomateTarget|AESendMess
 never '\bProcess(\(|\.run\()' "Starting a process"
 never '\bNSTask\b' "Starting a process"
 never 'posix_spawn' "Starting a process"
-never '(^|[^.A-Za-z0-9_])(system|popen)\(' "Starting a process" '\bcase +(system|popen)\('
+never '(^|[^.A-Za-z0-9_]|[A-Za-z0-9_]\.)(system|popen)\(' "Starting a process" '\bcase +(system|popen)\('
 never '\bexecv' "Starting a process"
 never '\bNSAppleScript\b' "An AppleScript"
 never 'repeats: *true|scheduledTimer|makeTimerSource' "A repeating timer"

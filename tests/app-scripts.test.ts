@@ -76,6 +76,8 @@ const plantedCalls = [
   ["NSTask", "let task = NSTask()"],
   ["system(", "_ = system(command)"],
   ["popen(", "_ = popen(command, mode)"],
+  ["Darwin.system(", "_ = Darwin.system(command)"],
+  ["Darwin.popen(", "_ = Darwin.popen(command, mode)"],
   ["execv", "_ = execv(path, arguments)"],
   ["NSAppleScript", "_ = NSAppleScript(source: text)"],
 ] as const;
@@ -121,6 +123,18 @@ describe("app/check-app-sources.sh", () => {
     const checked = await gate(copy);
     expect(checked.exitCode).toBe(1);
     expect(checked.output).toContain("Planted.swift");
+  });
+
+  test("passes an enum case written .system( or .popen(, which starts no process", async () => {
+    const copy = copyApp("enum-cases");
+    writeFileSync(
+      join(copy, "Sources", "HyperFlowApp", "Planted.swift"),
+      "enum Source { case system(Int)\n  case popen(Int) }\nlet first: Source = .system(1)\nlet second: [Source] = [.popen(2), .system(3)]\n",
+    );
+    expect(await gate(copy)).toEqual({
+      output: "Every guarded call is where it belongs.\n",
+      exitCode: 0,
+    });
   });
 
   test("fails when grep cannot read a source file", async () => {
