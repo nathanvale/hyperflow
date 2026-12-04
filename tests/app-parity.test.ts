@@ -9,8 +9,8 @@ import {
   watch,
   writeFileSync,
 } from "node:fs";
-import { createConnection } from "node:net";
 import { join } from "node:path";
+import { type Answer, askAppSocket } from "./support/app-socket.ts";
 import { textEdit } from "./support/parity-suite.ts";
 import { realParityWindows } from "./support/real-parity-windows.ts";
 import { testFolder } from "./support/test-folder.ts";
@@ -21,46 +21,15 @@ const appPath =
   join(import.meta.dir, "..", "app", "build", "HyperFlow.app");
 const slotScript = join(import.meta.dir, "..", "raycast", "hyperflow-slot.sh");
 const socketPathLimit = 103;
-const answerWaitMilliseconds = 1_000;
 const firstLaunchScanMilliseconds = 30_000;
 const tool = (name: string): string => Bun.which(name) ?? name;
 const developerIdLeaf = "certificate leaf[field.1.2.840.113635.100.6.1.13]";
 
 setDefaultTimeout(120_000);
 
-type Answer = Readonly<Record<string, unknown>>;
-
-function ask(socket: string, request: Answer): Promise<Answer> {
-  return new Promise((resolve, reject) => {
-    const connection = createConnection({ path: socket });
-    let text = "";
-    const timer = setTimeout(() => {
-      connection.destroy();
-      reject(new Error(`The app socket gave no answer within 1 s.`));
-    }, answerWaitMilliseconds);
-    connection.on("data", (chunk) => {
-      text += chunk.toString();
-    });
-    connection.on("error", (error) => {
-      clearTimeout(timer);
-      reject(error);
-    });
-    connection.on("close", () => {
-      clearTimeout(timer);
-      const parsed: unknown = JSON.parse(text);
-      resolve(
-        typeof parsed === "object" && parsed !== null
-          ? Object.fromEntries(Object.entries(parsed))
-          : {},
-      );
-    });
-    connection.end(`${JSON.stringify({ v: 1, ...request })}\n`);
-  });
-}
-
 function socketAppears(folder: string, socket: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    const watcher = watch(folder);
+    const watcher = watch(folder, { recursive: true });
     const timer = setTimeout(() => {
       watcher.close();
       reject(
@@ -115,7 +84,6 @@ function storageWithSlot(app: string): Storage {
     );
   const configFolder = join(configHome, "nathanvale", "hyperflow");
   mkdirSync(configFolder, { recursive: true, mode: 0o700 });
-  mkdirSync(stateFolder, { recursive: true, mode: 0o700 });
   writeFileSync(
     join(configFolder, "workspaces.json"),
     JSON.stringify({ workspaces: { "1": { apps: [app] } } }),
@@ -139,8 +107,8 @@ async function launch(storage: Storage): Promise<Answer> {
     appPath,
   ]);
   expect(opened.stderr).toBe("");
-  await socketAppears(storage.stateFolder, storage.socket);
-  return ask(storage.socket, { request: "hello" });
+  await socketAppears(storage.root, storage.socket);
+  return askAppSocket(storage.socket, { request: "hello" });
 }
 
 function scriptWithFallbackMark(storage: Storage): string {
@@ -171,7 +139,7 @@ describe.skipIf(!onTheMac)("HyperFlow.app on this Mac", () => {
       expect(statSync(storage.stateFolder).mode & 0o777).toBe(0o700);
       expect(statSync(storage.socket).mode & 0o777).toBe(0o600);
       expect(
-        await ask(storage.socket, { request: "accessibility" }),
+        await askAppSocket(storage.socket, { request: "accessibility" }),
       ).toMatchObject({ ok: true, accessibility: "granted", test: true });
       const requirement = await output([
         tool("codesign"),
