@@ -85,7 +85,9 @@ public struct AppSocketRequests {
         case .failed(let reason): return refusal("press-failed", reason: reason)
         }
       }
-      var answer: [String: Any] = ["ok": true, "line": entry.apps[0], "test": testMode]
+      var answer: [String: Any] = [
+        "ok": true, "line": "Slot \(slot): \(entry.apps[0])", "test": testMode,
+      ]
       if let windowNumber { answer["window"] = Int(windowNumber) }
       return answer
     }

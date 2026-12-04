@@ -83,7 +83,7 @@ struct SlotMapParityTests {
     let press = await pressSlotOne(root: root, home: root + "/h")
     if let picked = item.picked {
       #expect(press["ok"] as? Bool == true)
-      #expect(press["line"] as? String == picked)
+      #expect(press["line"] as? String == "Slot 1: \(picked)")
     } else {
       #expect(press["error"] as? String == "config-unusable")
     }
@@ -109,7 +109,7 @@ struct SlotMapParityTests {
         #expect(press["error"] as? String == "not-served")
       } else {
         #expect(press["ok"] as? Bool == true)
-        #expect(press["line"] as? String == apps.first)
+        #expect(press["line"] as? String == apps.first.map { "Slot 1: \($0)" })
       }
     }
   }

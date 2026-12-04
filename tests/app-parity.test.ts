@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { pressLine } from "../src/press/press-line.ts";
 import { type Answer, askAppSocket } from "./support/app-socket.ts";
 import { textEdit } from "./support/parity-suite.ts";
 import { realParityWindows } from "./support/real-parity-windows.ts";
@@ -160,7 +161,7 @@ describe.skipIf(!onTheMac)("HyperFlow.app on this Mac", () => {
           { ...process.env, HYPERFLOW_STATE_HOME: storage.root },
         );
         expect(press).toEqual({
-          stdout: `${textEdit}\n`,
+          stdout: `${pressLine("1", [{ kind: "activate", app: textEdit }], "Terminal", undefined, undefined, new Map())}\n`,
           stderr: "",
           exitCode: 0,
         });

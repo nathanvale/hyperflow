@@ -154,7 +154,7 @@ struct AppSocketTests {
     #expect(press["error"] as? String == "permission-missing")
   }
 
-  @Test("a one-app slot press lands and answers the app, never a title")
+  @Test("a one-app slot press lands and answers the CLI's press line, never a title")
   func oneAppPress() async throws {
     let root = try temporaryFolder()
     defer { try? FileManager.default.removeItem(atPath: root) }
@@ -165,7 +165,7 @@ struct AppSocketTests {
       windowSystem: QuietWindowSystem(), trusted: { true })
     let press = fields(await answers.answer(to: #"{"v":1,"request":"press","slot":"1"}"#))
     #expect(press["ok"] as? Bool == true)
-    #expect(press["line"] as? String == "TextEdit")
+    #expect(press["line"] as? String == "Slot 1: TextEdit")
     #expect(press["window"] as? Int == 7)
     let unknown = fields(await answers.answer(to: #"{"v":1,"request":"press","slot":"9"}"#))
     #expect(unknown["error"] as? String == "unknown-slot")
