@@ -2,6 +2,12 @@
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 code="$here/Sources $here/AppShell"
 refused=0
+for folder in $code; do
+  if [ ! -r "$folder" ] || [ -z "$(find "$folder" -name '*.swift' -print -quit)" ]; then
+    echo "No readable Swift sources in $folder, so the gate cannot check them." >&2
+    exit 2
+  fi
+done
 
 only_in() {
   hits=$(grep -rnE "$1" $code | grep -v "^$here/Sources/$2/")

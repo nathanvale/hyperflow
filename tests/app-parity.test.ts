@@ -80,8 +80,15 @@ function socketAppears(folder: string, socket: string): Promise<void> {
   });
 }
 
-async function output(command: readonly string[]) {
-  const child = Bun.spawn([...command], { stdout: "pipe", stderr: "pipe" });
+async function output(
+  command: readonly string[],
+  env: Readonly<Record<string, string | undefined>> = process.env,
+) {
+  const child = Bun.spawn([...command], {
+    env: { ...env },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
   const [stdout, stderr, exitCode] = await Promise.all([
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
@@ -180,10 +187,10 @@ describe.skipIf(!onTheMac)("HyperFlow.app on this Mac", () => {
       try {
         await desk.open(textEdit, "w1");
         await desk.switchAway();
-        const press = await output([
-          tool("sh"),
-          scriptWithFallbackMark(storage),
-        ]);
+        const press = await output(
+          [tool("sh"), scriptWithFallbackMark(storage)],
+          { ...process.env, HYPERFLOW_STATE_HOME: storage.root },
+        );
         expect(press).toEqual({
           stdout: `${textEdit}\n`,
           stderr: "",

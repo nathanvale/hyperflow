@@ -46,11 +46,15 @@ struct StorageFoldersTests {
       return
     }
     #expect(variable == "HYPERFLOW_STATE_HOME")
-    #expect(
-      storageFolders(environment: ["HOME": "/h", "HYPERFLOW_CONFIG_HOME": ""])
-        != .success(
-          StorageFolders(
-            config: "/nathanvale/hyperflow", state: "/h/.local/state/nathanvale/hyperflow")))
+    guard
+      case .failure(.invalidSetting(let empty, _)) = storageFolders(environment: [
+        "HOME": "/h", "HYPERFLOW_CONFIG_HOME": "",
+      ])
+    else {
+      Issue.record("an empty setting was not refused")
+      return
+    }
+    #expect(empty == "HYPERFLOW_CONFIG_HOME")
     #expect(storageFolders(environment: [:]) == .failure(.missingBase))
   }
 }

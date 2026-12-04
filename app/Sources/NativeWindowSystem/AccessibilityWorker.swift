@@ -3,8 +3,7 @@ import Foundation
 
 typealias WorkerJob = @Sendable (AXUIElement) -> Void
 
-// NSCondition guards every read and write of `jobs`, so the queue is safe to share.
-final class WorkerJobs: @unchecked Sendable {
+final class ConditionGuardedWorkerJobs: @unchecked Sendable {
   private let condition = NSCondition()
   private var jobs: [WorkerJob] = []
 
@@ -26,7 +25,7 @@ final class WorkerJobs: @unchecked Sendable {
 }
 
 final class AccessibilityWorker: Sendable {
-  private let jobs = WorkerJobs()
+  private let jobs = ConditionGuardedWorkerJobs()
 
   init(pid: pid_t) {
     let jobs = self.jobs

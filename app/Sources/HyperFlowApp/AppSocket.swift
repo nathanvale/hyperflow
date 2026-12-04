@@ -46,8 +46,8 @@ nonisolated public final class AppSocket: Sendable {
   public static func listen(in stateFolder: String) throws(AppSocketProblem) -> AppSocket {
     let path = stateFolder + "/" + appSocketName
     guard path.utf8.count <= appSocketPathLimit else { throw .pathTooLong(path: path) }
-    try makePrivateFolder(stateFolder)
     try removeDeadSocket(path)
+    try makePrivateFolder(stateFolder)
     let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
     guard descriptor >= 0 else { throw .system(call: "socket", code: errno) }
     var address = socketAddress(path)
