@@ -158,7 +158,11 @@ describe.skipIf(!onTheMac)("HyperFlow.app on this Mac", () => {
         await desk.switchAway();
         const press = await output(
           [tool("sh"), scriptWithFallbackMark(storage)],
-          { ...process.env, HYPERFLOW_STATE_HOME: storage.root },
+          {
+            ...process.env,
+            HYPERFLOW_CONFIG_HOME: storage.configHome,
+            HYPERFLOW_STATE_HOME: storage.root,
+          },
         );
         expect(press).toEqual({
           stdout: `${pressLine("1", [{ kind: "activate", app: textEdit }], "Terminal", undefined, undefined, new Map())}\n`,
