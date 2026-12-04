@@ -6,14 +6,14 @@ import {
 } from "./fake-window-system.ts";
 import type { FakeWorld } from "./fake-window-system.ts";
 
-export type WindowSeen = {
+type WindowSeen = {
   readonly id: string;
   readonly profile: string | null;
   readonly minimised: boolean;
   readonly fullScreen: boolean;
 };
 
-export type DeskSeen = {
+type DeskSeen = {
   readonly running: boolean;
   readonly hidden: boolean;
   readonly chromeFront: boolean;
@@ -62,7 +62,7 @@ const showing = (
       (learnable === undefined || learnable.has(window.id)),
   );
 
-export type PressRule =
+type PressRule =
   | "PressAlwaysLandsOnAWindow"
   | "LeavesAProfileOnlyAfterVisitingAllItsWindows"
   | "AOneWindowProfileMovesOn"

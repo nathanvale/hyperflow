@@ -14,7 +14,7 @@ import type {
   ProgramOutcome,
 } from "../../src/window-system/rules.ts";
 
-export type Bounds = readonly [number, number, number, number];
+type Bounds = readonly [number, number, number, number];
 export type FakeWindow = {
   readonly id: string;
   tab: string;
@@ -24,7 +24,7 @@ export type FakeWindow = {
   space: number;
   bounds: Bounds;
 };
-export type ReopenHabit = "new-window" | "open-panel";
+type ReopenHabit = "new-window" | "open-panel";
 export type FakeApp = {
   running: boolean;
   hidden: boolean;
@@ -52,14 +52,14 @@ export type FakeWindowSpec = {
   readonly subrole?: string;
   readonly bounds?: Bounds;
 };
-export type FakeAppSpec = {
+type FakeAppSpec = {
   readonly running?: boolean;
   readonly hidden?: boolean;
   readonly windows?: readonly FakeWindowSpec[];
   readonly reopen?: ReopenHabit;
   readonly launchProfile?: string | null;
 };
-export type FakeWorldSpec = {
+type FakeWorldSpec = {
   readonly front?: string;
   readonly space?: number;
   readonly modifiers?: readonly string[];
@@ -209,7 +209,7 @@ export function okProgramOutcome(
   };
 }
 
-export type FakeProgramOps = {
+type FakeProgramOps = {
   readonly openApp: (app: string) => void;
   readonly frontmost: () => FrontmostApp;
   readonly chromeRunning: () => boolean;

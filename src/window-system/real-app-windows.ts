@@ -52,7 +52,7 @@ export type AccessibilityPermission =
   | { readonly granted: true }
   | { readonly granted: false; readonly reason: string };
 
-export type RealAppWindows = {
+type RealAppWindows = {
   readonly frontmostProcess: () => Promise<FrontmostApp>;
   readonly snapshot: (
     options: PressSnapshotInput,

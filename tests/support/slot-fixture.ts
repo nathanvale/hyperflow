@@ -130,12 +130,12 @@ printf 'osascript %s\\n' "$(printf '%s' "$*" | tr '\\n' ' ')" >> '${logFile}'
 `;
 }
 
-export type FakeProgramOptions = Omit<
+type FakeProgramOptions = Omit<
   WorldOptions,
   "slots" | "config" | "timeoutMilliseconds"
 >;
 
-export type FakePrograms = {
+type FakePrograms = {
   readonly bin: string;
   readonly osascript: string;
   readonly open: string;

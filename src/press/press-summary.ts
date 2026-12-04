@@ -1,4 +1,4 @@
-export type ProgramSummary = {
+type ProgramSummary = {
   readonly program: string | null;
   readonly exitCode: number | null;
   readonly timedOut: boolean;

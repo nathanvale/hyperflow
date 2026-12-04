@@ -8,7 +8,7 @@ import { fakeWindowSystem } from "./fake-window-system.ts";
 import type { FakeWorld } from "./fake-window-system.ts";
 import { homeSlotMap } from "./slot-fixture.ts";
 
-export type FakePressResult = {
+type FakePressResult = {
   readonly exitCode: number;
   readonly causeCode: string;
   readonly message: string;
