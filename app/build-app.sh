@@ -2,6 +2,10 @@
 set -eu
 set -o pipefail
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ -n "${HYPERFLOW_SIGNING_IDENTITY+set}" ] && [ -z "$HYPERFLOW_SIGNING_IDENTITY" ]; then
+  echo "HYPERFLOW_SIGNING_IDENTITY is empty. Repair: set it to a signing identity, or unset it to sign ad hoc." >&2
+  exit 2
+fi
 identity=${HYPERFLOW_SIGNING_IDENTITY:--}
 built="$here/build/derived/Build/Products/Release/HyperFlow.app"
 app="$here/build/HyperFlow.app"
