@@ -116,11 +116,11 @@ _Avoid_: account adapter, profile plugin
 The window system that runs `osascript` and `open` on a Mac. It is a kind of window system.
 
 **HyperFlow app**:
-The signed Mac app in `/Applications` that holds the Accessibility and Chrome Automation permissions and runs each press itself with the Swift press rules. It needs no Bun and no CLI. It is part of HyperFlow, and it starts at login with no Dock icon. Lives in `app/`.
+The signed Mac app in `/Applications` that holds the Accessibility permission and runs a press itself with the Swift press rules. It needs no Bun and no CLI. In T01 it serves only the activation of a running one-app slot; a grouped slot, a Google Chrome slot or any other press answers `not-served`, and the Raycast script then runs the CLI. It is part of HyperFlow. Planned: the Chrome Automation permission (T09), and starting at login with no Dock icon (T10). Lives in `app/`.
 _Avoid_: daemon, Swift app
 
 **Native window system**:
-The window system inside the HyperFlow app, reading and moving windows through Accessibility, and Chrome through Apple Events, instead of `osascript`. It is a kind of window system. See also real window system. Lives in `app/Sources/NativeWindowSystem/`.
+The window system inside the HyperFlow app, reading and moving windows through Accessibility instead of `osascript`. Planned: Chrome through Apple Events (T09). It is a kind of window system. See also real window system. Lives in `app/Sources/NativeWindowSystem/`.
 _Avoid_: Swift adapter, native adapter, bridge
 
 **Accessibility worker**:
@@ -194,4 +194,4 @@ The small, valid `workspaces.json` written by `hyperflow setup` when no slot map
 The macOS Privacy & Security permission that allows HyperFlow's launcher to read and control other apps' windows, checked read-only through the window system port (`AXIsProcessTrusted`).
 
 **Raycast scripts**:
-The folder of thin shell wrappers (`raycast/`) that Raycast binds to hotkeys. A script sends its press request to the app socket with `nc -U -w 1`, and runs `bin/hyperflow slot focus <slot>` when the socket is missing, silent or answers an error.
+The folder of thin shell wrappers (`raycast/`) that Raycast binds to hotkeys. The slot script (`raycast/hyperflow-slot.sh`) sends its press request to the app socket with `nc -U -w 1`, and runs `bin/hyperflow slot focus <slot>` when the socket is missing, silent or answers an error. The Chrome script (`raycast/hyperflow-chrome.sh`) calls the CLI directly.
