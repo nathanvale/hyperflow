@@ -71,7 +71,7 @@ export type StorageSettingOutcome = {
   readonly reason: string;
 };
 
-export type StoragePathsResult =
+type StoragePathsResult =
   | { readonly ok: true; readonly paths: StoragePaths }
   | {
       readonly ok: false;

@@ -11,7 +11,7 @@ import type { WindowSystem } from "../window-system/window-system.ts";
 
 const chromeApp = "Google Chrome";
 
-export type SlotFound =
+type SlotFound =
   | {
       readonly ok: true;
       readonly slot: Slot;
@@ -60,7 +60,7 @@ export async function openPress(
   return { record, onLegacy, found: await readSlot(folders, id, onLegacy) };
 }
 
-export type SlotPlan =
+type SlotPlan =
   | {
       readonly ok: true;
       readonly slot: Slot;

@@ -9,14 +9,14 @@ import {
 } from "./fake-window-system.ts";
 import type { FakeWorld } from "./fake-window-system.ts";
 
-export type FakeGroupingProviderCalls = {
+type FakeGroupingProviderCalls = {
   listGroups: number;
   windowGroup: string[];
   raiseWindow: string[];
   openWindow: string[];
 };
 
-export type FakeMailProviderSpec = {
+type FakeMailProviderSpec = {
   readonly groups?: readonly string[];
   readonly supports?: Partial<GroupingProviderSteps>;
 };

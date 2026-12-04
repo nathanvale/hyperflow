@@ -27,7 +27,7 @@ import type { CycleMemoryPath } from "../shared/cycle-memory.ts";
 import type { PressRecord } from "../shared/press-record.ts";
 import type { LegacyPathRecord } from "../storage/rules.ts";
 
-export type ProfileCycleOutcome =
+type ProfileCycleOutcome =
   | {
       readonly ok: true;
       readonly line: string;
@@ -416,7 +416,7 @@ function pickReturnWindow(
   return matched !== undefined && isOtherSpace(matched) ? matched : first;
 }
 
-export type LastWindowOutcome =
+type LastWindowOutcome =
   | {
       readonly raised: true;
       readonly front: FrontmostAfterPress | undefined;

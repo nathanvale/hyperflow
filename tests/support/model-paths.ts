@@ -26,12 +26,12 @@ export type ModelState = {
   readonly unseenMove?: boolean;
 };
 
-export type ModelStep = {
+type ModelStep = {
   readonly action: string;
   readonly after: ModelState;
 };
 
-export type DivergenceGroup =
+type DivergenceGroup =
   | "last profile counts windows you open"
   | "front window lost to a close or minimise"
   | "Chrome reopens in its own last profile"
@@ -106,12 +106,12 @@ function link(replay: Replay, model: string, fake: string) {
   replay.modelOf.set(fake, model);
 }
 
-export type PressHistory = {
+type PressHistory = {
   readonly pressProfile: string;
   readonly focusLost: boolean;
 };
 
-export type PressFound =
+type PressFound =
   | { readonly kind: "failed" }
   | { readonly kind: "window count" }
   | {

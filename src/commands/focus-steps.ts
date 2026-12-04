@@ -65,7 +65,7 @@ async function windowAfterReopen(windows: WindowSystem): Promise<{
   }
 }
 
-export type ProfileCycleFolder = {
+type ProfileCycleFolder = {
   readonly folder: CycleMemoryPath;
   readonly slot: string;
   readonly apps: readonly string[];

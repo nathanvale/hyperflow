@@ -82,7 +82,7 @@ function windowAt(world: FakeWorld, at: number) {
   return windows[at % Math.max(windows.length, 1)];
 }
 
-export type TwoFullScreenWindows = "allowed" | "left out";
+type TwoFullScreenWindows = "allowed" | "left out";
 
 function hasFullScreenWindow(world: FakeWorld): boolean {
   return appOf(world, chrome).windows.some(isFullScreen);

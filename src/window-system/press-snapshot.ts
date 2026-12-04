@@ -3,7 +3,7 @@ import { chromeWindowsFromResult } from "./chrome-controller.ts";
 import { windowNumberFrom } from "./rules.ts";
 import type { ReadResult, WindowNumber } from "./rules.ts";
 
-export type FrontmostSnapshot = {
+type FrontmostSnapshot = {
   readonly name: string;
   readonly window: string | null;
   readonly windowSubrole: string | null;
@@ -21,7 +21,7 @@ export type ChromeWindowsSnapshot = {
   readonly minimised: number;
 };
 
-export type ChromeSnapshot =
+type ChromeSnapshot =
   | { readonly state: "omitted" }
   | { readonly state: "not-running" }
   | ChromeWindowsSnapshot;

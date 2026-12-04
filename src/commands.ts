@@ -23,7 +23,7 @@ import type { PressWindowSystem } from "./window-system/window-system.ts";
 
 const defaultRaycastScripts = resolve(import.meta.dir, "../raycast");
 
-export type HyperflowFolders = {
+type HyperflowFolders = {
   readonly configHome: string;
   readonly stateHome: string;
   readonly home: string | undefined;
