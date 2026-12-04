@@ -63,7 +63,7 @@ public struct AppSocketRequests {
   private func press(_ slot: String) async -> [String: Any] {
     guard accessibility() == .granted else { return refusal("permission-missing") }
     let entry: SlotEntry
-    switch lookUpSlot(slot, configFolder: folders.config) {
+    switch lookUpSlot(slot, folders: folders) {
     case .found(let found): entry = found
     case .unknownSlot: return refusal("unknown-slot")
     case .configUnusable(let reason): return refusal("config-unusable", reason: reason)

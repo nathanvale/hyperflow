@@ -17,6 +17,11 @@ func temporaryFolder() throws -> String {
   return folder
 }
 
+func testFolders(config: String, state: String) -> StorageFolders {
+  StorageFolders(
+    config: config, legacyConfig: config + "/legacy", state: state, workProfileSelector: nil)
+}
+
 func mode(of path: String) -> mode_t {
   var info = stat()
   #expect(unsafe lstat(path, &info) == 0)
@@ -82,7 +87,7 @@ struct AppSocketTests {
     let socket = try AppSocket.listen(in: state)
     #expect(mode(of: state) == 0o700)
     #expect(mode(of: socket.path) == 0o600)
-    let folders = StorageFolders(config: root + "/config", state: state)
+    let folders = testFolders(config: root + "/config", state: state)
     serve(
       socket,
       answers: AppSocketRequests(
@@ -100,7 +105,7 @@ struct AppSocketTests {
     let root = try temporaryFolder()
     defer { try? FileManager.default.removeItem(atPath: root) }
     let answers = AppSocketRequests(
-      folders: StorageFolders(config: root, state: root), testMode: false,
+      folders: testFolders(config: root, state: root), testMode: false,
       windowSystem: QuietWindowSystem(), trusted: { true })
     let answer = fields(await answers.answer(to: #"{"v":2,"request":"hello"}"#))
     #expect(answer["error"] as? String == "version")
@@ -140,7 +145,7 @@ struct AppSocketTests {
     let root = try temporaryFolder()
     defer { try? FileManager.default.removeItem(atPath: root) }
     let answers = AppSocketRequests(
-      folders: StorageFolders(config: root, state: root), testMode: true,
+      folders: testFolders(config: root, state: root), testMode: true,
       windowSystem: QuietWindowSystem(), trusted: { false })
     let state = fields(await answers.answer(to: #"{"v":1,"request":"accessibility"}"#))
     #expect(state["accessibility"] as? String == "denied")
@@ -156,7 +161,7 @@ struct AppSocketTests {
     try #"{"workspaces":{"1":{"apps":["TextEdit"]}}}"#.write(
       toFile: root + "/workspaces.json", atomically: true, encoding: .utf8)
     let answers = AppSocketRequests(
-      folders: StorageFolders(config: root, state: root), testMode: false,
+      folders: testFolders(config: root, state: root), testMode: false,
       windowSystem: QuietWindowSystem(), trusted: { true })
     let press = fields(await answers.answer(to: #"{"v":1,"request":"press","slot":"1"}"#))
     #expect(press["ok"] as? Bool == true)
@@ -169,7 +174,7 @@ struct AppSocketTests {
   @Test("snapshot and perform are not served", arguments: ["snapshot", "perform", "anything"])
   func notServed(request: String) async throws {
     let answers = AppSocketRequests(
-      folders: StorageFolders(config: "/nowhere", state: "/nowhere"), testMode: false,
+      folders: testFolders(config: "/nowhere", state: "/nowhere"), testMode: false,
       windowSystem: QuietWindowSystem(), trusted: { true })
     let answer = fields(await answers.answer(to: #"{"v":1,"request":"\#(request)"}"#))
     #expect(answer["error"] as? String == "not-served")

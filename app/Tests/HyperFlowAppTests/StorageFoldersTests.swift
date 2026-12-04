@@ -30,9 +30,24 @@ struct StorageFoldersTests {
       ),
     ])
   func resolves(environment: [String: String], config: String, state: String) {
+    let found = storageFolders(environment: environment).map { [$0.config, $0.state] }
+    #expect(found == .success([config, state]))
+  }
+
+  @Test("the app finds the legacy config folder and the work profile selector as the CLI does")
+  func legacyAndSelector() {
     #expect(
-      storageFolders(environment: environment)
-        == .success(StorageFolders(config: config, state: state)))
+      storageFolders(environment: ["HOME": "/Users/n/", "XDG_CONFIG_HOME": "/x/c"])
+        == .success(
+          StorageFolders(
+            config: "/x/c/nathanvale/hyperflow", legacyConfig: "/x/c/hyperflow",
+            state: "/Users/n/.local/state/nathanvale/hyperflow",
+            workProfileSelector: "/Users/n/.dotfiles_state/work-profile")))
+    let homeless = storageFolders(environment: [
+      "HYPERFLOW_CONFIG_HOME": "/h/c", "HYPERFLOW_STATE_HOME": "/h/s", "HOME": "relative",
+    ])
+    #expect(homeless.map(\.workProfileSelector) == .success(nil))
+    #expect(homeless.map(\.legacyConfig) == .success("/h/c/hyperflow"))
   }
 
   @Test("a relative or empty storage setting is refused, and no HOME is a missing base")
@@ -56,5 +71,19 @@ struct StorageFoldersTests {
     }
     #expect(empty == "HYPERFLOW_CONFIG_HOME")
     #expect(storageFolders(environment: [:]) == .failure(.missingBase))
+  }
+
+  @Test(
+    "an invalid storage setting is reported before a missing base",
+    arguments: [
+      ["HYPERFLOW_STATE_HOME": "relative"], ["HYPERFLOW_STATE_HOME": ""],
+      ["HYPERFLOW_CONFIG_HOME": "relative"],
+      ["HYPERFLOW_CONFIG_HOME": "/c", "HYPERFLOW_STATE_HOME": ""],
+    ])
+  func invalidBeforeMissing(environment: [String: String]) {
+    guard case .failure(.invalidSetting) = storageFolders(environment: environment) else {
+      Issue.record("\(environment) was not refused as an invalid setting")
+      return
+    }
   }
 }

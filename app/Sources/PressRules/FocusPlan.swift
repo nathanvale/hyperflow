@@ -28,6 +28,9 @@ public func planFocus(_ reading: SlotReading) -> FocusPlan {
   if reading.grouping != nil {
     return .notServed(reason: "grouping providers are not served by the app yet")
   }
+  if app == "Google Chrome" {
+    return .notServed(reason: "Google Chrome presses are not served by the app yet")
+  }
   if app == "Finder" {
     return .notServed(reason: "Finder restores are not served by the app yet")
   }
