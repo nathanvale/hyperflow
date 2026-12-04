@@ -10,16 +10,21 @@ import { join } from "node:path";
 import { testFolder } from "./support/test-folder.ts";
 
 const slotScript = join(import.meta.dir, "..", "raycast", "hyperflow-slot.sh");
-const appAnswer = '{"line":"TextEdit","ok":true,"v":1}\n';
+const servedLine = (app: string): string =>
+  `${JSON.stringify({ line: `Slot 1: ${app}`, ok: true, v: 1 })}\n`;
 
 type Place = {
   readonly root: string;
   readonly script: string;
   readonly connections: () => number;
+  readonly answerWith: (answer: string) => void;
   readonly stop: () => void;
 };
 
-function serveAppSocket(path: string): {
+function serveAppSocket(
+  path: string,
+  answer: () => string,
+): {
   readonly connections: () => number;
   readonly stop: () => void;
 } {
@@ -29,7 +34,7 @@ function serveAppSocket(path: string): {
     socket: {
       data(socket) {
         seen += 1;
-        socket.end(appAnswer);
+        socket.end(answer());
       },
     },
   });
@@ -49,15 +54,19 @@ function placeScript(): Place {
     join(root, ".local", "state", "nathanvale", "hyperflow"),
     join(root, "rel", "nathanvale", "hyperflow"),
   ];
+  let answer = servedLine("TextEdit");
   const served = sockets.map((folder) => {
     mkdirSync(folder, { recursive: true, mode: 0o700 });
-    return serveAppSocket(join(folder, "app.socket"));
+    return serveAppSocket(join(folder, "app.socket"), () => answer);
   });
   return {
     root,
     script,
     connections: () =>
       served.reduce((total, socket) => total + socket.connections(), 0),
+    answerWith: (next) => {
+      answer = next;
+    },
     stop: () => {
       for (const socket of served) socket.stop();
     },
@@ -106,12 +115,51 @@ describe("the slot Raycast script", () => {
     async (_name, settings) => {
       const before = place.connections();
       expect(await press(place, settings)).toEqual({
-        stdout: "TextEdit\n",
+        stdout: "Slot 1: TextEdit\n",
         exitCode: 0,
       });
       expect(place.connections()).toBe(before + 1);
     },
   );
+
+  test.each([
+    ["a double quote", 'Say "Hi"'],
+    ["a backslash", "Back\\slash"],
+    ["a non-ASCII letter", "Caf\u00e9"],
+  ] as const)(
+    "prints the app's press line decoded when the app name holds %s",
+    async (_name, app) => {
+      place.answerWith(servedLine(app));
+      try {
+        expect(await press(place, {})).toEqual({
+          stdout: `Slot 1: ${app}\n`,
+          exitCode: 0,
+        });
+      } finally {
+        place.answerWith(servedLine("TextEdit"));
+      }
+    },
+  );
+
+  test.each([
+    ["an ok answer with no line", '{"ok":true,"v":1}\n'],
+    ["an ok answer whose line is not text", '{"line":7,"ok":true,"v":1}\n'],
+    [
+      "an answer naming ok only inside the line",
+      '{"line":"\\"ok\\":true","ok":false,"v":1}\n',
+    ],
+    ["an answer that is not JSON", '"ok":true "line":"TextEdit"\n'],
+  ] as const)("runs the CLI after %s", async (_name, answer) => {
+    place.answerWith(answer);
+    try {
+      expect(await press(place, {})).toEqual({
+        stdout: "cli slot focus 1\n",
+        exitCode: 3,
+      });
+    } finally {
+      place.answerWith(servedLine("TextEdit"));
+    }
+  });
 
   test.each([
     ["HYPERFLOW_STATE_HOME", ""],

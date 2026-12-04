@@ -28,11 +28,11 @@ socket=$state/nathanvale/hyperflow/app.socket
 if [ -S "$socket" ]; then
   answer=$(printf '{"v":1,"request":"press","slot":"%s"}\n' "$slot" |
     /usr/bin/nc -U -w 1 "$socket" 2>/dev/null)
-  case $answer in
-    *'"ok":true'*)
-      printf '%s\n' "$answer" | /usr/bin/sed -n 's/.*"line":"\([^"]*\)".*/\1/p'
-      exit 0
-      ;;
-  esac
+  ok=$(printf '%s\n' "$answer" | /usr/bin/plutil -extract ok raw -expect bool -o - - 2>/dev/null)
+  if [ "$ok" = true ] &&
+    line=$(printf '%s\n' "$answer" | /usr/bin/plutil -extract line raw -expect string -o - - 2>/dev/null); then
+    printf '%s\n' "$line"
+    exit 0
+  fi
 fi
 exec "$cli" slot focus "$slot"
