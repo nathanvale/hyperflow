@@ -128,7 +128,7 @@ The one thread the HyperFlow app keeps for each running app with the regular act
 _Avoid_: AX thread, observer thread
 
 **App socket**:
-The private local connection into the HyperFlow app, `app.socket` in HyperFlow's state folder (folder `0700`, socket `0600`): one request line and one answer line, open only to Nathan's own user. It answers press requests and `accessibility` always, `perform` only in app test mode, and never a window's title. It is part of the HyperFlow app. Scope: the socket file only; "port" never names it.
+The private local connection into the HyperFlow app, `app.socket` in HyperFlow's state folder (folder `0700`, socket `0600`): one request line and one answer line, open only to Nathan's own user. It answers `hello`, press requests and `accessibility` always, and never a window's title. It does not serve `perform` yet; T07 brings `perform` in app test mode only. It is part of the HyperFlow app. Scope: the socket file only; "port" never names it.
 _Avoid_: IPC channel, pipe
 
 **Press request**:
@@ -136,7 +136,7 @@ The one line a Raycast script command or the CLI sends over the app socket to as
 _Avoid_: press command
 
 **App test mode**:
-The HyperFlow app launched with `HYPERFLOW_APP_TEST=1`, which also serves `perform` on the app socket so the parity suite can check focus steps one by one. The `accessibility` answer and each press usage line name it.
+The HyperFlow app launched with `HYPERFLOW_APP_TEST=1`, which the `accessibility` answer names. T07 adds `perform` on the app socket in this mode, so the parity suite can check focus steps one by one, and press usage lines that name the mode; the app writes no press usage line yet.
 _Avoid_: debug mode
 
 **Fake window system**:
