@@ -7,7 +7,7 @@
   "devEngines": {
     "packageManager": {
       "name": "bun",
-      "version": "1.4.4",
+      "version": "1.4.5",
       "onFail": "error"
     }
   },
@@ -52,7 +52,7 @@
     "@changesets/cli": "3.0.3",
     "@changesets/read": "1.0.1",
     "@eslint/js": "10.0.1",
-    "@types/bun": "1.4.4",
+    "@types/bun": "1.4.5",
     "agent-gates": "github:nathanvale/agent-gates#fa0db27320a8f77f2c71d7d558f489fae22f327f",
     "@typescript/native": "npm:typescript@7.1.0-beta",
     "eslint": "10.15.0",
