@@ -2,6 +2,11 @@ import ApplicationServices
 import Foundation
 
 typealias WorkerJob = @Sendable (AXUIElement) -> Void
+typealias MessagingTimeoutSetting = @Sendable (AXUIElement, Float) -> Void
+
+let setMessagingTimeout: MessagingTimeoutSetting = { element, seconds in
+  _ = AXUIElementSetMessagingTimeout(element, seconds)
+}
 
 final class ConditionGuardedWorkerJobs: @unchecked Sendable {
   private let condition = NSCondition()
@@ -27,10 +32,14 @@ final class ConditionGuardedWorkerJobs: @unchecked Sendable {
 final class AccessibilityWorker: Sendable {
   private let jobs = ConditionGuardedWorkerJobs()
 
-  init(pid: pid_t) {
+  init(
+    pid: pid_t, messagingTimeout: Float,
+    boundMessaging: @escaping MessagingTimeoutSetting = setMessagingTimeout
+  ) {
     let jobs = self.jobs
     let thread = Thread {
       let element = AXUIElementCreateApplication(pid)
+      boundMessaging(element, messagingTimeout)
       while true {
         jobs.next()(element)
       }

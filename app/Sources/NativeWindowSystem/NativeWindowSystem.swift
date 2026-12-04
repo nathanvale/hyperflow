@@ -6,8 +6,10 @@ import WindowNumber
 
 public final class NativeWindowSystem: WindowSystem {
   private let workers = Mutex<[pid_t: AccessibilityWorker]>([:])
+  private let messagingTimeout: Float
 
   public init(messagingTimeout: Float = 0.25) {
+    self.messagingTimeout = messagingTimeout
     AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), messagingTimeout)
   }
 
@@ -38,7 +40,7 @@ public final class NativeWindowSystem: WindowSystem {
   private func worker(for pid: pid_t) -> AccessibilityWorker {
     workers.withLock { known in
       if let worker = known[pid] { return worker }
-      let worker = AccessibilityWorker(pid: pid)
+      let worker = AccessibilityWorker(pid: pid, messagingTimeout: messagingTimeout)
       known[pid] = worker
       return worker
     }
