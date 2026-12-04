@@ -6,8 +6,19 @@
 
 slot=1
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd) || exit 1
-state=${HYPERFLOW_STATE_HOME:-}
-if [ -z "$state" ]; then
+cli="$root/bin/hyperflow"
+if [ -n "${HYPERFLOW_CONFIG_HOME+set}" ]; then
+  case $HYPERFLOW_CONFIG_HOME in
+    /*) ;;
+    *) exec "$cli" slot focus "$slot" ;;
+  esac
+fi
+if [ -n "${HYPERFLOW_STATE_HOME+set}" ]; then
+  case $HYPERFLOW_STATE_HOME in
+    /*) state=$HYPERFLOW_STATE_HOME ;;
+    *) exec "$cli" slot focus "$slot" ;;
+  esac
+else
   case ${XDG_STATE_HOME:-} in
     /*) state=$XDG_STATE_HOME ;;
     *) state=$HOME/.local/state ;;
@@ -24,4 +35,4 @@ if [ -S "$socket" ]; then
       ;;
   esac
 fi
-exec "$root/bin/hyperflow" slot focus "$slot"
+exec "$cli" slot focus "$slot"
