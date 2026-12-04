@@ -71,6 +71,11 @@
       "approved": "nathanvale/hyperflow#20"
     },
     {
+      "word": "mise",
+      "reason": "The Mise tool's fixed file names (mise.toml, mise.lock) that pin XcodeGen and xcbeautify (D4), not a HyperFlow concept.",
+      "approved": "nathanvale/hyperflow#20"
+    },
+    {
       "word": "no",
       "reason": "The kernel's empty input declaration, noInput.",
       "approved": "nathanvale/hyperflow#1"
