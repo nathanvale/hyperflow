@@ -1,0 +1,5 @@
+module WindowNumber {
+  header "WindowNumber.h"
+  link framework "ApplicationServices"
+  export *
+}

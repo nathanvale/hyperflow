@@ -26,6 +26,11 @@
       "approved": "nathanvale/hyperflow#1"
     },
     {
+      "word": "format",
+      "reason": "The Swift toolchain's fixed .swift-format file name.",
+      "approved": "nathanvale/hyperflow#20"
+    },
+    {
       "word": "found",
       "reason": "A slot that was found in the slot map.",
       "approved": "nathanvale/hyperflow#1"
@@ -41,14 +46,29 @@
       "approved": "nathanvale/hyperflow#1"
     },
     {
+      "word": "info",
+      "reason": "macOS's fixed Info.plist file name.",
+      "approved": "nathanvale/hyperflow#20"
+    },
+    {
       "word": "input",
       "reason": "The kernel's command input declaration.",
       "approved": "nathanvale/hyperflow#1"
     },
     {
+      "word": "item",
+      "reason": "Apple's login item (SMAppService), not a HyperFlow concept.",
+      "approved": "nathanvale/hyperflow#20"
+    },
+    {
       "word": "list",
       "reason": "The slot list command verb.",
       "approved": "nathanvale/hyperflow#1"
+    },
+    {
+      "word": "login",
+      "reason": "Apple's login item (SMAppService), not a HyperFlow concept.",
+      "approved": "nathanvale/hyperflow#20"
     },
     {
       "word": "no",
@@ -76,6 +96,11 @@
       "approved": "nathanvale/hyperflow#1"
     },
     {
+      "word": "project",
+      "reason": "XcodeGen's project.yml, which generates the Xcode project (D4).",
+      "approved": "nathanvale/hyperflow#20"
+    },
+    {
       "word": "read",
       "reason": "Ordinary English: reading the slot map file.",
       "approved": "nathanvale/hyperflow#1"
@@ -86,6 +111,11 @@
       "approved": "nathanvale/hyperflow#1"
     },
     {
+      "word": "shell",
+      "reason": "AppShell, the tiny launcher target that holds Info.plist.",
+      "approved": "nathanvale/hyperflow#20"
+    },
+    {
       "word": "station",
       "reason": "The kernel's word for a declared result.",
       "approved": "nathanvale/hyperflow#1"
@@ -94,6 +124,11 @@
       "word": "succeeded",
       "reason": "The kernel's success cause constant.",
       "approved": "nathanvale/hyperflow#1"
+    },
+    {
+      "word": "swift",
+      "reason": "The Swift toolchain's fixed names: .swift-format and the swift check script.",
+      "approved": "nathanvale/hyperflow#20"
     },
     {
       "word": "unchanged",

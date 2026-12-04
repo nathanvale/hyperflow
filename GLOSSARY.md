@@ -105,7 +105,7 @@ _Avoid_: toast, banner
 ### Roles in the code
 
 **Window system**:
-Everything HyperFlow asks of macOS during a press: read the frontmost app, carry out a focus step, and read, raise, restore or open Chrome windows. Every press talks to the machine through it and nothing else.
+Everything HyperFlow asks of macOS during a press: read the frontmost app, carry out a focus step, and read, raise, restore or open Chrome windows. Every press talks to the machine through it and nothing else. Its kinds are the real, fake and native window systems; the Swift press rules have a window system port of their own, which the native window system serves.
 _Avoid_: window manager, app controller
 
 **Grouping provider**:
@@ -114,6 +114,30 @@ _Avoid_: account adapter, profile plugin
 
 **Real window system**:
 The window system that runs `osascript` and `open` on a Mac. It is a kind of window system.
+
+**HyperFlow app**:
+The signed Mac app in `/Applications` that holds the Accessibility and Chrome Automation permissions and runs each press itself with the Swift press rules. It needs no Bun and no CLI. It is part of HyperFlow, and it starts at login with no Dock icon. Lives in `app/`.
+_Avoid_: daemon, Swift app
+
+**Native window system**:
+The window system inside the HyperFlow app, reading and moving windows through Accessibility, and Chrome through Apple Events, instead of `osascript`. It is a kind of window system. See also real window system. Lives in `app/Sources/NativeWindowSystem/`.
+_Avoid_: Swift adapter, native adapter, bridge
+
+**Accessibility worker**:
+The one thread the HyperFlow app keeps for each running app with the regular activation policy, through which every Accessibility call to that app goes, so a frozen app stalls only its own worker. It is part of the native window system.
+_Avoid_: AX thread, observer thread
+
+**App socket**:
+The private local connection into the HyperFlow app, `app.socket` in HyperFlow's state folder (folder `0700`, socket `0600`): one request line and one answer line, open only to Nathan's own user. It answers press requests and `accessibility` always, `perform` only in app test mode, and never a window's title. It is part of the HyperFlow app. Scope: the socket file only; "port" never names it.
+_Avoid_: IPC channel, pipe
+
+**Press request**:
+The one line a Raycast script command or the CLI sends over the app socket to ask the HyperFlow app to press a slot. Not the press line, which is what a press prints last. See also press line.
+_Avoid_: press command
+
+**App test mode**:
+The HyperFlow app launched with `HYPERFLOW_APP_TEST=1`, which also serves `perform` on the app socket so the parity suite can check focus steps one by one. The `accessibility` answer and each press usage line name it.
+_Avoid_: debug mode
 
 **Fake window system**:
 A window system for tests that keeps its own apps, windows and Spaces, and answers the way macOS was seen to answer. It is a kind of window system.
@@ -170,4 +194,4 @@ The small, valid `workspaces.json` written by `hyperflow setup` when no slot map
 The macOS Privacy & Security permission that allows HyperFlow's launcher to read and control other apps' windows, checked read-only through the window system port (`AXIsProcessTrusted`).
 
 **Raycast scripts**:
-The folder of thin shell wrappers (`raycast/`) that Raycast binds to hotkeys to run `bin/hyperflow slot focus <slot>`.
+The folder of thin shell wrappers (`raycast/`) that Raycast binds to hotkeys. A script sends its press request to the app socket with `nc -U -w 1`, and runs `bin/hyperflow slot focus <slot>` when the socket is missing, silent or answers an error.
