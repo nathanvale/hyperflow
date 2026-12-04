@@ -6,6 +6,7 @@ refused=0
 for folder in "$sources" "$shell"; do
   if [ ! -r "$folder" ] || [ -z "$(find "$folder" -name '*.swift' -print -quit)" ]; then
     echo "No readable Swift sources in $folder, so the gate cannot check them." >&2
+    echo "Repair: run the gate from a checkout that holds app/Sources and app/AppShell with their Swift files, then run bun run check:swift again." >&2
     exit 2
   fi
 done
@@ -15,6 +16,7 @@ search() {
   status=$?
   if [ "$status" -gt 1 ]; then
     echo "grep failed with status $status while searching for $1, so the gate cannot check the sources." >&2
+    echo "Repair: make every file under app/Sources and app/AppShell readable, then run bun run check:swift again." >&2
     exit 2
   fi
 }
@@ -31,7 +33,16 @@ only_in() {
 never() {
   search "$1"
   if [ -n "${3:-}" ]; then
-    hits=$(printf '%s\n' "$hits" | grep -vE -- "$3")
+    hits=$(printf '%s\n' "$hits" | FORBIDDEN="$1" EXEMPT="$3" awk '
+      {
+        rest = $0
+        kept = ""
+        while (match(rest, ENVIRON["EXEMPT"])) {
+          kept = kept substr(rest, 1, RSTART - 1) " "
+          rest = substr(rest, RSTART + RLENGTH)
+        }
+        if ((kept rest) ~ ENVIRON["FORBIDDEN"]) print
+      }')
   fi
   if [ -n "$hits" ]; then
     printf '%s is refused in the app:\n%s\n' "$2" "$hits"
@@ -47,7 +58,8 @@ only_in 'NSAppleEventDescriptor|AEDeterminePermissionToAutomateTarget|AESendMess
 never '\bProcess(\(|\.run\()' "Starting a process"
 never '\bNSTask\b' "Starting a process"
 never 'posix_spawn' "Starting a process"
-never '(^|[^.A-Za-z0-9_]|[A-Za-z0-9_]\.)(system|popen)\(' "Starting a process" '\bcase +(system|popen)\('
+never '(^|[^.A-Za-z0-9_]|[A-Za-z0-9_]\.)(system|popen)\(' "Starting a process" \
+  '(^|[^A-Za-z0-9_])case +(system|popen)\('
 never '\bexecv' "Starting a process"
 never '\bNSAppleScript\b' "An AppleScript"
 never 'repeats: *true|scheduledTimer|makeTimerSource' "A repeating timer"

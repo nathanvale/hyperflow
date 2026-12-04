@@ -80,6 +80,10 @@ const plantedCalls = [
   ["Darwin.popen(", "_ = Darwin.popen(command, mode)"],
   ["execv", "_ = execv(path, arguments)"],
   ["NSAppleScript", "_ = NSAppleScript(source: text)"],
+  [
+    "Darwin.system( on the line of an enum case system(",
+    'enum Source { case system(Int); static func launch() { _ = Darwin.system("true") } }',
+  ],
 ] as const;
 
 describe("app/check-app-sources.sh", () => {
@@ -123,6 +127,9 @@ describe("app/check-app-sources.sh", () => {
     const checked = await gate(copy);
     expect(checked.exitCode).toBe(1);
     expect(checked.output).toContain("Planted.swift");
+    expect(checked.output).toContain(
+      "Repair: move each call to the folder named above, or remove it.",
+    );
   });
 
   test("passes an enum case written .system( or .popen(, which starts no process", async () => {
@@ -145,6 +152,22 @@ describe("app/check-app-sources.sh", () => {
     const checked = await gate(copy);
     chmodSync(hidden, 0o600);
     expect(checked.exitCode).toBe(2);
-    expect(checked.output).toContain("grep");
+    expect(checked.output).toContain("grep failed with status 2");
+    expect(checked.output).toContain(
+      "Repair: make every file under app/Sources and app/AppShell readable, then run bun run check:swift again.",
+    );
   });
+
+  test.each(["Sources", "AppShell"])(
+    "stops with exit 2 and a repair when the %s folder is missing",
+    async (folder) => {
+      const copy = copyApp(`missing-${folder}`);
+      rmSync(join(copy, folder), { recursive: true, force: true });
+      const checked = await gate(copy);
+      expect(checked).toEqual({
+        output: `No readable Swift sources in ${join(copy, folder)}, so the gate cannot check them.\nRepair: run the gate from a checkout that holds app/Sources and app/AppShell with their Swift files, then run bun run check:swift again.\n`,
+        exitCode: 2,
+      });
+    },
+  );
 });
