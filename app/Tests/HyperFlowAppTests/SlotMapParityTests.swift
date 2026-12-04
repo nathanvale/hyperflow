@@ -17,6 +17,7 @@ struct TextCase: Decodable, Sendable, CustomTestStringConvertible {
   let outcome: String
   let apps: [String]?
   let grouping: String?
+  let processName: String?
   var testDescription: String { name }
 }
 
@@ -46,9 +47,11 @@ func pressSlotOne(root: String, home: String) async -> [String: Any] {
     Issue.record("no storage folders for \(environment)")
     return [:]
   }
+  try? FileManager.default.createDirectory(
+    atPath: folders.state, withIntermediateDirectories: true)
   let answers = AppSocketRequests(
     folders: folders, testMode: false, windowSystem: QuietWindowSystem(), trusted: { true })
-  return fields(await answers.answer(to: #"{"v":1,"request":"press","slot":"1"}"#))
+  return fields(await answers.answer(to: pressRequest(config: folders.config)))
 }
 
 @Suite("SlotMapParity", .serialized)
@@ -105,7 +108,8 @@ struct SlotMapParityTests {
       #expect(press["error"] as? String == "unknown-slot")
     default:
       let apps = item.apps ?? []
-      if item.grouping != nil || apps.first == "Google Chrome" {
+      let ownProcessName = item.processName.map { $0 != apps.first } ?? false
+      if item.grouping != nil || apps.first == "Google Chrome" || ownProcessName {
         #expect(press["error"] as? String == "not-served")
       } else {
         #expect(press["ok"] as? Bool == true)

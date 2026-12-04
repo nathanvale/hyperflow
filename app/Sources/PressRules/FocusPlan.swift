@@ -10,12 +10,16 @@ public enum FocusPlan: Sendable, Equatable {
 public struct SlotReading: Sendable, Equatable {
   public let apps: [String]
   public let grouping: String?
+  public let processName: String?
   public let frontmost: String?
   public let running: Bool
 
-  public init(apps: [String], grouping: String?, frontmost: String?, running: Bool) {
+  public init(
+    apps: [String], grouping: String?, processName: String?, frontmost: String?, running: Bool
+  ) {
     self.apps = apps
     self.grouping = grouping
+    self.processName = processName
     self.frontmost = frontmost
     self.running = running
   }
@@ -33,6 +37,9 @@ public func planFocus(_ reading: SlotReading) -> FocusPlan {
   }
   if app == "Finder" {
     return .notServed(reason: "Finder restores are not served by the app yet")
+  }
+  if let processName = reading.processName, processName != app {
+    return .notServed(reason: "apps with their own process name are not served by the app yet")
   }
   if !reading.running {
     return .notServed(reason: "\(app) is not running")

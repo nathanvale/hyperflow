@@ -50,7 +50,7 @@ public struct AppSocketRequests {
       return ["ok": true, "accessibility": accessibility().rawValue, "test": testMode]
     case "press":
       guard let slot = request["slot"] as? String else { return refusal("unknown-slot") }
-      return await press(slot)
+      return await press(slot, config: request["config"] as? String)
     default:
       return refusal("not-served")
     }
@@ -60,17 +60,34 @@ public struct AppSocketRequests {
     trusted() ? .granted : .denied
   }
 
-  private func press(_ slot: String) async -> [String: Any] {
+  private func servesConfig(_ config: String?) -> Bool {
+    guard let config, config.hasPrefix("/") else { return false }
+    return normalised(config) == folders.config
+  }
+
+  private func press(_ slot: String, config: String?) async -> [String: Any] {
     guard accessibility() == .granted else { return refusal("permission-missing") }
+    guard servesConfig(config) else {
+      return refusal(
+        "not-served", reason: "the press names another config folder than \(folders.config)")
+    }
     let entry: SlotEntry
     switch lookUpSlot(slot, folders: folders) {
     case .found(let found): entry = found
     case .unknownSlot: return refusal("unknown-slot")
     case .configUnusable(let reason): return refusal("config-unusable", reason: reason)
     }
+    let lock: Int32
+    switch takeSlotLock(slot, in: folders.state) {
+    case .held(let descriptor): lock = descriptor
+    case .busy: return refusal("not-served", reason: "another press holds the slot lock")
+    case .unavailable(let reason): return refusal("not-served", reason: reason)
+    }
+    defer { close(lock) }
     let reading = SlotReading(
       apps: entry.apps,
       grouping: entry.grouping,
+      processName: entry.processName,
       frontmost: await windowSystem.frontmostApp(),
       running: await windowSystem.isRunning(app: entry.apps[0])
     )

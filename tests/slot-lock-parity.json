@@ -1,0 +1,16 @@
+{
+  "locks": [
+    {
+      "slot": "1",
+      "file": "coordination/k-bd24723ab694a02d6ff98184b9285080.lock"
+    },
+    {
+      "slot": "3",
+      "file": "coordination/k-f8ff0187e5b02744d7c6e26a21da80fa.lock"
+    },
+    {
+      "slot": "H",
+      "file": "coordination/k-aa7ed04a4f5a6e5966421bee573b3df7.lock"
+    }
+  ]
+}

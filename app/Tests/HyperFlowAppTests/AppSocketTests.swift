@@ -58,6 +58,12 @@ func ask(_ path: String, _ line: String) -> String? {
     .trimmingCharacters(in: .newlines)
 }
 
+func pressRequest(slot: String = "1", config: String) -> String {
+  let request: [String: Any] = ["v": 1, "request": "press", "slot": slot, "config": config]
+  guard let data = try? JSONSerialization.data(withJSONObject: request) else { return "" }
+  return String(decoding: data, as: UTF8.self)
+}
+
 func fields(_ answer: String?) -> [String: Any] {
   guard
     let answer, let data = answer.data(using: .utf8),
@@ -150,7 +156,7 @@ struct AppSocketTests {
     let state = fields(await answers.answer(to: #"{"v":1,"request":"accessibility"}"#))
     #expect(state["accessibility"] as? String == "denied")
     #expect(state["test"] as? Bool == true)
-    let press = fields(await answers.answer(to: #"{"v":1,"request":"press","slot":"1"}"#))
+    let press = fields(await answers.answer(to: pressRequest(config: root)))
     #expect(press["error"] as? String == "permission-missing")
   }
 
@@ -163,11 +169,11 @@ struct AppSocketTests {
     let answers = AppSocketRequests(
       folders: testFolders(config: root, state: root), testMode: false,
       windowSystem: QuietWindowSystem(), trusted: { true })
-    let press = fields(await answers.answer(to: #"{"v":1,"request":"press","slot":"1"}"#))
+    let press = fields(await answers.answer(to: pressRequest(config: root)))
     #expect(press["ok"] as? Bool == true)
     #expect(press["line"] as? String == "Slot 1: TextEdit")
     #expect(press["window"] as? Int == 7)
-    let unknown = fields(await answers.answer(to: #"{"v":1,"request":"press","slot":"9"}"#))
+    let unknown = fields(await answers.answer(to: pressRequest(slot: "9", config: root)))
     #expect(unknown["error"] as? String == "unknown-slot")
   }
 
@@ -178,5 +184,40 @@ struct AppSocketTests {
       windowSystem: QuietWindowSystem(), trusted: { true })
     let answer = fields(await answers.answer(to: #"{"v":1,"request":"\#(request)"}"#))
     #expect(answer["error"] as? String == "not-served")
+  }
+
+  @Test(
+    "a press names the config folder the app serves, written in any form that resolves to it",
+    arguments: ["/", "//", "/./", "/x/../"])
+  func configMatches(separator: String) async throws {
+    let root = try temporaryFolder()
+    defer { try? FileManager.default.removeItem(atPath: root) }
+    try #"{"workspaces":{"1":{"apps":["TextEdit"]}}}"#.write(
+      toFile: root + "/workspaces.json", atomically: true, encoding: .utf8)
+    let answers = AppSocketRequests(
+      folders: testFolders(config: root, state: root), testMode: false,
+      windowSystem: QuietWindowSystem(), trusted: { true })
+    let base = (root as NSString).deletingLastPathComponent
+    let named = base + separator + (root as NSString).lastPathComponent
+    let press = fields(await answers.answer(to: pressRequest(config: named)))
+    #expect(press["line"] as? String == "Slot 1: TextEdit")
+  }
+
+  @Test(
+    "a press that names another config folder, a relative one or none is not served, so the CLI runs with the script's config",
+    arguments: [.some("/elsewhere"), .some("relative"), .some(""), nil] as [String?])
+  func configDiffers(config: String?) async throws {
+    let root = try temporaryFolder()
+    defer { try? FileManager.default.removeItem(atPath: root) }
+    try #"{"workspaces":{"1":{"apps":["TextEdit"]}}}"#.write(
+      toFile: root + "/workspaces.json", atomically: true, encoding: .utf8)
+    let answers = AppSocketRequests(
+      folders: testFolders(config: root, state: root), testMode: false,
+      windowSystem: QuietWindowSystem(), trusted: { true })
+    let request =
+      config.map { pressRequest(config: $0) } ?? #"{"v":1,"request":"press","slot":"1"}"#
+    let press = fields(await answers.answer(to: request))
+    #expect(press["ok"] as? Bool == false)
+    #expect(press["error"] as? String == "not-served")
   }
 }

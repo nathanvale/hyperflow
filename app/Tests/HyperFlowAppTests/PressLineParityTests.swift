@@ -43,7 +43,7 @@ struct PressLineParityTests {
     let answers = AppSocketRequests(
       folders: testFolders(config: root, state: root), testMode: false,
       windowSystem: QuietWindowSystem(), trusted: { true })
-    let press = fields(await answers.answer(to: #"{"v":1,"request":"press","slot":"1"}"#))
+    let press = fields(await answers.answer(to: pressRequest(config: root)))
     #expect(press["ok"] as? Bool == true)
     #expect(press["line"] as? String == item.line)
   }

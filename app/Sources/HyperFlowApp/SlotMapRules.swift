@@ -3,6 +3,7 @@ import Foundation
 nonisolated public struct SlotEntry: Sendable, Equatable {
   public let apps: [String]
   public let grouping: String?
+  public let processName: String?
 }
 
 nonisolated public enum SlotMapParse: Sendable, Equatable {
@@ -12,6 +13,12 @@ nonisolated public enum SlotMapParse: Sendable, Equatable {
 
 nonisolated private let chromeProfiles = "chrome-profiles"
 nonisolated private let groupingProviderApps = [chromeProfiles: "Google Chrome"]
+nonisolated private let builtInProcessNames = [
+  "Visual Studio Code": "Code",
+  "Microsoft Teams": "MSTeams",
+  "Ghostty": "ghostty",
+  "Codex": "ChatGPT",
+]
 
 nonisolated public func slotMap(from data: Data) -> SlotMapParse {
   guard let parsed = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
@@ -27,10 +34,18 @@ nonisolated public func slotMap(from data: Data) -> SlotMapParse {
     case .failure(let problem): return .unusable(reason: problem.reason)
     }
   }
-  if let raw = document?["processNames"], let reason = processNamesProblem(raw) {
-    return .unusable(reason: reason)
+  var processNames = builtInProcessNames
+  if let raw = document?["processNames"] {
+    switch mappedProcessNames(raw) {
+    case .success(let mapped): processNames.merge(mapped) { _, mapped in mapped }
+    case .failure(let problem): return .unusable(reason: problem.reason)
+    }
   }
-  return .slots(slots)
+  return .slots(
+    slots.mapValues { entry in
+      SlotEntry(
+        apps: entry.apps, grouping: entry.grouping, processName: processNames[entry.apps[0]])
+    })
 }
 
 nonisolated private struct SlotProblem: Error {
@@ -69,7 +84,9 @@ nonisolated private func slotEntry(_ id: String, _ raw: Any) -> Result<SlotEntry
     return .failure(
       SlotProblem(path + ".description", "Slot \(id) sets \"description\" to a non-string value."))
   }
-  return slotGrouping(id, apps: apps, entry: entry).map { SlotEntry(apps: apps, grouping: $0) }
+  return slotGrouping(id, apps: apps, entry: entry).map {
+    SlotEntry(apps: apps, grouping: $0, processName: nil)
+  }
 }
 
 nonisolated private func slotGrouping(
@@ -117,14 +134,20 @@ nonisolated private func slotGrouping(
   return .success(grouping)
 }
 
-nonisolated private func processNamesProblem(_ raw: Any) -> String? {
+nonisolated private func mappedProcessNames(_ raw: Any) -> Result<[String: String], SlotProblem> {
   guard let names = raw as? [String: Any] else {
-    return "processNames: \"processNames\" must be an object mapping app names to process names."
+    return .failure(
+      SlotProblem(
+        "processNames", "\"processNames\" must be an object mapping app names to process names."))
   }
+  var mapped: [String: String] = [:]
   for (app, process) in names {
     guard let process = process as? String, !isBlank(process) else {
-      return "processNames.\(app): Process name for \"\(app)\" must be a non-empty string."
+      return .failure(
+        SlotProblem(
+          "processNames.\(app)", "Process name for \"\(app)\" must be a non-empty string."))
     }
+    mapped[app] = process
   }
-  return nil
+  return .success(mapped)
 }

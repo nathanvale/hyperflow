@@ -98,6 +98,10 @@ _Avoid_: window id (Chrome's own window id is a different number)
 **Last profile**:
 The Chrome profile you last used, whether a press landed on its window or you opened or brought forward one yourself. Chrome reopens in it after quitting; when Chrome opens its profile picker instead, the profile a press last landed on, kept in the slot's state, stands in for it.
 
+**Slot lock**:
+The lock a press of one slot holds while it runs, so two presses of the same slot never overlap. It is the state add-on's key lock file for that slot, a file in the `coordination` folder under HyperFlow's state folder named from a hash of the slot. The HyperFlow app takes the same file without waiting and answers `not-served` when another press holds it, so the Raycast script runs the CLI, which treats the held slot as it does any second press.
+_Avoid_: mutex, press lock
+
 **Press line**:
 The one human line a press prints last, naming the slot, the app and the window it brought to the front. See also press record.
 _Avoid_: toast, banner
@@ -116,7 +120,7 @@ _Avoid_: account adapter, profile plugin
 The window system that runs `osascript` and `open` on a Mac. It is a kind of window system.
 
 **HyperFlow app**:
-The signed Mac app in `/Applications` that holds the Accessibility permission and runs a press itself with the Swift press rules. It needs no Bun and no CLI. In T01 it serves only the activation of a running one-app slot; a grouped slot, a Google Chrome slot or any other press answers `not-served`, and the Raycast script then runs the CLI. It is part of HyperFlow. Planned: the Chrome Automation permission (T09), and starting at login with no Dock icon (T10). Lives in `app/`.
+The signed Mac app in `/Applications` that holds the Accessibility permission and runs a press itself with the Swift press rules. It needs no Bun and no CLI. In T01 it serves only the activation of a running one-app slot; a grouped slot, a Google Chrome slot, an app with a process name of its own, a press that names another config folder, a held slot lock or any other press answers `not-served`, and the Raycast script then runs the CLI. It is part of HyperFlow. Planned: the Chrome Automation permission (T09), and starting at login with no Dock icon (T10). Lives in `app/`.
 _Avoid_: daemon, Swift app
 
 **Native window system**:
@@ -124,7 +128,7 @@ The window system inside the HyperFlow app, reading and moving windows through A
 _Avoid_: Swift adapter, native adapter, bridge
 
 **Accessibility worker**:
-The one thread the HyperFlow app keeps for each running app with the regular activation policy, through which every Accessibility call to that app goes, so a frozen app stalls only its own worker. It is part of the native window system.
+The one thread the HyperFlow app keeps for each running app with the regular activation policy, through which every Accessibility call to that app goes. It is part of the native window system. Each app has its own worker, but in T01 the app socket answers requests one at a time in one loop, so a stalled Accessibility job still delays every later request until its calls reach the messaging timeout. Planned: a frozen app that delays no other press (AC-08, T06).
 _Avoid_: AX thread, observer thread
 
 **App socket**:

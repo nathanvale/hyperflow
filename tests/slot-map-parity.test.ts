@@ -22,6 +22,7 @@ type TextCase = {
   readonly outcome: string;
   readonly apps: readonly string[];
   readonly grouping: string | null;
+  readonly processName: string | null;
 };
 
 const textOrNull = (value: unknown): string | null =>
@@ -62,6 +63,7 @@ function textCase(value: unknown): TextCase {
     outcome: String(fields.get("outcome")),
     apps: listOf(fields.get("apps")).map(String),
     grouping: textOrNull(fields.get("grouping")),
+    processName: textOrNull(fields.get("processName")),
   };
 }
 
@@ -145,15 +147,24 @@ describe("slot map parity with the HyperFlow app", () => {
         expect(parsed.ok).toBe(false);
         return;
       }
-      const slot = parsed.ok ? parsed.value.slots.get("1") : undefined;
+      const map = parsed.ok ? parsed.value : undefined;
+      const slot = map?.slots.get("1");
       if (item.outcome === "unknown") {
         expect(parsed.ok).toBe(true);
         expect(slot).toBeUndefined();
         return;
       }
-      expect({ apps: slot?.apps, grouping: slot?.grouping ?? null }).toEqual({
+      const first = slot?.apps[0];
+      expect({
+        apps: slot?.apps,
+        grouping: slot?.grouping ?? null,
+        processName:
+          (first === undefined ? undefined : map?.processNames.get(first)) ??
+          null,
+      }).toEqual({
         apps: item.apps,
         grouping: item.grouping,
+        processName: item.processName,
       });
     },
   );

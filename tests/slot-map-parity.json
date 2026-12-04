@@ -129,7 +129,39 @@
       "text": "{\"workspaces\":{\"1\":{\"apps\":[\"TextEdit\"],\"profiles\":false,\"description\":\"Text\"}},\"processNames\":{\"TextEdit\":\"TextEdit\"}}",
       "outcome": "found",
       "apps": ["TextEdit"],
+      "grouping": null,
+      "processName": "TextEdit"
+    },
+    {
+      "name": "a process name the slot map gives the slot's app",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"TextEdit\"]}},\"processNames\":{\"TextEdit\":\"TextEditor\"}}",
+      "outcome": "found",
+      "apps": ["TextEdit"],
+      "grouping": null,
+      "processName": "TextEditor"
+    },
+    {
+      "name": "a process name for another app only",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"TextEdit\"]}},\"processNames\":{\"Notes\":\"MobileNotes\"}}",
+      "outcome": "found",
+      "apps": ["TextEdit"],
       "grouping": null
+    },
+    {
+      "name": "a built-in process name",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"Visual Studio Code\"]}}}",
+      "outcome": "found",
+      "apps": ["Visual Studio Code"],
+      "grouping": null,
+      "processName": "Code"
+    },
+    {
+      "name": "a slot map process name before a built-in one",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"Ghostty\"]}},\"processNames\":{\"Ghostty\":\"Ghostty\"}}",
+      "outcome": "found",
+      "apps": ["Ghostty"],
+      "grouping": null,
+      "processName": "Ghostty"
     },
     {
       "name": "an unknown slot",
