@@ -231,7 +231,7 @@ stderr, such as macOS refusing to send keystrokes. Neither holds the slot.
 
 ## Seams
 
-```
+```text
 cli.ts ── commands.ts ──────────────┬─ commands/slot-focus / commands/slot-plan / commands/slot-list / commands/slot-pending
                                     │
 slot/rules.ts (pure)                │   parse the slot map, pick the work-profile slug,
