@@ -1,0 +1,41 @@
+name: Swift check
+
+on:
+  pull_request:
+    paths:
+      - "app/**"
+      - "scripts/press-cases.ts"
+      - "src/slot/**"
+      - "src/profile-cycle/**"
+      - "scripts/app-verify.ts"
+      - "scripts/app-verify-rules.ts"
+      - "mise.toml"
+      - "mise.lock"
+      - ".github/workflows/swift.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  swift:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen and xcbeautify from the root mise.toml pins
+        uses: jdx/mise-action@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Name the toolchain this run used
+        run: xcodebuild -version && swift --version && mise ls --current
+      - name: Swift build, source guards, format and tests
+        run: bun run check:swift
+      - name: Build the app ad hoc and check the flags any signature must carry
+        run: bun run app:verify --build-only
