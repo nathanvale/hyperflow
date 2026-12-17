@@ -1,0 +1,262 @@
+{
+  "files": [
+    {
+      "name": "the current slot map",
+      "made": {
+        "nathanvale/hyperflow/workspaces.json": "file"
+      },
+      "selector": null,
+      "picked": "nathanvale/hyperflow/workspaces.json"
+    },
+    {
+      "name": "the legacy slot map when the current folder has none",
+      "made": {
+        "hyperflow/workspaces.json": "file"
+      },
+      "selector": null,
+      "picked": "hyperflow/workspaces.json"
+    },
+    {
+      "name": "the current slot map before the legacy one",
+      "made": {
+        "nathanvale/hyperflow/workspaces.json": "file",
+        "hyperflow/workspaces.json": "file"
+      },
+      "selector": null,
+      "picked": "nathanvale/hyperflow/workspaces.json"
+    },
+    {
+      "name": "the selected work profile's slot map",
+      "made": {
+        "nathanvale/hyperflow/workspaces.work.json": "file",
+        "nathanvale/hyperflow/workspaces.json": "file"
+      },
+      "selector": "work\n",
+      "picked": "nathanvale/hyperflow/workspaces.work.json"
+    },
+    {
+      "name": "the current base slot map before a legacy work profile's",
+      "made": {
+        "nathanvale/hyperflow/workspaces.json": "file",
+        "hyperflow/workspaces.work.json": "file"
+      },
+      "selector": "work",
+      "picked": "nathanvale/hyperflow/workspaces.json"
+    },
+    {
+      "name": "the legacy work profile's slot map when the current folder has none",
+      "made": {
+        "hyperflow/workspaces.work.json": "file",
+        "hyperflow/workspaces.json": "file"
+      },
+      "selector": "work",
+      "picked": "hyperflow/workspaces.work.json"
+    },
+    {
+      "name": "the base slot map when the selector names no valid work profile",
+      "made": {
+        "nathanvale/hyperflow/workspaces.Work!.json": "file",
+        "nathanvale/hyperflow/workspaces.json": "file"
+      },
+      "selector": "Work!",
+      "picked": "nathanvale/hyperflow/workspaces.json"
+    },
+    {
+      "name": "the base slot map when no selector is written",
+      "made": {
+        "nathanvale/hyperflow/workspaces.work.json": "file",
+        "nathanvale/hyperflow/workspaces.json": "file"
+      },
+      "selector": null,
+      "picked": "nathanvale/hyperflow/workspaces.json"
+    },
+    {
+      "name": "no slot map anywhere",
+      "made": {},
+      "selector": "work",
+      "picked": null
+    },
+    {
+      "name": "an unreadable current slot map, never the legacy one",
+      "made": {
+        "nathanvale/hyperflow/workspaces.json": "folder",
+        "hyperflow/workspaces.json": "file"
+      },
+      "selector": null,
+      "unreadable": "nathanvale/hyperflow/workspaces.json"
+    },
+    {
+      "name": "an unreadable work profile slot map, never the base one",
+      "made": {
+        "nathanvale/hyperflow/workspaces.work.json": "folder",
+        "nathanvale/hyperflow/workspaces.json": "file"
+      },
+      "selector": "work",
+      "unreadable": "nathanvale/hyperflow/workspaces.work.json"
+    }
+  ],
+  "texts": [
+    {
+      "name": "a one-app slot",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"TextEdit\"]}}}",
+      "outcome": "found",
+      "apps": ["TextEdit"],
+      "grouping": null
+    },
+    {
+      "name": "profiles true groups Google Chrome",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"Google Chrome\"],\"profiles\":true}}}",
+      "outcome": "found",
+      "apps": ["Google Chrome"],
+      "grouping": "chrome-profiles"
+    },
+    {
+      "name": "an explicit Chrome grouping",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"Google Chrome\"],\"grouping\":\"chrome-profiles\",\"profiles\":true}}}",
+      "outcome": "found",
+      "apps": ["Google Chrome"],
+      "grouping": "chrome-profiles"
+    },
+    {
+      "name": "an ungrouped Google Chrome slot",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"Google Chrome\"]}}}",
+      "outcome": "found",
+      "apps": ["Google Chrome"],
+      "grouping": null
+    },
+    {
+      "name": "profiles false leaves a slot ungrouped",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"TextEdit\"],\"profiles\":false,\"description\":\"Text\"}},\"processNames\":{\"TextEdit\":\"TextEdit\"}}",
+      "outcome": "found",
+      "apps": ["TextEdit"],
+      "grouping": null,
+      "processName": "TextEdit"
+    },
+    {
+      "name": "a process name the slot map gives the slot's app",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"TextEdit\"]}},\"processNames\":{\"TextEdit\":\"TextEditor\"}}",
+      "outcome": "found",
+      "apps": ["TextEdit"],
+      "grouping": null,
+      "processName": "TextEditor"
+    },
+    {
+      "name": "a process name for another app only",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"TextEdit\"]}},\"processNames\":{\"Notes\":\"MobileNotes\"}}",
+      "outcome": "found",
+      "apps": ["TextEdit"],
+      "grouping": null
+    },
+    {
+      "name": "a built-in process name",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"Visual Studio Code\"]}}}",
+      "outcome": "found",
+      "apps": ["Visual Studio Code"],
+      "grouping": null,
+      "processName": "Code"
+    },
+    {
+      "name": "a slot map process name before a built-in one",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"Ghostty\"]}},\"processNames\":{\"Ghostty\":\"Ghostty\"}}",
+      "outcome": "found",
+      "apps": ["Ghostty"],
+      "grouping": null,
+      "processName": "Ghostty"
+    },
+    {
+      "name": "an unknown slot",
+      "text": "{\"workspaces\":{\"2\":{\"apps\":[\"TextEdit\"]}}}",
+      "outcome": "unknown"
+    },
+    {
+      "name": "a number grouping",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"TextEdit\"],\"grouping\":5}}}",
+      "outcome": "unusable"
+    },
+    {
+      "name": "a null grouping",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"TextEdit\"],\"grouping\":null}}}",
+      "outcome": "unusable"
+    },
+    {
+      "name": "a blank grouping",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"Google Chrome\"],\"grouping\":\"  \"}}}",
+      "outcome": "unusable"
+    },
+    {
+      "name": "an unknown grouping provider",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"Google Chrome\"],\"grouping\":\"tabs\"}}}",
+      "outcome": "unusable"
+    },
+    {
+      "name": "a blank app name",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"  \"]}}}",
+      "outcome": "unusable"
+    },
+    {
+      "name": "a number among the apps",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"TextEdit\",3]}}}",
+      "outcome": "unusable"
+    },
+    {
+      "name": "an empty apps list",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[]}}}",
+      "outcome": "unusable"
+    },
+    {
+      "name": "profiles as the number 1",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"Google Chrome\"],\"profiles\":1}}}",
+      "outcome": "unusable"
+    },
+    {
+      "name": "profiles true on an app other than Google Chrome",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"TextEdit\"],\"profiles\":true}}}",
+      "outcome": "unusable"
+    },
+    {
+      "name": "profiles false with a grouping",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"Google Chrome\"],\"profiles\":false,\"grouping\":\"chrome-profiles\"}}}",
+      "outcome": "unusable"
+    },
+    {
+      "name": "a Chrome grouping on a two-app slot",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"Google Chrome\",\"TextEdit\"],\"grouping\":\"chrome-profiles\"}}}",
+      "outcome": "unusable"
+    },
+    {
+      "name": "a number description",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"TextEdit\"],\"description\":3}}}",
+      "outcome": "unusable"
+    },
+    {
+      "name": "another slot that is unusable",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"TextEdit\"]},\"2\":{\"apps\":[\"Notes\"],\"grouping\":7}}}",
+      "outcome": "unusable"
+    },
+    {
+      "name": "a slot that is not an object",
+      "text": "{\"workspaces\":{\"1\":[\"TextEdit\"]}}",
+      "outcome": "unusable"
+    },
+    {
+      "name": "a blank process name",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"TextEdit\"]}},\"processNames\":{\"TextEdit\":\"\"}}",
+      "outcome": "unusable"
+    },
+    {
+      "name": "process names as a list",
+      "text": "{\"workspaces\":{\"1\":{\"apps\":[\"TextEdit\"]}},\"processNames\":[]}",
+      "outcome": "unusable"
+    },
+    {
+      "name": "workspaces as a list",
+      "text": "{\"workspaces\":[]}",
+      "outcome": "unusable"
+    },
+    {
+      "name": "text that is not JSON",
+      "text": "{\"workspaces\":",
+      "outcome": "unusable"
+    }
+  ]
+}

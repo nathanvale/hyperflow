@@ -1,0 +1,32 @@
+name: HyperFlow
+options:
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+packages:
+  HyperFlowKit:
+    path: .
+targets:
+  HyperFlow:
+    type: application
+    platform: macOS
+    sources: [AppShell]
+    dependencies:
+      - package: HyperFlowKit
+        product: HyperFlowApp
+    settings:
+      base:
+        PRODUCT_NAME: HyperFlow
+        PRODUCT_BUNDLE_IDENTIFIER: com.nathanvale.hyperflow
+        INFOPLIST_FILE: AppShell/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: AppShell/HyperFlow.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_APP_SANDBOX: NO
+        SWIFT_VERSION: "6"
+        SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+        GCC_TREAT_WARNINGS_AS_ERRORS: YES
+        SWIFT_STRICT_MEMORY_SAFETY: YES
+        SWIFT_UPCOMING_FEATURE_NONISOLATED_NONSENDING_BY_DEFAULT: YES
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        CODE_SIGNING_ALLOWED: NO

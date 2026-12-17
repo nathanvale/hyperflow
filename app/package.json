@@ -1,0 +1,13 @@
+{
+  "name": "hyperflow-app",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "build": "sh build-app.sh",
+    "test": "swift test",
+    "format": "swift format format -i -r Package.swift Sources Tests AppShell",
+    "format:check": "swift format lint --strict -r Package.swift Sources Tests AppShell",
+    "check:sources": "sh check-app-sources.sh",
+    "check": "swift build && bun run check:sources && bun run format:check && swift test"
+  }
+}

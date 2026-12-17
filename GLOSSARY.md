@@ -98,6 +98,10 @@ _Avoid_: window id (Chrome's own window id is a different number)
 **Last profile**:
 The Chrome profile you last used, whether a press landed on its window or you opened or brought forward one yourself. Chrome reopens in it after quitting; when Chrome opens its profile picker instead, the profile a press last landed on, kept in the slot's state, stands in for it.
 
+**Slot lock**:
+The lock a press of one slot holds while it runs, so two presses of the same slot never overlap. It is the state add-on's key lock file for that slot, a file in the `coordination` folder under HyperFlow's state folder named from a hash of the slot. The HyperFlow app takes the same file without waiting and answers `not-served` when another press holds it, so the Raycast script runs the CLI, which treats the held slot as it does any second press.
+_Avoid_: mutex, press lock
+
 **Press line**:
 The one human line a press prints last, naming the slot, the app and the window it brought to the front. See also press record.
 _Avoid_: toast, banner
@@ -105,7 +109,7 @@ _Avoid_: toast, banner
 ### Roles in the code
 
 **Window system**:
-Everything HyperFlow asks of macOS during a press: read the frontmost app, carry out a focus step, and read, raise, restore or open Chrome windows. Every press talks to the machine through it and nothing else.
+Everything HyperFlow asks of macOS during a press: read the frontmost app, carry out a focus step, and read, raise, restore or open Chrome windows. Every press talks to the machine through it and nothing else. Its kinds are the real, fake and native window systems; the Swift press rules have a window system port of their own, which the native window system serves.
 _Avoid_: window manager, app controller
 
 **Grouping provider**:
@@ -114,6 +118,30 @@ _Avoid_: account adapter, profile plugin
 
 **Real window system**:
 The window system that runs `osascript` and `open` on a Mac. It is a kind of window system.
+
+**HyperFlow app**:
+The signed Mac app in `/Applications` that holds the Accessibility permission and runs a press itself with the Swift press rules. It needs no Bun and no CLI. In T01 it serves only the activation of a running one-app slot; a grouped slot, a Google Chrome slot, an app with a process name of its own, a press that names another config folder, a held slot lock or any other press answers `not-served`, and the Raycast script then runs the CLI. It is part of HyperFlow. Planned: the Chrome Automation permission (T09), and starting at login with no Dock icon (T10). Lives in `app/`.
+_Avoid_: daemon, Swift app
+
+**Native window system**:
+The window system inside the HyperFlow app, reading and moving windows through Accessibility instead of `osascript`. Planned: Chrome through Apple Events (T09). It is a kind of window system. See also real window system. Lives in `app/Sources/NativeWindowSystem/`.
+_Avoid_: Swift adapter, native adapter, bridge
+
+**Accessibility worker**:
+The one thread the HyperFlow app keeps for each running app with the regular activation policy, through which every Accessibility call to that app goes. It is part of the native window system. Each app has its own worker, but in T01 the app socket answers requests one at a time in one loop, so a stalled Accessibility job still delays every later request until its calls reach the messaging timeout. Planned: a frozen app that delays no other press (AC-08, T06).
+_Avoid_: AX thread, observer thread
+
+**App socket**:
+The private local connection into the HyperFlow app, `app.socket` in HyperFlow's state folder (folder `0700`, socket `0600`): one request line and one answer line, open only to Nathan's own user. It answers `hello`, press requests and `accessibility` always, and never a window's title. It does not serve `perform` yet; T07 brings `perform` in app test mode only. It is part of the HyperFlow app. Scope: the socket file only; "port" never names it.
+_Avoid_: IPC channel, pipe
+
+**Press request**:
+The one line a Raycast script command or the CLI sends over the app socket to ask the HyperFlow app to press a slot. Not the press line, which is what a press prints last. See also press line.
+_Avoid_: press command
+
+**App test mode**:
+The HyperFlow app launched with `HYPERFLOW_APP_TEST=1`, which the `accessibility` answer names. T07 adds `perform` on the app socket in this mode, so the parity suite can check focus steps one by one, and press usage lines that name the mode; the app writes no press usage line yet.
+_Avoid_: debug mode
 
 **Fake window system**:
 A window system for tests that keeps its own apps, windows and Spaces, and answers the way macOS was seen to answer. It is a kind of window system.
@@ -170,4 +198,4 @@ The small, valid `workspaces.json` written by `hyperflow setup` when no slot map
 The macOS Privacy & Security permission that allows HyperFlow's launcher to read and control other apps' windows, checked read-only through the window system port (`AXIsProcessTrusted`).
 
 **Raycast scripts**:
-The folder of thin shell wrappers (`raycast/`) that Raycast binds to hotkeys to run `bin/hyperflow slot focus <slot>`.
+The folder of thin shell wrappers (`raycast/`) that Raycast binds to hotkeys. The slot script (`raycast/hyperflow-slot.sh`) sends its press request to the app socket with `nc -U -w 1`, and runs `bin/hyperflow slot focus <slot>` when the socket is missing, silent or answers an error. The Chrome script (`raycast/hyperflow-chrome.sh`) calls the CLI directly.

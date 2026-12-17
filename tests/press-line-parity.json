@@ -1,0 +1,19 @@
+{
+  "activations": [
+    {
+      "name": "a plain app name",
+      "app": "TextEdit",
+      "line": "Slot 1: TextEdit"
+    },
+    {
+      "name": "an app name holding a double quote",
+      "app": "Say \"Hi\"",
+      "line": "Slot 1: Say \"Hi\""
+    },
+    {
+      "name": "an app name holding a backslash",
+      "app": "Back\\slash",
+      "line": "Slot 1: Back\\slash"
+    }
+  ]
+}
