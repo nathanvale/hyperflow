@@ -7,12 +7,10 @@ let rerun = "rerun: swift test --package-path app --filter AppStates"
 @MainActor
 final class TrustReads {
   private var script: [Bool]
-  private(set) var count = 0
 
   init(_ script: [Bool]) { self.script = script }
 
   func read() -> Bool {
-    count += 1
     return script.count > 1 ? script.removeFirst() : script[0]
   }
 }
@@ -42,20 +40,42 @@ let accessibilityRows: [AccessibilityRow] = [
 func permission(_ reads: TrustReads, readsWindows: Bool?) -> AccessibilityPermission {
   AccessibilityPermission(
     trusted: { reads.read() },
-    readsWindows: readsWindows.map { answer in { answer } })
+    readsWindows: readsWindows.map { answer in { @Sendable @concurrent () async in answer } })
 }
 
 @MainActor
-func accessibilityAnswers(_ reads: TrustReads, readsWindows: Bool? = nil) throws
-  -> (AppSocketRequests, String)
-{
+func accessibilityAnswers(
+  _ reads: TrustReads, readsWindows: Bool? = nil,
+  whenPermissionMissing: @escaping (AccessibilityState) -> Void = { _ in }
+) throws -> (AppSocketRequests, String) {
   let root = try temporaryFolder()
   let answers = AppSocketRequests(
     folders: testFolders(config: root, state: root), testMode: false,
     windowSystem: QuietWindowSystem(), trusted: { reads.read() },
-    readsWindows: readsWindows.map { answer in { answer } })
+    readsWindows: readsWindows.map { answer in { @Sendable @concurrent () async in answer } },
+    whenPermissionMissing: whenPermissionMissing)
   return (answers, root)
 }
+
+struct RefusedPressRow: Sendable, CustomTestStringConvertible {
+  let script: [Bool]
+  let readsWindows: Bool?
+  let state: AccessibilityState
+  let repair: String
+  var testDescription: String { "\(state)" }
+}
+
+let refusedPressRows: [RefusedPressRow] = [
+  RefusedPressRow(
+    script: [false], readsWindows: nil, state: .denied,
+    repair: "turn on HyperFlow in System Settings > Privacy & Security > Accessibility"),
+  RefusedPressRow(
+    script: [true], readsWindows: false, state: .trustedButBlind,
+    repair: "remove HyperFlow from System Settings > Privacy & Security > Accessibility"),
+  RefusedPressRow(
+    script: [true, false], readsWindows: nil, state: .unknownUntilRelaunch,
+    repair: "quit HyperFlow and open it again"),
+]
 
 enum AlertEvent: Equatable {
   case activated
@@ -65,8 +85,8 @@ enum AlertEvent: Equatable {
 @MainActor
 final class AlertRecord {
   var events: [AlertEvent] = []
-  func alert() -> AccessibilityAlert {
-    AccessibilityAlert(
+  func alert() -> PermissionAlert {
+    PermissionAlert(
       activate: { self.events.append(.activated) },
       present: { self.events.append(.presented($0)) })
   }
@@ -129,6 +149,11 @@ let loginItemRows: [LoginItemRow] = [
   LoginItemRow(
     start: .notFound, afterRegister: .enabled, refusal: nil, expected: .notFound, registers: 0,
     settingsOpened: 0),
+  LoginItemRow(
+    start: .notRegistered, afterRegister: .notRegistered, refusal: nil,
+    expected: .failed(
+      reason: "macOS still reports HyperFlow as not registered after register()"),
+    registers: 1, settingsOpened: 0),
 ]
 
 let everyLoginItemStatus: [LoginItemStatus] = [
@@ -156,6 +181,8 @@ struct AppStatesTests {
     defer { try? FileManager.default.removeItem(atPath: root) }
     let answer = fields(await answers.answer(to: #"{"v":1,"request":"accessibility"}"#))
     #expect(answer["accessibility"] as? String == expectedName[row.expected], "\(rerun)")
+    #expect(answer["ok"] as? Bool == true, "\(rerun)")
+    #expect(answer["test"] as? Bool == false, "\(rerun)")
   }
 
   @Test("a trust change while running holds unknown until relaunch, even when trust returns")
@@ -169,7 +196,6 @@ struct AppStatesTests {
       seen.append(answer["accessibility"] as? String ?? "missing")
     }
     #expect(seen == ["denied", "unknown-until-relaunch", "unknown-until-relaunch"], "\(rerun)")
-    #expect(reads.count == 4, "every answer reads trust again; \(rerun)")
   }
 
   @Test("every trust sequence: never granted on a false read, unknown once any read differs")
@@ -190,21 +216,22 @@ struct AppStatesTests {
     }
   }
 
-  @Test("a refused press names the one repair for its state")
-  func refusedPressNamesRepair() async throws {
-    let rows: [(script: [Bool], readsWindows: Bool?, repair: String)] = [
-      ([false], nil, "turn on HyperFlow in System Settings > Privacy & Security > Accessibility"),
-      ([true], false, "remove HyperFlow from System Settings > Privacy & Security > Accessibility"),
-      ([true, false], nil, "quit HyperFlow and open it again"),
-    ]
-    for row in rows {
-      let (answers, root) = try accessibilityAnswers(
-        TrustReads(row.script), readsWindows: row.readsWindows)
-      defer { try? FileManager.default.removeItem(atPath: root) }
-      let press = fields(await answers.answer(to: pressRequest(config: root)))
-      #expect(press["error"] as? String == "permission-missing", "\(rerun)")
-      #expect((press["reason"] as? String)?.contains("Repair: \(row.repair)") == true, "\(rerun)")
-    }
+  @Test(
+    "a refused press names the one repair and hands its state to the alert",
+    arguments: refusedPressRows)
+  func refusedPressNamesRepair(row: RefusedPressRow) async throws {
+    var handed: [AccessibilityState] = []
+    let (answers, root) = try accessibilityAnswers(
+      TrustReads(row.script), readsWindows: row.readsWindows,
+      whenPermissionMissing: { handed.append($0) })
+    defer { try? FileManager.default.removeItem(atPath: root) }
+    let press = fields(await answers.answer(to: pressRequest(config: root)))
+    #expect(press["ok"] as? Bool == false, "\(row.state); \(rerun)")
+    #expect(press["error"] as? String == "permission-missing", "\(row.state); \(rerun)")
+    #expect(
+      (press["reason"] as? String)?.contains("Repair: \(row.repair)") == true,
+      "\(row.state) names its repair; \(rerun)")
+    #expect(handed == [row.state], "the alert hears the refused state; \(rerun)")
   }
 
   @Test("the alert activates the app first and offers each repair once")

@@ -16,7 +16,7 @@ public struct AppSocketRequests {
     testMode: Bool,
     windowSystem: any WindowSystem,
     trusted: @escaping () -> Bool = { AXIsProcessTrusted() },
-    readsWindows: (() async -> Bool)? = nil,
+    readsWindows: (@Sendable @concurrent () async -> Bool)? = nil,
     whenPermissionMissing: @escaping (AccessibilityState) -> Void = { _ in }
   ) {
     self.folders = folders

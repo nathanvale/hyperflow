@@ -35,11 +35,17 @@ public func startAtLogin(_ service: any LoginItemService) -> LoginItemOutcome {
     } catch {
       return .failed(reason: String(describing: error))
     }
-    if service.status == .requiresApproval {
+    switch service.status {
+    case .enabled:
+      return .enabled
+    case .notFound:
+      return .notFound
+    case .requiresApproval:
       service.openLoginItemsSettings()
       return .needsApproval
+    case .notRegistered:
+      return .failed(reason: "macOS still reports HyperFlow as not registered after register()")
     }
-    return service.status == .enabled ? .enabled : .notFound
   }
 }
 

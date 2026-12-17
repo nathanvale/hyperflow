@@ -1,7 +1,7 @@
 import AppKit
 import ApplicationServices
 
-public final class AccessibilityAlert {
+public final class PermissionAlert {
   private let activate: () -> Void
   private let present: (AccessibilityRepair) -> Void
   private var offered: Set<AccessibilityRepair> = []
@@ -14,8 +14,8 @@ public final class AccessibilityAlert {
     self.present = present
   }
 
-  public static func onScreen() -> AccessibilityAlert {
-    AccessibilityAlert(
+  public static func onScreen() -> PermissionAlert {
+    PermissionAlert(
       activate: { NSApplication.shared.activate() },
       present: presentOnScreen)
   }

@@ -20,7 +20,7 @@ public enum AppLaunch {
     case .failure(let problem): stop(stopMessage(for: problem, stateFolder: folders.state))
     }
     let testMode = environment["HYPERFLOW_APP_TEST"] == "1"
-    let alert = AccessibilityAlert.onScreen()
+    let alert = PermissionAlert.onScreen()
     let answers = AppSocketRequests(
       folders: folders,
       testMode: testMode,

@@ -44,13 +44,13 @@ nonisolated public enum AccessibilityRepair: Sendable, Hashable {
 
 public final class AccessibilityPermission {
   private let trusted: () -> Bool
-  private let readsWindows: (() async -> Bool)?
+  private let readsWindows: (@Sendable @concurrent () async -> Bool)?
   private let trustedAtLaunch: Bool
   private var changedWhileRunning = false
 
   public init(
     trusted: @escaping () -> Bool = { AXIsProcessTrusted() },
-    readsWindows: (() async -> Bool)? = nil
+    readsWindows: (@Sendable @concurrent () async -> Bool)? = nil
   ) {
     self.trusted = trusted
     self.readsWindows = readsWindows
