@@ -6,10 +6,11 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import fc from "fast-check";
 import { type BuildReading, findingsFor } from "../scripts/app-verify-rules.ts";
 import { verifyBuilds } from "../scripts/app-verify.ts";
+import { bundleFileText, trueProgramPath } from "./support/app-bundle.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 const appleEvents = "com.apple.security.automation.apple-events";
@@ -33,7 +34,10 @@ function developerBuild(app: string): BuildReading {
     signature: developerSignature,
     requirement: `# ${developerRequirement}\n`,
     entitlements: { [appleEvents]: true },
-    usage: "HyperFlow brings your Chrome profile windows forward.",
+    usage: {
+      read: true,
+      text: "HyperFlow brings your Chrome profile windows forward.",
+    },
   };
 }
 
@@ -49,7 +53,7 @@ describe("findingsFor", () => {
     [
       "strict verify refused",
       { strict: { passed: false, output: "a sealed resource is missing\n" } },
-      "/builds/first/HyperFlow.app: codesign --verify --strict refused the bundle: a sealed resource is missing. Repair: rebuild it with bun run --cwd app build, then run bun run app:verify again.",
+      "/builds/first/HyperFlow.app: codesign --verify --strict refused the bundle: a sealed resource is missing. Repair: delete /builds/first, then run bun run app:verify again.",
     ],
     [
       "no hardened runtime",
@@ -88,12 +92,12 @@ describe("findingsFor", () => {
     ],
     [
       "no usage string",
-      { usage: undefined },
-      "/builds/first/HyperFlow.app: Info.plist has no NSAppleEventsUsageDescription text. Repair: add it to app/AppShell/Info.plist, then run bun run app:verify again.",
+      { usage: { read: false, reason: "No value at that key path" } },
+      "/builds/first/HyperFlow.app: Info.plist has no NSAppleEventsUsageDescription text (No value at that key path). Repair: add it to app/AppShell/Info.plist, then run bun run app:verify again.",
     ],
     [
       "a blank usage string",
-      { usage: "  " },
+      { usage: { read: true, text: "  " } },
       "/builds/first/HyperFlow.app: Info.plist has no NSAppleEventsUsageDescription text. Repair: add it to app/AppShell/Info.plist, then run bun run app:verify again.",
     ],
     [
@@ -135,18 +139,38 @@ describe("findingsFor", () => {
     ]);
   });
 
+  test("refuses a cdhash requirement on the second build alone, without calling the two builds different", () => {
+    expect(
+      findingsFor({
+        scope: "full",
+        first,
+        second: {
+          ...second,
+          requirement: '# designated => cdhash H"7e04892177ad0b8b"\n',
+        },
+      }),
+    ).toEqual([
+      '/builds/second/HyperFlow.app: the designated requirement is a cdhash (cdhash H"7e04892177ad0b8b"), so every rebuild loses the Accessibility and Automation grants. Repair: set HYPERFLOW_SIGNING_IDENTITY to your Developer ID Application identity, then run bun run app:verify again.',
+    ]);
+  });
+
   test("names every entitlement beyond Apple Events, and only those", () => {
     const extraKey = fc
       .string({ minLength: 1 })
       .filter((key) => key !== appleEvents && key !== "__proto__");
     fc.assert(
       fc.property(
-        fc.uniqueArray(extraKey, { minLength: 1, maxLength: 5 }),
+        fc.uniqueArray(fc.tuple(extraKey, fc.boolean()), {
+          minLength: 1,
+          maxLength: 5,
+          selector: ([key]) => key,
+        }),
         fc.boolean(),
-        (extras, appleEventsHeld) => {
+        (extraEntries, appleEventsHeld) => {
+          const extras = extraEntries.map(([key]) => key);
           const held: readonly (readonly [string, boolean])[] = [
             ...(appleEventsHeld ? [[appleEvents, true] as const] : []),
-            ...extras.map((key) => [key, true] as const),
+            ...extraEntries,
           ];
           const entitlements = Object.fromEntries(held);
           const found = findingsFor({
@@ -211,12 +235,13 @@ describe("findingsFor", () => {
   });
 });
 
-const trueProgram = Bun.which("true");
-const onMac = process.platform === "darwin" && trueProgram !== null;
+const onMac = process.platform === "darwin";
 
 describe.skipIf(!onMac)("verifyBuilds reads real codesign output", () => {
   let root: string;
+  let trueProgram: string;
   beforeAll(() => {
+    trueProgram = trueProgramPath();
     root = testFolder("hav-");
   });
   afterAll(() => {
@@ -227,7 +252,7 @@ describe.skipIf(!onMac)("verifyBuilds reads real codesign output", () => {
     const path = join(root, `${name}.entitlements`);
     writeFileSync(
       path,
-      `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>${keys.map((key) => `<key>${key}</key><true/>`).join("")}</dict></plist>\n`,
+      bundleFileText(keys.map((key) => `<key>${key}</key><true/>`).join("")),
     );
     return path;
   }
@@ -240,11 +265,13 @@ describe.skipIf(!onMac)("verifyBuilds reads real codesign output", () => {
     mkdirSync(join(app, "Contents", "MacOS"), { recursive: true });
     const executable = join(app, "Contents", "MacOS", "Tiny");
     if (sign === "unsigned") writeFileSync(executable, "#!/bin/sh\n");
-    else copyFileSync(trueProgram ?? "", executable);
+    else copyFileSync(trueProgram, executable);
     chmodSync(executable, 0o755);
     writeFileSync(
       join(app, "Contents", "Info.plist"),
-      `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>CFBundleExecutable</key><string>Tiny</string><key>CFBundleIdentifier</key><string>com.example.tiny</string><key>NSAppleEventsUsageDescription</key><string>Tiny sends Apple Events.</string></dict></plist>\n`,
+      bundleFileText(
+        "<key>CFBundleExecutable</key><string>Tiny</string><key>CFBundleIdentifier</key><string>com.example.tiny</string><key>NSAppleEventsUsageDescription</key><string>Tiny sends Apple Events.</string>",
+      ),
     );
     if (sign === "unsigned") return app;
     const signed = Bun.spawn(
@@ -267,7 +294,7 @@ describe.skipIf(!onMac)("verifyBuilds reads real codesign output", () => {
     entitlements,
   ];
 
-  test("an ad hoc bundle signed as build-app.sh signs it passes the build-only part", async () => {
+  test("an ad hoc bundle signed with the hardened runtime and exactly Apple Events passes the build-only part", async () => {
     const app = await signedBundle(
       "as-built",
       asBuilt(entitlementsFile("as-built", [appleEvents])),
@@ -334,7 +361,7 @@ describe.skipIf(!onMac)("verifyBuilds reads real codesign output", () => {
     );
     expect(found[0]).toContain("code object is not signed at all");
     expect(found[0]).toEndWith(
-      "Repair: build and sign it with bun run --cwd app build, then run bun run app:verify again.",
+      `Repair: delete ${dirname(app)}, then run bun run app:verify again.`,
     );
   });
 });

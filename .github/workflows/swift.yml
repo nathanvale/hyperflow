@@ -7,8 +7,15 @@ on:
       - "scripts/press-cases.ts"
       - "src/slot/**"
       - "src/profile-cycle/**"
+      - "src/press/**"
       - "scripts/app-verify.ts"
       - "scripts/app-verify-rules.ts"
+      - "scripts/process-runner.ts"
+      - "tests/app-verify.test.ts"
+      - "tests/app-verify-command.test.ts"
+      - "tests/support/app-bundle.ts"
+      - "package.json"
+      - "bun.lock"
       - "mise.toml"
       - "mise.lock"
       - ".github/workflows/swift.yml"
@@ -37,5 +44,7 @@ jobs:
         run: xcodebuild -version && swift --version && mise ls --current
       - name: Swift build, source guards, format and tests
         run: bun run check:swift
+      - name: Read real codesign output and run the app:verify command
+        run: bun test tests/app-verify.test.ts tests/app-verify-command.test.ts
       - name: Build the app ad hoc and check the flags any signature must carry
         run: bun run app:verify --build-only

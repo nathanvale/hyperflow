@@ -1,3 +1,5 @@
+import { dirname } from "node:path";
+
 const appleEvents = "com.apple.security.automation.apple-events";
 const hardenedRuntimeFlag = 0x1_00_00;
 const again = "then run bun run app:verify again.";
@@ -12,7 +14,9 @@ export type BuildReading = {
   readonly signature: string;
   readonly requirement: string;
   readonly entitlements: unknown;
-  readonly usage: string | undefined;
+  readonly usage:
+    | { readonly read: true; readonly text: string }
+    | { readonly read: false; readonly reason: string };
 };
 
 type Builds =
@@ -92,18 +96,24 @@ function runtimeFindings(signature: string): string[] {
   ];
 }
 
+function usageFindings(usage: BuildReading["usage"]): string[] {
+  const repair = `Repair: add it to app/AppShell/Info.plist, ${again}`;
+  if (!usage.read)
+    return [
+      `Info.plist has no NSAppleEventsUsageDescription text (${usage.reason}). ${repair}`,
+    ];
+  return usage.text.trim() === ""
+    ? [`Info.plist has no NSAppleEventsUsageDescription text. ${repair}`]
+    : [];
+}
+
 function anyIdentityFindings(build: BuildReading): string[] {
   const strict = build.strict.passed
     ? []
     : [
-        `codesign --verify --strict refused the bundle: ${build.strict.output.trim()}. Repair: rebuild it with bun run --cwd app build, ${again}`,
+        `codesign --verify --strict refused the bundle: ${build.strict.output.trim()}. Repair: delete ${dirname(build.app)}, ${again}`,
       ];
-  const usage =
-    build.usage !== undefined && build.usage.trim() !== ""
-      ? []
-      : [
-          `Info.plist has no NSAppleEventsUsageDescription text. Repair: add it to app/AppShell/Info.plist, ${again}`,
-        ];
+  const usage = usageFindings(build.usage);
   return [
     ...strict,
     ...runtimeFindings(build.signature),
@@ -156,8 +166,12 @@ function sameRequirementFindings(
   ];
 }
 
-const located = (build: BuildReading, findings: readonly string[]) =>
-  findings.map((finding) => `${build.app}: ${finding}`);
+function located(
+  build: BuildReading,
+  findings: readonly string[],
+): readonly string[] {
+  return findings.map((finding) => `${build.app}: ${finding}`);
+}
 
 export function findingsFor(builds: Builds): readonly string[] {
   switch (builds.scope) {

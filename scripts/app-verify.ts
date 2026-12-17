@@ -6,7 +6,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { type BuildReading, findingsFor } from "./app-verify-rules.ts";
 import { type Finished, startChild } from "./process-runner.ts";
 
@@ -24,11 +24,26 @@ type Read =
   | { readonly ok: true; readonly reading: BuildReading }
   | { readonly ok: false; readonly finding: string };
 
-function program(
+const stopSignals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
+async function program(
   argv: readonly string[],
   limitMilliseconds: number,
 ): Promise<Finished> {
-  return startChild(argv, { limitMilliseconds }).finished;
+  const child = startChild(argv, { limitMilliseconds });
+  const stop = () => child.stop();
+  for (const signal of stopSignals) process.on(signal, stop);
+  try {
+    return await child.finished;
+  } finally {
+    for (const signal of stopSignals) process.off(signal, stop);
+  }
+}
+
+function ending(finished: Finished): string {
+  return finished.signalCode === null
+    ? `exit ${finished.exitCode}`
+    : `stopped by ${finished.signalCode}`;
 }
 
 function answered(finished: Finished): boolean {
@@ -38,7 +53,7 @@ function answered(finished: Finished): boolean {
 function refusal(finished: Finished): string {
   return finished.timedOut
     ? `no answer within ${readLimitMilliseconds / 1000} s`
-    : finished.stderr.trim() || `exit ${finished.exitCode}`;
+    : finished.stderr.trim() || ending(finished);
 }
 
 function parsedJson(
@@ -73,7 +88,7 @@ async function readEntitlements(
     : { ok: false, reason: "plutil printed text that is not JSON" };
 }
 
-async function readUsage(app: string): Promise<string | undefined> {
+async function readUsage(app: string): Promise<BuildReading["usage"]> {
   const extracted = await program(
     [
       "plutil",
@@ -88,7 +103,9 @@ async function readUsage(app: string): Promise<string | undefined> {
     ],
     readLimitMilliseconds,
   );
-  return answered(extracted) ? extracted.stdout : undefined;
+  return answered(extracted)
+    ? { read: true, text: extracted.stdout }
+    : { read: false, reason: refusal(extracted) };
 }
 
 async function readBuild(app: string, scratch: string): Promise<Read> {
@@ -99,18 +116,23 @@ async function readBuild(app: string, scratch: string): Promise<Read> {
   if (!answered(signature))
     return {
       ok: false,
-      finding: `${app}: codesign could not read the signature: ${refusal(signature)}. Repair: build and sign it with bun run --cwd app build, ${again}`,
+      finding: `${app}: codesign could not read the signature: ${refusal(signature)}. Repair: delete ${dirname(app)}, ${again}`,
     };
-  const [strict, requirement, entitlements, usageText] = await Promise.all([
+  const [strict, requirement, entitlements, usageRead] = await Promise.all([
     program(["codesign", "--verify", "--strict", app], readLimitMilliseconds),
     program(["codesign", "-d", "-r-", app], readLimitMilliseconds),
     readEntitlements(app, scratch),
     readUsage(app),
   ]);
+  if (!answered(requirement))
+    return {
+      ok: false,
+      finding: `${app}: codesign could not print the designated requirement: ${refusal(requirement)}. Repair: delete ${dirname(app)}, ${again}`,
+    };
   if (!entitlements.ok)
     return {
       ok: false,
-      finding: `${app}: the signed entitlements could not be read: ${entitlements.reason}. Repair: build and sign it with bun run --cwd app build, ${again}`,
+      finding: `${app}: the signed entitlements could not be read: ${entitlements.reason}. Repair: delete ${dirname(app)}, ${again}`,
     };
   return {
     ok: true,
@@ -122,7 +144,7 @@ async function readBuild(app: string, scratch: string): Promise<Read> {
       signature: signature.stderr,
       requirement: requirement.stdout,
       entitlements: entitlements.value,
-      usage: usageText,
+      usage: usageRead,
     },
   };
 }
@@ -152,19 +174,28 @@ export async function verifyBuilds(apps: Apps): Promise<readonly string[]> {
   }
 }
 
-async function buildInto(folder: string): Promise<string | undefined> {
+async function buildInto(
+  folder: string,
+): Promise<
+  { readonly built: true } | { readonly built: false; readonly finding: string }
+> {
   const built = await program(
     ["sh", join(appFolder, "build-app.sh"), folder],
     buildLimitMilliseconds,
   );
-  if (answered(built)) return undefined;
+  if (answered(built)) return { built: true };
   mkdirSync(folder, { recursive: true });
   const log = join(folder, "build.log");
   writeFileSync(log, built.stdout + built.stderr);
   const cause = built.timedOut
     ? `did not finish within ${buildLimitMilliseconds / 60_000} minutes`
-    : `failed with exit ${built.exitCode}`;
-  return `app/build-app.sh ${cause} for ${folder}; its output is in ${log}. Repair: fix the build error that log names, ${again}`;
+    : built.signalCode === null
+      ? `failed with exit ${built.exitCode}`
+      : `stopped by ${built.signalCode}`;
+  return {
+    built: false,
+    finding: `app/build-app.sh ${cause} for ${folder}; its output is in ${log}. Repair: fix the build error that log names, ${again}`,
+  };
 }
 
 function scopeOf(argv: readonly string[]): Apps["scope"] | undefined {
@@ -196,9 +227,9 @@ async function main(argv: readonly string[]): Promise<number> {
   const first = join(appFolder, "build", "first");
   const second = join(appFolder, "build", "second");
   for (const folder of scope === "full" ? [first, second] : [first]) {
-    const failed = await buildInto(folder);
-    if (failed !== undefined) {
-      writeLine(process.stderr, failed);
+    const build = await buildInto(folder);
+    if (!build.built) {
+      writeLine(process.stderr, build.finding);
       return 2;
     }
   }
