@@ -19,10 +19,15 @@ public enum AppLaunch {
     case .success(let listening): socket = listening
     case .failure(let problem): stop(stopMessage(for: problem, stateFolder: folders.state))
     }
+    let testMode = environment["HYPERFLOW_APP_TEST"] == "1"
+    let alert = AccessibilityAlert.onScreen()
     let answers = AppSocketRequests(
       folders: folders,
-      testMode: environment["HYPERFLOW_APP_TEST"] == "1",
-      windowSystem: NativeWindowSystem()
+      testMode: testMode,
+      windowSystem: NativeWindowSystem(),
+      whenPermissionMissing: { state in
+        if !testMode { Task { alert.offer(state) } }
+      }
     )
     let connections = socket.connections()
     Task {
@@ -31,6 +36,12 @@ public enum AppLaunch {
       }
     }
     NSApplication.shared.setActivationPolicy(.accessory)
+    if !testMode {
+      if let message = loginItemMessage(for: startAtLogin(MainAppLoginItem())) {
+        FileHandle.standardError.write(Data((message + "\n").utf8))
+      }
+      Task { alert.offer(await answers.accessibility.state()) }
+    }
     NSApplication.shared.run()
     exit(0)
   }
