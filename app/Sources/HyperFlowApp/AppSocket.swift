@@ -22,10 +22,8 @@ nonisolated public struct AppSocketConnection: Sendable {
     let bytes = Array((answer + "\n").utf8)
     var sent = 0
     while sent < bytes.count {
-      let wrote = bytes.withUnsafeBytes { raw -> Int in
-        guard let base = raw.baseAddress else { return -1 }
-        return unsafe write(descriptor, base + sent, bytes.count - sent)
-      }
+      let rest = Array(bytes[sent...])
+      let wrote = unsafe write(descriptor, rest, rest.count)
       if wrote < 0 && errno == EINTR { continue }
       if wrote <= 0 { break }
       sent += wrote
@@ -52,10 +50,8 @@ nonisolated public final class AppSocket: Sendable {
     guard descriptor >= 0 else { throw .system(call: "socket", code: errno) }
     var address = socketAddress(path)
     let previous = umask(0o177)
-    let bound = withUnsafePointer(to: &address) { pointer in
-      unsafe pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { address in
-        unsafe bind(descriptor, address, socklen_t(MemoryLayout<sockaddr_un>.size))
-      }
+    let bound = unsafe withSocketAddress(&address) { address, length in
+      unsafe bind(descriptor, address, length)
     }
     let bindError = errno
     umask(previous)
@@ -114,10 +110,7 @@ nonisolated private func readLine(_ descriptor: Int32) -> String? {
   var line: [UInt8] = []
   var chunk = [UInt8](repeating: 0, count: 1024)
   while line.count < 16_384 {
-    let count = chunk.withUnsafeMutableBytes { raw -> Int in
-      guard let base = raw.baseAddress else { return -1 }
-      return unsafe read(descriptor, base, raw.count)
-    }
+    let count = unsafe read(descriptor, &chunk, chunk.count)
     if count < 0 && errno == EINTR { continue }
     if count <= 0 { break }
     if let end = chunk[0..<count].firstIndex(of: UInt8(ascii: "\n")) {
@@ -145,10 +138,8 @@ nonisolated private func removeDeadSocket(_ path: String) throws(AppSocketProble
   guard probe >= 0 else { throw .system(call: "socket", code: errno) }
   defer { close(probe) }
   var address = socketAddress(path)
-  let connected = withUnsafePointer(to: &address) { pointer in
-    unsafe pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { address in
-      unsafe connect(probe, address, socklen_t(MemoryLayout<sockaddr_un>.size))
-    }
+  let connected = unsafe withSocketAddress(&address) { address, length in
+    unsafe connect(probe, address, length)
   }
   if connected == 0 { throw .secondInstance(path: path) }
   switch errno {
@@ -163,9 +154,16 @@ nonisolated private func socketAddress(_ path: String) -> sockaddr_un {
   var address = sockaddr_un()
   address.sun_family = sa_family_t(AF_UNIX)
   address.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
-  let bytes = Array(path.utf8)
-  withUnsafeMutableBytes(of: &address.sun_path) { raw in
-    unsafe raw.copyBytes(from: bytes.prefix(raw.count - 1))
-  }
+  let bytes = Array(path.utf8.prefix(MemoryLayout.size(ofValue: address.sun_path) - 1))
+  unsafe memcpy(&address.sun_path, bytes, bytes.count)
   return address
+}
+
+nonisolated private func withSocketAddress(
+  _ address: UnsafePointer<sockaddr_un>,
+  _ call: (UnsafePointer<sockaddr>, socklen_t) -> Int32
+) -> Int32 {
+  unsafe address.withMemoryRebound(to: sockaddr.self, capacity: 1) { rebound in
+    unsafe call(rebound, socklen_t(MemoryLayout<sockaddr_un>.size))
+  }
 }
