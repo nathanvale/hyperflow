@@ -280,8 +280,10 @@ export function readPressSnapshot(
   let raw: unknown;
   try {
     raw = JSON.parse(text);
-  } catch {
-    return { ok: false, reason: "Press snapshot is not valid JSON." };
+  } catch (error) {
+    if (error instanceof SyntaxError)
+      return { ok: false, reason: "Press snapshot is not valid JSON." };
+    throw error;
   }
   return pressSnapshotFrom(raw, options);
 }

@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { chmodSync, rmSync } from "node:fs";
+import { appendFileSync, chmodSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { runInProcess } from "agent-cli-kernel";
 import { hyperflowCli } from "../src/commands.ts";
@@ -65,7 +65,7 @@ test("slot stats matches a hand-counted fixture oracle for every stat per slot, 
   ]);
 
   const result = await fixture.run(["slot", "stats"]);
-  expect(result.exitCode).toBe(0);
+  expect(result.exitCode, result.message).toBe(0);
   expect(result.causeCode).toBe("SUCCESS_UNCHANGED");
   expect(result.message).toBe(
     "6 presses, median 250 ms, p90 500 ms, 2 non-success.",
@@ -178,7 +178,7 @@ test("slot stats --since filters inclusively from the given date or timestamp", 
   ]);
 
   const result = await fixture.run(["slot", "stats", "--since", "2026-12-02"]);
-  expect(result.exitCode).toBe(0);
+  expect(result.exitCode, result.message).toBe(0);
   expect(result.causeCode).toBe("SUCCESS_UNCHANGED");
   expect(result.data).toMatchObject({
     mode: "stats",
@@ -225,7 +225,7 @@ test("slot stats --before and --after compares two periods and reports deltas", 
     "--after",
     "2026-12-03T10:00:00.000Z",
   ]);
-  expect(result.exitCode).toBe(0);
+  expect(result.exitCode, result.message).toBe(0);
   expect(result.causeCode).toBe("SUCCESS_UNCHANGED");
   expect(result.message).toBe(
     "Before: 2 presses (median 1000 ms); after: 1 presses (median 300 ms).",
@@ -260,7 +260,7 @@ test("slot stats --before and --after compares two periods and reports deltas", 
 test("slot stats refuses an invalid date or inverted before/after window with DOMAIN_HYPERFLOW_STATS_WINDOW_INVALID", async () => {
   const fixture = fixtureWith();
   const badDate = await fixture.run(["slot", "stats", "--since", "not-a-date"]);
-  expect(badDate.exitCode).toBe(3);
+  expect(badDate.exitCode, badDate.message).toBe(3);
   expect(badDate.causeCode).toBe("DOMAIN_HYPERFLOW_STATS_WINDOW_INVALID");
 
   const rolloverDate = await fixture.run([
@@ -269,7 +269,7 @@ test("slot stats refuses an invalid date or inverted before/after window with DO
     "--since",
     "2026-02-30",
   ]);
-  expect(rolloverDate.exitCode).toBe(3);
+  expect(rolloverDate.exitCode, rolloverDate.message).toBe(3);
   expect(rolloverDate.causeCode).toBe("DOMAIN_HYPERFLOW_STATS_WINDOW_INVALID");
 
   const inverted = await fixture.run([
@@ -280,7 +280,7 @@ test("slot stats refuses an invalid date or inverted before/after window with DO
     "--after",
     "2026-12-03T10:00:00Z",
   ]);
-  expect(inverted.exitCode).toBe(3);
+  expect(inverted.exitCode, inverted.message).toBe(3);
   expect(inverted.causeCode).toBe("DOMAIN_HYPERFLOW_STATS_WINDOW_INVALID");
 });
 
@@ -307,7 +307,7 @@ test("slot stats refuses invalid storage setting with DOMAIN_HYPERFLOW_STORAGE_I
     const ran = await runInProcess(contract, setup)(["slot", "stats"]);
     expect(ran.kind).toBe("envelope");
     if (ran.kind !== "envelope") throw new Error("Expected envelope.");
-    expect(ran.envelope.result.exitCode).toBe(3);
+    expect(ran.envelope.result.exitCode, ran.envelope.message).toBe(3);
     expect(ran.envelope.result.causeCode).toBe(
       "DOMAIN_HYPERFLOW_STORAGE_INVALID",
     );
@@ -343,7 +343,7 @@ test("slot stats --before and --after annotates leave and repeat across the comp
     "--after",
     "2026-12-03T10:00:00.000Z",
   ]);
-  expect(result.exitCode).toBe(0);
+  expect(result.exitCode, result.message).toBe(0);
   expect(result.data).toMatchObject({
     mode: "compare",
     before: {
@@ -366,7 +366,7 @@ test("slot stats --before and --after annotates leave and repeat across the comp
 test("slot stats treats a missing press-usage folder as empty data and refuses an unreadable day file", async () => {
   const missingFixture = fixtureWith();
   const empty = await missingFixture.run(["slot", "stats"]);
-  expect(empty.exitCode).toBe(0);
+  expect(empty.exitCode, empty.message).toBe(0);
   expect(empty.causeCode).toBe("SUCCESS_UNCHANGED");
   expect(empty.data).toMatchObject({
     mode: "stats",
@@ -387,9 +387,32 @@ test("slot stats treats a missing press-usage folder as empty data and refuses a
   chmodSync(dayFile, 0o000);
   try {
     const failed = await unreadableFixture.run(["slot", "stats"]);
-    expect(failed.exitCode).toBe(3);
+    expect(failed.exitCode, failed.message).toBe(3);
     expect(failed.causeCode).toBe("DOMAIN_HYPERFLOW_PRESS_USAGE_UNREADABLE");
   } finally {
     chmodSync(dayFile, 0o600);
   }
+});
+
+test("slot stats refuses a day file that is not valid UTF-8 and names it", async () => {
+  const fixture = fixtureWith();
+  seedUsage(fixture, "2026-12-03", [
+    {
+      time: "2026-12-03T10:00:00.000Z",
+      slot: "3",
+      kind: "go",
+      durationMilliseconds: 100,
+      causeCode: "SUCCESS_COMPLETED",
+    },
+  ]);
+  const valid = await fixture.run(["slot", "stats"]);
+  const dayFile = join(usageFolderOf(fixture), "2026-12-03.jsonl");
+  appendFileSync(dayFile, new Uint8Array([0x7b, 0xff, 0x7d, 0x0a]));
+  const failed = await fixture.run(["slot", "stats"]);
+  expect({ valid: valid.data, ...failed }).toMatchObject({
+    valid: { total: { count: 1 } },
+    exitCode: 3,
+    causeCode: "DOMAIN_HYPERFLOW_PRESS_USAGE_UNREADABLE",
+    message: `Press usage file ${dayFile} is not valid UTF-8 text; delete it, then run this command again.`,
+  });
 });

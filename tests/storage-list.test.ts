@@ -16,7 +16,9 @@ function storageShowRow(
     [process.execPath, cli, "storage", "show", "--json"],
     { cwd, timeout: 20_000, env },
   );
-  expect(ran.exitCode).toBe(0);
+  expect(ran.exitCode, `${ran.stderr.toString()}${ran.stdout.toString()}`).toBe(
+    0,
+  );
   const parsed: unknown = JSON.parse(ran.stdout.toString());
   if (typeof parsed !== "object" || parsed === null) return undefined;
   const result: unknown = Reflect.get(parsed, "result");

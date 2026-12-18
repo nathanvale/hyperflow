@@ -73,7 +73,7 @@ test("runProgramWith ignores stderr truncation when stdout is complete", async (
     'head -c 70000 /dev/zero | tr "\\0" x >&2; printf \'{"ok":true}\'',
   ]);
   await attached.settle();
-  expect(outcome.exitCode).toBe(0);
+  expect(outcome.exitCode, `${outcome.stderr}${outcome.stdout}`).toBe(0);
   expect(outcome.observed).toBe(true);
   expect(outcome.stdout).toBe('{"ok":true}');
   expect(outcome.truncated).toBe(false);

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { decodeStrict } from "../../scripts/strict-text.ts";
 import type { LegacyPathRecord, StoragePath } from "../storage/rules.ts";
 
 export type CycleMemoryPath = string | StoragePath;
@@ -44,9 +45,15 @@ function objectFromJson(text: string): Record<string, unknown> | undefined {
       !Array.isArray(parsed)
       ? Object.fromEntries(Object.entries(parsed))
       : undefined;
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (error instanceof SyntaxError) return undefined;
+    throw error;
   }
+}
+
+function memoryFrom(bytes: Uint8Array): Record<string, unknown> | undefined {
+  const decoded = decodeStrict(bytes);
+  return decoded.kind === "ok" ? objectFromJson(decoded.text) : undefined;
 }
 
 export async function readSlotMemory(
@@ -55,21 +62,25 @@ export async function readSlotMemory(
   onLegacy?: LegacyPathRecord,
 ): Promise<Record<string, unknown> | undefined> {
   const currentFile = fileOf(currentFolderOf(location), slot);
+  let current: Uint8Array | undefined;
   try {
-    return objectFromJson(await readFile(currentFile, "utf8"));
+    current = await readFile(currentFile);
   } catch (error) {
     if (!isMissingError(error)) return undefined;
   }
+  if (current !== undefined) return memoryFrom(current);
   const legacyFolder = legacyFolderOf(location);
   if (legacyFolder === undefined) return undefined;
   const legacyFile = fileOf(legacyFolder, slot);
+  let legacy: Uint8Array;
   try {
-    const text = await readFile(legacyFile, "utf8");
-    onLegacy?.(currentFile, legacyFile);
-    return objectFromJson(text);
-  } catch {
-    return undefined;
+    legacy = await readFile(legacyFile);
+  } catch (error) {
+    if (isMissingError(error)) return undefined;
+    throw error;
   }
+  onLegacy?.(currentFile, legacyFile);
+  return memoryFrom(legacy);
 }
 
 export async function readCycleMemory(

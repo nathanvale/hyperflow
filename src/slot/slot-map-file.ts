@@ -1,5 +1,6 @@
 import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { decodeStrict } from "../../scripts/strict-text.ts";
 import type { LegacyPathRecord, StoragePath } from "../storage/rules.ts";
 import { slotMapFromText, workProfileName } from "./rules.ts";
 import type { SlotMap } from "./rules.ts";
@@ -44,14 +45,22 @@ function readProblem(error: unknown, action: string): string | undefined {
 }
 
 async function readText(path: string): Promise<FileRead> {
+  let bytes: Uint8Array;
   try {
-    return { kind: "ok", text: await readFile(path, "utf8") };
+    bytes = await readFile(path);
   } catch (error) {
     const problem = readProblem(error, "read");
     return problem === undefined
       ? { kind: "missing" }
       : { kind: "unreadable", problem };
   }
+  const decoded = decodeStrict(bytes);
+  return decoded.kind === "ok"
+    ? { kind: "ok", text: decoded.text }
+    : {
+        kind: "unreadable",
+        problem: `${path} is not valid UTF-8 text; save it as UTF-8, then run this command again.`,
+      };
 }
 
 async function pickSlotMapIn(

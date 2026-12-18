@@ -150,7 +150,7 @@ test("overlapping presses that finish out of timestamp order still yield exact r
   const lines = usageLinesIn(folder);
   expect(lines).toHaveLength(4);
   const statsResult = await fixture.run(["slot", "stats"]);
-  expect(statsResult.exitCode).toBe(0);
+  expect(statsResult.exitCode, statsResult.message).toBe(0);
   expect(statsResult.data).toMatchObject({
     bySlot: {
       "3": {
@@ -224,7 +224,7 @@ test("slot focus never rewrites old day files; slot stats deletes whole day file
   expect(readFileSync(boundaryDayFile, "utf8")).toBe(`${boundaryRow}\n`);
 
   const stats = await fixture.run(["slot", "stats"]);
-  expect(stats.exitCode).toBe(0);
+  expect(stats.exitCode, stats.message).toBe(0);
   expect(existsSync(oldDayFile)).toBe(false);
   expect(existsSync(boundaryDayFile)).toBe(true);
   expect(statSync(boundaryDayFile).mode & 0o777).toBe(0o600);
@@ -248,7 +248,7 @@ test("an unwritable press-usage folder never fails slot focus and records a warn
   chmodSync(folder, 0o500);
   try {
     const focused = await fixture.run(["slot", "focus", "3"]);
-    expect(focused.exitCode).toBe(0);
+    expect(focused.exitCode, focused.message).toBe(0);
     expect(focused.causeCode).toBe("SUCCESS_COMPLETED");
 
     const events = diagnosticEventsIn(fixture);

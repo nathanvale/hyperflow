@@ -150,9 +150,9 @@ export function slotStats(
         commandIdentity: identity,
         causeCode: "DOMAIN_HYPERFLOW_PRESS_USAGE_UNREADABLE",
         trigger:
-          "The press usage folder or one of its day files cannot be read.",
+          "The press usage folder or one of its day files cannot be read as UTF-8 text.",
         repairAction:
-          "Check permissions on the press-usage folder and its day files under the hyperflow state folder, then run this command again.",
+          "Check permissions on the press-usage folder and its day files under the hyperflow state folder, or delete a day file that is not valid UTF-8, then run this command again.",
         guidance: {
           next: {
             kind: "instruction",

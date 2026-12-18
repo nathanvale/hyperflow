@@ -52,7 +52,7 @@ function putSlotMap(configHome: string, name: string, app: string) {
 }
 
 function expectSource(ran: Run, source: string) {
-  expect(ran.exitCode).toBe(0);
+  expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(0);
   expect(JSON.parse(ran.stdout)).toMatchObject({
     result: { data: { source } },
   });
@@ -173,7 +173,7 @@ test("an unset HOME still runs when both XDG folders are absolute", () => {
 test("with no usable HOME or XDG folders the CLI says how to repair it", () => {
   inFolder((root) => {
     const ran = invoke({ HOME: "relative-home" }, root, "slot", "list");
-    expect(ran.exitCode).not.toBe(0);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).not.toBe(0);
     expect(ran.stderr).toContain("XDG_CONFIG_HOME");
     expect(ran.stderr).toContain("XDG_STATE_HOME");
   });
@@ -205,7 +205,7 @@ test("a press creates its state folder private and namespaced, leaving an existi
       "focus",
       "3",
     );
-    expect(ran.exitCode).toBe(0);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(0);
     expect(modeOf(base)).toBe(0o755);
     const created = join(base, "nested", "state", "nathanvale", "hyperflow");
     for (const folder of [
@@ -236,7 +236,7 @@ test.each([
       "focus",
       "3",
     );
-    expect(ran.exitCode).toBe(0);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(0);
     expect(
       existsSync(
         join(
@@ -265,7 +265,7 @@ test("a press writes nothing outside the state folder, and never to the shared t
       "focus",
       "3",
     );
-    expect(ran.exitCode).toBe(0);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(0);
     expect(readdirSync(root).sort()).toEqual(before);
     expect(readdirSync(join(root, "home", ".local"))).toEqual(["state"]);
     expect(readdirSync(join(root, "home", ".local", "state")).sort()).toEqual([

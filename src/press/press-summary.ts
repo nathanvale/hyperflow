@@ -41,8 +41,9 @@ function lines(content: string): readonly unknown[] {
       try {
         const parsed: unknown = JSON.parse(line);
         return [parsed];
-      } catch {
-        return [];
+      } catch (error) {
+        if (error instanceof SyntaxError) return [];
+        throw error;
       }
     });
 }

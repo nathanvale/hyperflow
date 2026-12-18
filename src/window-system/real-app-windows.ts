@@ -326,8 +326,9 @@ function json(text: string): unknown {
   try {
     const parsed: unknown = JSON.parse(text);
     return parsed;
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (error instanceof SyntaxError) return undefined;
+    throw error;
   }
 }
 

@@ -11,6 +11,7 @@ import {
   recordedHitsFile,
 } from "./glossary.ts";
 import { treeTexts } from "./staged-texts.ts";
+import { strictUtf8Decoder as utf8Strict } from "./strict-text.ts";
 
 function compiler(root: string, texts: ReadonlyMap<string, string>) {
   const sources = new Map(
@@ -50,24 +51,27 @@ function compiler(root: string, texts: ReadonlyMap<string, string>) {
   return { sources, checker: program.getTypeChecker() };
 }
 
+const namedDeclarationPredicates: readonly ((
+  node: ts.Node,
+) => node is ts.NamedDeclaration)[] = [
+  ts.isDeclarationStatement,
+  ts.isVariableDeclaration,
+  ts.isParameter,
+  ts.isPropertyDeclaration,
+  ts.isPropertySignature,
+  ts.isMethodDeclaration,
+  ts.isMethodSignature,
+  ts.isGetAccessorDeclaration,
+  ts.isSetAccessorDeclaration,
+  ts.isEnumMember,
+  ts.isExportSpecifier,
+  ts.isBindingElement,
+];
+
 function declarationName(node: ts.Node) {
-  const declarationKinds: readonly ((node: ts.Node) => boolean)[] = [
-    ts.isDeclarationStatement,
-    ts.isVariableDeclaration,
-    ts.isParameter,
-    ts.isPropertyDeclaration,
-    ts.isPropertySignature,
-    ts.isMethodDeclaration,
-    ts.isMethodSignature,
-    ts.isGetAccessorDeclaration,
-    ts.isSetAccessorDeclaration,
-    ts.isEnumMember,
-    ts.isExportSpecifier,
-    ts.isBindingElement,
-  ];
-  return declarationKinds.some((kind) => kind(node))
-    ? (node as ts.NamedDeclaration).name
-    : undefined;
+  for (const matches of namedDeclarationPredicates)
+    if (matches(node)) return node.name;
+  return undefined;
 }
 
 function publicNode(node: ts.Node): boolean {
@@ -189,19 +193,18 @@ function parameters(
   signature: ts.Signature,
   declaration: string,
 ) {
-  const nodes = signature.parameters
-    .flatMap((parameter) => parameter.declarations ?? [])
-    .filter((node) => publicNode(node) && ts.isParameter(node));
-  for (const node of nodes)
-    for (const key of parameterKeys((node as ts.ParameterDeclaration).name))
-      remember(context, key.text, key, `${declaration}.${key.text}`);
+  for (const parameter of signature.parameters)
+    for (const node of parameter.declarations ?? [])
+      if (publicNode(node) && ts.isParameter(node))
+        for (const key of parameterKeys(node.name))
+          remember(context, key.text, key, `${declaration}.${key.text}`);
 }
 
 function returnedTypes(context: Context, signature: ts.Signature): ts.Type[] {
   const result = context.checker.getReturnTypeOfSignature(signature);
   const promised =
-    result.symbol?.getName() === "Promise" && result.flags & ts.TypeFlags.Object
-      ? context.checker.getTypeArguments(result as ts.TypeReference)[0]
+    result.symbol?.getName() === "Promise"
+      ? context.checker.getAwaitedType(result)
       : undefined;
   return promised === undefined ? [result] : [result, promised];
 }
@@ -380,8 +383,6 @@ export function publicDeclarations(
   );
 }
 
-const utf8Strict = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-
 export function publicDeclarationsAtCommit(
   root: string,
   revision: string,
@@ -420,6 +421,19 @@ export function publicDeclarationsAtCommit(
     },
   );
   return publicDeclarations(root, texts, surface);
+}
+
+export function exportedAtBase(root: string, base: string) {
+  return ({ path, export: name }: { path?: string; export?: string }) => {
+    if (path === undefined || name === undefined) return false;
+    const shown = gitInNamesCheck(root, ["show", `${base}:${path}`]);
+    if (shown.exitCode !== 0) return false;
+    const texts = new Map([[path, utf8Strict.decode(shown.stdout)]]);
+    const surface = { exports: [path], consumedExports: [], importers: [] };
+    return publicDeclarations(root, texts, surface).some(
+      (found) => found.declaration === name,
+    );
+  };
 }
 
 export function indexDeclarationsByKey(

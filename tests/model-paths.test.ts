@@ -6,7 +6,7 @@ import type { Divergence, ModelState } from "./support/model-paths.ts";
 const pathsFile = process.env.HYPERFLOW_MODEL_PATHS;
 
 test.skipIf(pathsFile === undefined)(
-  "every press model path matches HyperFlow or diverges in a named way",
+  "every press model path matches HyperFlow or diverges in a named way [skip: needs HYPERFLOW_MODEL_PATHS]",
   async () => {
     const paths = modelPaths(readFileSync(pathsFile ?? "", "utf8"));
     const diverged: Divergence[] = [];

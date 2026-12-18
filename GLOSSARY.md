@@ -199,3 +199,14 @@ The macOS Privacy & Security permission that allows HyperFlow's launcher to read
 
 **Raycast scripts**:
 The folder of thin shell wrappers (`raycast/`) that Raycast binds to hotkeys. The slot script (`raycast/hyperflow-slot.sh`) sends its press request to the app socket with `nc -U -w 1`, and runs `bin/hyperflow slot focus <slot>` when the socket is missing, silent or answers an error. The Chrome script (`raycast/hyperflow-chrome.sh`) calls the CLI directly.
+
+<!-- BEGIN:agent-repo-template-glossary -->
+
+## Template words
+
+Bootstrap wrote these words, and the Template upgrade rewrites them; a check refuses a hand edit inside this Marked block. Write this repository's own words above it.
+
+**ADR**:
+A decision record: one hard-to-reverse design decision and its trade-offs.
+
+<!-- END:agent-repo-template-glossary -->

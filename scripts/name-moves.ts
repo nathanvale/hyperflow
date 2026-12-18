@@ -1,4 +1,7 @@
-import { relative, resolve } from "node:path";
+import { lstatSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { gitInNamesCheck, gitNames } from "./glossary.ts";
+import { type ContentPath, matchesSurface } from "./surface-match.ts";
 
 export type PathItem = {
   readonly path: string;
@@ -72,16 +75,10 @@ export function newPathItems(
   added: readonly string[],
   renames: readonly RenamePair[],
   earlier: ReadonlySet<string>,
-): { allNew: PathItem[]; unkeptNew: PathItem[] } {
-  const kept = keptByRenames(renames);
-  const allNew = itemsFromFiles([
-    ...added,
-    ...renames.map(({ to }) => to),
-  ]).filter(({ path }) => !earlier.has(path));
-  return {
-    allNew,
-    unkeptNew: allNew.filter(({ path }) => !kept.has(path)),
-  };
+): PathItem[] {
+  return itemsFromFiles([...added, ...renames.map(({ to }) => to)]).filter(
+    ({ path }) => !earlier.has(path),
+  );
 }
 
 function pathInside(tree: string, absolute: string): string | undefined {
@@ -89,15 +86,15 @@ function pathInside(tree: string, absolute: string): string | undefined {
   return /^(?:\.\.(?:\/|$)|\/|$)/.test(path) ? undefined : path;
 }
 
-export function keptMoveTargets(
+export function patchMoves(
   tool: unknown,
   input: ReadonlyMap<string, unknown>,
   from: string,
   tree: string,
-): Set<string> {
-  if (tool !== "apply_patch") return new Set();
+): RenamePair[] {
+  if (tool !== "apply_patch") return [];
   const patch = input.get("command");
-  if (typeof patch !== "string") return new Set();
+  if (typeof patch !== "string") return [];
   const moves: RenamePair[] = [];
   let updated: string | undefined;
   for (const line of patch.split("\n")) {
@@ -117,5 +114,91 @@ export function keptMoveTargets(
     }
     if (line.startsWith("*** ")) updated = undefined;
   }
-  return keptByRenames(moves);
+  return moves;
+}
+
+function foldersAbove(path: string): string[] {
+  const parts = path.split("/");
+  return parts.slice(1).map((_, end) => parts.slice(0, end + 1).join("/"));
+}
+
+const noteMode = "100644";
+
+function indexModes(root: string): ReadonlyMap<string, string> {
+  const listed = gitInNamesCheck(root, ["ls-files", "--stage", "-z"]);
+  if (listed.exitCode !== 0)
+    throw new Error(
+      `git ls-files --stage failed: ${listed.stderr.toString().trim()} Repair: run git status to repair the index, then run the names check again.`,
+    );
+  return new Map(
+    gitNames(listed.stdout, "git ls-files --stage")
+      .split("\0")
+      .filter((entry) => entry !== "")
+      .map((entry) => [
+        entry.slice(entry.indexOf("\t") + 1),
+        entry.slice(0, entry.indexOf(" ")),
+      ]),
+  );
+}
+
+export function regularFileTest(
+  root: string,
+  staged: boolean,
+): (path: string) => boolean {
+  if (!staged)
+    return (path) => {
+      const stat = lstatSync(join(root, path), { throwIfNoEntry: false });
+      return stat === undefined || (stat.isFile() && (stat.mode & 0o111) === 0);
+    };
+  let modes: ReadonlyMap<string, string> | undefined;
+  return (path) => {
+    modes ??= indexModes(root);
+    return modes.get(path) === noteMode;
+  };
+}
+
+export type ContentPolicy = {
+  readonly contentPaths: readonly ContentPath[];
+  readonly earlierContentPaths: readonly ContentPath[];
+  readonly isRegularFile: (path: string) => boolean;
+};
+
+function withoutContentNames(
+  paths: readonly string[],
+  { contentPaths, isRegularFile }: ContentPolicy,
+): string[] {
+  if (contentPaths.length === 0) return [...paths];
+  const folders = new Set(paths.flatMap(foldersAbove));
+  const skipped = new Set(
+    paths
+      .filter(
+        (path) =>
+          !folders.has(path) &&
+          matchesSurface(path, contentPaths) &&
+          isRegularFile(path),
+      )
+      .flatMap((path) => [path, ...foldersAbove(path)]),
+  );
+  return paths.filter((path) => !skipped.has(path));
+}
+
+function contentRoot(path: string): string {
+  return (path.split("/")[0] ?? "").toLowerCase();
+}
+
+export function judgedNames(
+  paths: readonly string[],
+  policy: ContentPolicy,
+  renamed: ReadonlySet<string>,
+): string[] {
+  const judged = withoutContentNames(paths, policy);
+  const roots = new Set(
+    [...policy.contentPaths, ...policy.earlierContentPaths].map(contentRoot),
+  );
+  const above = judged.flatMap((path) =>
+    roots.has(contentRoot(path)) ? foldersAbove(path) : [],
+  );
+  return [...new Set([...judged, ...above])].filter(
+    (path) => !renamed.has(path),
+  );
 }

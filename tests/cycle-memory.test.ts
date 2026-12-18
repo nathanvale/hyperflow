@@ -82,3 +82,55 @@ test("a failed recording leaves no temporary file behind", async () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+function memoryFolders() {
+  const root = testFolder("hyperflow-state-");
+  const location = {
+    current: join(root, "current"),
+    legacy: join(root, "legacy"),
+  };
+  mkdirSync(location.current, { recursive: true });
+  mkdirSync(location.legacy, { recursive: true });
+  return { root, location };
+}
+
+const windowMemory = (window: Uint8Array) =>
+  new Uint8Array([
+    ...new TextEncoder().encode('{"window":"'),
+    ...window,
+    ...new TextEncoder().encode('"}'),
+  ]);
+
+test("a memory file that is not valid UTF-8 reads as no memory, and the same file in UTF-8 reads its window", async () => {
+  const { root, location } = memoryFolders();
+  const file = join(location.current, "2.json");
+  try {
+    writeFileSync(file, windowMemory(new TextEncoder().encode("number:7")));
+    const valid = await readCycleMemory(location, "2");
+    writeFileSync(file, windowMemory(new Uint8Array([0x6e, 0xff])));
+    expect({
+      valid,
+      notUtf8: await readCycleMemory(location, "2"),
+    }).toEqual({ valid: "number:7", notUtf8: undefined });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a missing legacy memory file reads as no memory, and an unreadable one surfaces its error", async () => {
+  const { root, location } = memoryFolders();
+  try {
+    const missing = await readCycleMemory(location, "2");
+    mkdirSync(join(location.legacy, "2.json"));
+    const unreadable = await readCycleMemory(location, "2").then(
+      () => "read",
+      (error: unknown) => error,
+    );
+    expect({ missing, unreadable }).toMatchObject({
+      missing: undefined,
+      unreadable: { code: "EISDIR" },
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

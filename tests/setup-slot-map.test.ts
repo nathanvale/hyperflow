@@ -34,7 +34,9 @@ function runSetupSlotMapStep(root: string): {
       PATH: bin,
     },
   });
-  expect(ran.exitCode).toBe(0);
+  expect(ran.exitCode, `${ran.stderr.toString()}${ran.stdout.toString()}`).toBe(
+    0,
+  );
   const parsed: unknown = JSON.parse(ran.stdout.toString());
   const result: unknown =
     typeof parsed === "object" && parsed !== null
