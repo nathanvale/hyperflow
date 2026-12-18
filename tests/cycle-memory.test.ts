@@ -117,19 +117,28 @@ test("a memory file that is not valid UTF-8 reads as no memory, and the same fil
   }
 });
 
-test("a missing legacy memory file reads as no memory, and an unreadable one surfaces its error", async () => {
+test("a missing legacy memory file reads as no memory", async () => {
   const { root, location } = memoryFolders();
   try {
-    const missing = await readCycleMemory(location, "2");
+    expect(await readCycleMemory(location, "2")).toBeUndefined();
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("an unreadable legacy memory file reads as no memory, as an unreadable current one does", async () => {
+  const { root, location } = memoryFolders();
+  try {
     mkdirSync(join(location.legacy, "2.json"));
-    const unreadable = await readCycleMemory(location, "2").then(
-      () => "read",
-      (error: unknown) => error,
-    );
-    expect({ missing, unreadable }).toMatchObject({
-      missing: undefined,
-      unreadable: { code: "EISDIR" },
-    });
+    mkdirSync(join(location.current, "3.json"));
+    const unreadable = await Promise.allSettled([
+      readCycleMemory(location, "2"),
+      readCycleMemory(location, "3"),
+    ]);
+    expect(unreadable).toEqual([
+      { status: "fulfilled", value: undefined },
+      { status: "fulfilled", value: undefined },
+    ]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

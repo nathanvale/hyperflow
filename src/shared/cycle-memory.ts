@@ -56,31 +56,35 @@ function memoryFrom(bytes: Uint8Array): Record<string, unknown> | undefined {
   return decoded.kind === "ok" ? objectFromJson(decoded.text) : undefined;
 }
 
+type MemoryFileRead =
+  | { readonly kind: "read"; readonly bytes: Uint8Array }
+  | { readonly kind: "missing" }
+  | { readonly kind: "unreadable" };
+
+async function memoryFileRead(file: string): Promise<MemoryFileRead> {
+  try {
+    return { kind: "read", bytes: await readFile(file) };
+  } catch (error) {
+    return isMissingError(error) ? { kind: "missing" } : { kind: "unreadable" };
+  }
+}
+
 export async function readSlotMemory(
   location: CycleMemoryPath,
   slot: string,
   onLegacy?: LegacyPathRecord,
 ): Promise<Record<string, unknown> | undefined> {
   const currentFile = fileOf(currentFolderOf(location), slot);
-  let current: Uint8Array | undefined;
-  try {
-    current = await readFile(currentFile);
-  } catch (error) {
-    if (!isMissingError(error)) return undefined;
-  }
-  if (current !== undefined) return memoryFrom(current);
+  const current = await memoryFileRead(currentFile);
+  if (current.kind === "read") return memoryFrom(current.bytes);
+  if (current.kind === "unreadable") return undefined;
   const legacyFolder = legacyFolderOf(location);
   if (legacyFolder === undefined) return undefined;
   const legacyFile = fileOf(legacyFolder, slot);
-  let legacy: Uint8Array;
-  try {
-    legacy = await readFile(legacyFile);
-  } catch (error) {
-    if (isMissingError(error)) return undefined;
-    throw error;
-  }
+  const legacy = await memoryFileRead(legacyFile);
+  if (legacy.kind !== "read") return undefined;
   onLegacy?.(currentFile, legacyFile);
-  return memoryFrom(legacy);
+  return memoryFrom(legacy.bytes);
 }
 
 export async function readCycleMemory(
