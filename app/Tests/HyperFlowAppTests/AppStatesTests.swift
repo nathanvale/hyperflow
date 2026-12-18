@@ -2,6 +2,7 @@ import Foundation
 import ApplicationServices
 import HyperFlowApp
 import NativeWindowSystem
+import Synchronization
 import Testing
 
 let rerun = "rerun: swift test --package-path app --filter AppStates"
@@ -14,6 +15,17 @@ final class TrustReads {
 
   func read() -> Bool {
     return script.count > 1 ? script.removeFirst() : script[0]
+  }
+}
+
+final class WindowReadCount: Sendable {
+  private let count = Mutex(0)
+
+  func counted() -> Int {
+    count.withLock { count in
+      count += 1
+      return count
+    }
   }
 }
 
@@ -198,6 +210,30 @@ struct AppStatesTests {
       seen.append(answer["accessibility"] as? String ?? "missing")
     }
     #expect(seen == ["denied", "unknown-until-relaunch", "unknown-until-relaunch"], "\(rerun)")
+  }
+
+  @Test("a trust change during the window read holds unknown until relaunch for the waiting call")
+  func trustChangeDuringWindowRead() async {
+    let (entered, enter) = AsyncStream<Void>.makeStream()
+    let (release, letGo) = AsyncStream<Void>.makeStream()
+    let reads = TrustReads([true, true, false])
+    let windowReads = WindowReadCount()
+    let reader = AccessibilityPermission(
+      trusted: { reads.read() },
+      readsWindows: { @Sendable @concurrent () async in
+        guard windowReads.counted() == 1 else { return true }
+        enter.yield()
+        for await _ in release { break }
+        return true
+      })
+    let first = Task { await reader.state() }
+    for await _ in entered { break }
+    let second = await reader.state()
+    letGo.yield()
+    #expect(second == .unknownUntilRelaunch, "\(rerun)")
+    #expect(
+      await first.value == .unknownUntilRelaunch,
+      "the call waiting on the window read sees the change; \(rerun)")
   }
 
   @Test("every trust sequence: never granted on a false read, unknown once any read differs")

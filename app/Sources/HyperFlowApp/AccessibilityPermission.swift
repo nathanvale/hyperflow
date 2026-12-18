@@ -58,11 +58,16 @@ public final class AccessibilityPermission {
   }
 
   public func state() async -> AccessibilityState {
-    let trustedNow = trusted()
-    if trustedNow != trustedAtLaunch { changedWhileRunning = true }
-    if changedWhileRunning { return .unknownUntilRelaunch }
-    guard trustedNow else { return .denied }
+    if changedSinceLaunch() { return .unknownUntilRelaunch }
+    guard trustedAtLaunch else { return .denied }
     guard let readsWindows else { return .granted }
-    return await readsWindows() ? .granted : .trustedButBlind
+    let readable = await readsWindows()
+    if changedSinceLaunch() { return .unknownUntilRelaunch }
+    return readable ? .granted : .trustedButBlind
+  }
+
+  private func changedSinceLaunch() -> Bool {
+    if trusted() != trustedAtLaunch { changedWhileRunning = true }
+    return changedWhileRunning
   }
 }
