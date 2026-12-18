@@ -59,7 +59,6 @@ export default tseslint.config(
       ".fallow/**",
       ".worktrees/**",
       ".review/**",
-      "app/**",
     ],
   },
   { linterOptions: { noInlineConfig: true } },

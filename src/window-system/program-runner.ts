@@ -14,8 +14,6 @@ import type {
 } from "./rules.ts";
 import type { PressRecord } from "../shared/press-record.ts";
 
-export type { Clock } from "./rules.ts";
-
 export type ProgramSetup = {
   readonly paths: Readonly<Record<ProgramName, ParsedPath>>;
   readonly timeoutMilliseconds: Milliseconds;

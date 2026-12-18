@@ -1,5 +1,5 @@
-import type { ChromeStep } from "../../src/window-system/chrome-controller.ts";
-import { pressSnapshotFrom } from "../../src/window-system/press-snapshot.ts";
+import type { ChromeController } from "../../src/window-system/chrome-controller.ts";
+import { readPressSnapshot } from "../../src/window-system/press-snapshot.ts";
 import type {
   PressSnapshotInput,
   PressSnapshotResult,
@@ -179,8 +179,8 @@ export function snapshotFromFakeState(
   options: PressSnapshotInput,
 ): PressSnapshotResult {
   if (!reading.readable) return { ok: false, reason: reading.reason };
-  return pressSnapshotFrom(
-    {
+  return readPressSnapshot(
+    JSON.stringify({
       frontmost: frontmostPayload(reading),
       ...(options.includeChrome
         ? {
@@ -189,7 +189,7 @@ export function snapshotFromFakeState(
               : { running: false },
           }
         : {}),
-    },
+    }),
     options,
   );
 }
@@ -233,6 +233,8 @@ type FakeProgramOps = {
   readonly cycleWindows: () => FocusStepResult;
   readonly restoreFinder: () => FocusStepResult;
 };
+
+export type ChromeStep = Awaited<ReturnType<ChromeController["raiseWindow"]>>;
 
 function chromeStepOutcome(step: ChromeStep): ProgramOutcome {
   return okProgramOutcome(

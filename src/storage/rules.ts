@@ -155,10 +155,3 @@ export function readStorageSetting(
     return { ok: false, kind: "missing-base" };
   return { ok: true, paths: storagePathsFrom({ configHome, stateHome, home }) };
 }
-
-export function storagePaths(
-  environment: Readonly<Record<string, string | undefined>>,
-): StoragePaths | undefined {
-  const resolved = readStorageSetting(environment);
-  return resolved.ok ? resolved.paths : undefined;
-}

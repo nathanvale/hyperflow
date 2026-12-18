@@ -36,7 +36,7 @@ remember the window a press last landed on (cycle memory), in
 `$XDG_STATE_HOME/nathanvale/hyperflow/cycle-memory/<slot>.json`. The window is known by
 its macOS window number, found by matching the app's process id and the
 window's position and size in the system window list (public
-`CGWindowListCopyWindowInfo`, which needs no Screen Recording permission for
+`CGWindowListCopyWindowInfo`, which needs no `Screen Recording` permission for
 numbers and bounds). Windows with the same frame, such as two maximised
 windows, are told apart by their front-to-back order, which both lists share.
 When the lists disagree, a hash of the window title stands in;
@@ -281,12 +281,12 @@ was seen to answer.
 ### Why window cycling raises the rearmost window
 
 The first version sent Option+N through System Events, which macOS maps to
-"Move focus to next window" (symbolic hotkey 27). From Raycast, with Caps Lock
+"Move focus to next window" (`AppleSymbolicHotKeys` entry 27). From Raycast, with Caps Lock
 as Control, Nathan's key chord is still down when the script runs, so macOS can
-see Control+Option+N, which is not that shortcut, and nothing moves. A hand test
+see Control+Option+N, which is not that key binding, and nothing moves. A hand test
 showed the same: Option+N changed the window, Control+Option+N did not.
 
-Raising a window with the Accessibility action `AXRaise` does not depend on
+Raising a window with the Accessibility call `AXRaise` does not depend on
 any held key. System Events lists an app's windows front to back, so raising the
 last standard, non-minimised window brings it to the front and the next press
 raises the one behind it. It needs no new dependency. An app with one window is
@@ -295,7 +295,7 @@ success.
 
 ## Raycast
 
-Raycast needs one script file per shortcut. This repository ships starter scripts in `raycast/hyperflow-*.sh` that run `bin/hyperflow slot focus <slot>`. Add that folder in Raycast Settings > Extensions > Script Commands and bind a hotkey to each script. The slot-to-app map exists only in the config file.
+Raycast needs one script file per slot. This repository ships starter scripts in `raycast/hyperflow-*.sh` that run `bin/hyperflow slot focus <slot>`. Add that folder in Raycast Settings > Extensions > Script Commands and bind a key to each script. The slot-to-app map exists only in the config file.
 
 ## Adding a command
 

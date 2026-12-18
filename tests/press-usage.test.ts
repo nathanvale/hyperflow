@@ -17,7 +17,7 @@ import {
   planKindFrom,
   pressUsageLineFrom,
   readPressUsageLine,
-  slotStatsFrom,
+  slotStatsResult,
 } from "../src/press/rules.ts";
 import { millisecondsFrom } from "../src/window-system/rules.ts";
 import {
@@ -332,7 +332,16 @@ test("property: every formatted press usage summary round-trips through readPres
           const reparsed = readPressUsageLine(line);
           expect(reparsed).toEqual({ ok: true, value: rec });
         }
-        const stats = slotStatsFrom(records);
+        const stats = slotStatsResult({
+          kind: "stats",
+          records,
+          since: null,
+          sinceMilliseconds: null,
+        }).data;
+        if (stats.mode !== "stats")
+          throw new Error(
+            "slotStatsResult answered a stats request with compare data.",
+          );
         expect(stats.total.count).toBe(records.length);
         const slotSum = Object.values(stats.bySlot).reduce(
           (sum, bucket) => sum + bucket.count,

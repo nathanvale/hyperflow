@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, normalize } from "node:path";
-import { storagePaths } from "../src/storage/rules.ts";
+import { readStorageSetting } from "../src/storage/rules.ts";
 import { makeFakePrograms, makeSlotFixture } from "./support/slot-fixture.ts";
 import { testFolder } from "./support/test-folder.ts";
 
@@ -117,13 +117,14 @@ test("property: absolute XDG variables resolve under nathanvale/hyperflow and re
       fc.oneof(absolutePath, relativeOrEmptyPath, fc.constant(undefined)),
       fc.oneof(absolutePath, relativeOrEmptyPath, fc.constant(undefined)),
       (home, rawConfig, rawState) => {
-        const resolved = storagePaths({
+        const setting = readStorageSetting({
           HOME: home,
           ...(rawConfig === undefined ? {} : { XDG_CONFIG_HOME: rawConfig }),
           ...(rawState === undefined ? {} : { XDG_STATE_HOME: rawState }),
         });
-        expect(resolved).toBeDefined();
-        if (resolved === undefined) return;
+        expect(setting.ok).toBe(true);
+        if (!setting.ok) return;
+        const resolved = setting.paths;
         const configBase =
           rawConfig !== undefined && rawConfig.startsWith("/")
             ? normalize(rawConfig)

@@ -346,10 +346,6 @@ function statsFromAnnotated(annotated: readonly AnnotatedPress[]): PeriodStats {
   };
 }
 
-export function slotStatsFrom(records: readonly PressUsage[]): PeriodStats {
-  return statsFromAnnotated(annotatePresses(records));
-}
-
 function nullableDelta(
   before: number | null,
   after: number | null,

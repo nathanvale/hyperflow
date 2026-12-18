@@ -230,7 +230,7 @@ function parseChromeSnapshot(
   };
 }
 
-export function pressSnapshotFrom(
+function pressSnapshotFrom(
   raw: unknown,
   options: PressSnapshotInput,
 ): PressSnapshotResult {

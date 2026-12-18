@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readSlotMap } from "../src/slot/slot-map-file.ts";
 import { slotMapFromText } from "../src/slot/rules.ts";
-import { storagePaths } from "../src/storage/rules.ts";
+import { readStorageSetting } from "../src/storage/rules.ts";
 import { testFolder } from "./support/test-folder.ts";
 
 type Made = "file" | "folder";
@@ -104,12 +104,13 @@ describe("slot map parity with the HyperFlow app", () => {
             item.selector,
           );
         }
-        const paths = storagePaths({
+        const setting = readStorageSetting({
           HOME: home,
           HYPERFLOW_CONFIG_HOME: configHome,
           HYPERFLOW_STATE_HOME: join(root, "s"),
         });
-        if (paths === undefined) throw new Error("No storage paths resolved.");
+        if (!setting.ok) throw new Error("No storage paths resolved.");
+        const paths = setting.paths;
         const read = await readSlotMap({
           config: paths.config,
           workProfileSelector: paths.workProfileSelector,
