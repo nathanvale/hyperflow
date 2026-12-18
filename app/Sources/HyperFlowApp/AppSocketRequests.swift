@@ -4,27 +4,26 @@ import PressRules
 
 public let appSocketVersion = 1
 
-nonisolated public enum AccessibilityState: String, Sendable {
-  case granted
-  case denied
-}
-
 public struct AppSocketRequests {
   let folders: StorageFolders
   let testMode: Bool
   let windowSystem: any WindowSystem
-  let trusted: () -> Bool
+  public let accessibility: AccessibilityPermission
+  let whenPermissionMissing: (AccessibilityState) -> Void
 
   public init(
     folders: StorageFolders,
     testMode: Bool,
     windowSystem: any WindowSystem,
-    trusted: @escaping () -> Bool = { AXIsProcessTrusted() }
+    trusted: @escaping () -> Bool = { AXIsProcessTrusted() },
+    readsWindows: (@Sendable @concurrent () async -> Bool)? = nil,
+    whenPermissionMissing: @escaping (AccessibilityState) -> Void = { _ in }
   ) {
     self.folders = folders
     self.testMode = testMode
     self.windowSystem = windowSystem
-    self.trusted = trusted
+    accessibility = AccessibilityPermission(trusted: trusted, readsWindows: readsWindows)
+    self.whenPermissionMissing = whenPermissionMissing
   }
 
   public func answer(to line: String?) async -> String {
@@ -47,7 +46,7 @@ public struct AppSocketRequests {
         "pid": Int(ProcessInfo.processInfo.processIdentifier),
       ]
     case "accessibility":
-      return ["ok": true, "accessibility": accessibility().rawValue, "test": testMode]
+      return ["ok": true, "accessibility": await accessibility.state().rawValue, "test": testMode]
     case "press":
       guard let slot = request["slot"] as? String else { return refusal("unknown-slot") }
       return await press(slot, config: request["config"] as? String)
@@ -56,17 +55,17 @@ public struct AppSocketRequests {
     }
   }
 
-  private func accessibility() -> AccessibilityState {
-    trusted() ? .granted : .denied
-  }
-
   private func servesConfig(_ config: String?) -> Bool {
     guard let config, config.hasPrefix("/") else { return false }
     return normalised(config) == folders.config
   }
 
   private func press(_ slot: String, config: String?) async -> [String: Any] {
-    guard accessibility() == .granted else { return refusal("permission-missing") }
+    let permission = await accessibility.state()
+    if let repair = permission.repair {
+      whenPermissionMissing(permission)
+      return refusal("permission-missing", reason: repair.reason)
+    }
     guard servesConfig(config) else {
       return refusal(
         "not-served", reason: "the press names another config folder than \(folders.config)")

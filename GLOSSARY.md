@@ -120,7 +120,7 @@ _Avoid_: account adapter, profile plugin
 The window system that runs `osascript` and `open` on a Mac. It is a kind of window system.
 
 **HyperFlow app**:
-The signed Mac app in `/Applications` that holds the Accessibility permission and runs a press itself with the Swift press rules. It needs no Bun and no CLI. In T01 it serves only the activation of a running one-app slot; a grouped slot, a Google Chrome slot, an app with a process name of its own, a press that names another config folder, a held slot lock or any other press answers `not-served`, and the Raycast script then runs the CLI. It is part of HyperFlow. Planned: the Chrome Automation permission (T09), and starting at login with no Dock icon (T10). Lives in `app/`.
+The signed Mac app in `/Applications` that holds the Accessibility permission and runs a press itself with the Swift press rules. It needs no Bun and no CLI. In T01 it serves only the activation of a running one-app slot; a grouped slot, a Google Chrome slot, an app with a process name of its own, a press that names another config folder, a held slot lock or any other press answers `not-served`, and the Raycast script then runs the CLI. It is part of HyperFlow. It starts at login with no Dock icon, as Apple's login item (`SMAppService.mainApp`). Planned: the Chrome Automation permission (T09). Lives in `app/`.
 _Avoid_: daemon, Swift app
 
 **Native window system**:
@@ -195,7 +195,15 @@ The idempotent command (`hyperflow setup`, in `src/commands/setup.ts`) that reso
 The small, valid `workspaces.json` written by `hyperflow setup` when no slot map exists at the new or legacy path. It includes a Google Chrome slot with Chrome profile grouping disabled by default, and neighbouring docs explain how to opt in with `"grouping": "chrome-profiles"`.
 
 **Accessibility permission**:
-The macOS Privacy & Security permission that allows HyperFlow's launcher to read and control other apps' windows, checked read-only through the window system port (`AXIsProcessTrusted`).
+The macOS Privacy & Security permission that allows the HyperFlow app, or the CLI's launcher on fallback, to read and control other apps' windows, checked read-only (`AXIsProcessTrusted`), never from `tcc.db`. It is granted, denied, trusted but blind (granted while reads still fail) or unknown until the app relaunches. See also Automation permission.
+
+**Automation permission**:
+The macOS Privacy & Security permission that lets the HyperFlow app send Apple Events to Google Chrome. Read before any Chrome event: granted, denied, not yet asked, or Chrome not running. See also Accessibility permission.
+_Avoid_: Apple Events permission, scripting permission
+
+**Permission alert**:
+The one alert the HyperFlow app shows for a missing permission, naming the single repair: allow it in its Privacy & Security pane, or quit and reopen the app. The app activates itself first, and offers each repair at most once while it runs. See also Accessibility permission.
+_Avoid_: popup, nag, dialog
 
 **Raycast scripts**:
 The folder of thin shell wrappers (`raycast/`) that Raycast binds to hotkeys. The slot script (`raycast/hyperflow-slot.sh`) sends its press request to the app socket with `nc -U -w 1`, and runs `bin/hyperflow slot focus <slot>` when the socket is missing, silent or answers an error. The Chrome script (`raycast/hyperflow-chrome.sh`) calls the CLI directly.

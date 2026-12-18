@@ -1,6 +1,8 @@
 import AppKit
+import ApplicationServices
 import Foundation
 import NativeWindowSystem
+import PressRules
 
 public enum AppLaunch {
   public static func run() -> Never {
@@ -19,10 +21,15 @@ public enum AppLaunch {
     case .success(let listening): socket = listening
     case .failure(let problem): stop(stopMessage(for: problem, stateFolder: folders.state))
     }
-    let answers = AppSocketRequests(
+    let testMode = environment["HYPERFLOW_APP_TEST"] == "1"
+    let messagingTimeout: Float = 0.25
+    let alert = PermissionAlert.onScreen()
+    let answers = requests(
       folders: folders,
-      testMode: environment["HYPERFLOW_APP_TEST"] == "1",
-      windowSystem: NativeWindowSystem()
+      testMode: testMode,
+      windowSystem: NativeWindowSystem(messagingTimeout: messagingTimeout),
+      readsWindows: { await readsFrontmostAppWindows(messagingTimeout: messagingTimeout) },
+      alert: alert
     )
     let connections = socket.connections()
     Task {
@@ -31,8 +38,45 @@ public enum AppLaunch {
       }
     }
     NSApplication.shared.setActivationPolicy(.accessory)
+    Task {
+      let outcome = await begin(
+        testMode: testMode, answers: answers, loginItem: MainAppLoginItem(), alert: alert)
+      if let outcome, let message = loginItemMessage(for: outcome) {
+        FileHandle.standardError.write(Data((message + "\n").utf8))
+      }
+    }
     NSApplication.shared.run()
     exit(0)
+  }
+
+  public static func requests(
+    folders: StorageFolders,
+    testMode: Bool,
+    windowSystem: any WindowSystem,
+    trusted: @escaping () -> Bool = { AXIsProcessTrusted() },
+    readsWindows: @escaping @Sendable @concurrent () async -> Bool,
+    alert: PermissionAlert
+  ) -> AppSocketRequests {
+    AppSocketRequests(
+      folders: folders,
+      testMode: testMode,
+      windowSystem: windowSystem,
+      trusted: trusted,
+      readsWindows: readsWindows,
+      whenPermissionMissing: { state in
+        if !testMode { alert.offer(state) }
+      }
+    )
+  }
+
+  public static func begin(
+    testMode: Bool, answers: AppSocketRequests, loginItem: any LoginItemService,
+    alert: PermissionAlert
+  ) async -> LoginItemOutcome? {
+    guard !testMode else { return nil }
+    let outcome = startAtLogin(loginItem)
+    alert.offer(await answers.accessibility.state())
+    return outcome
   }
 
   private static func stop(_ reason: String) -> Never {
