@@ -7,7 +7,7 @@ export const groupingProviderApps: ReadonlyMap<string, string> = new Map([
   [chromeGroupingProviderName, chromeGroupingProviderApp],
 ]);
 
-export type GroupingProviderSteps = {
+type GroupingProviderSteps = {
   readonly listGroups: boolean;
   readonly windowGroup: boolean;
   readonly raiseWindow: boolean;

@@ -1,13 +1,12 @@
-import type {
-  GroupingProvider,
-  GroupingProviderSteps,
-} from "../../src/grouping-provider/rules.ts";
+import type { GroupingProvider } from "../../src/grouping-provider/rules.ts";
 import {
   appOf,
   userBringsForward,
   userOpensDocument,
 } from "./fake-window-system.ts";
 import type { FakeWorld } from "./fake-window-system.ts";
+
+type GroupingProviderSteps = GroupingProvider["supports"];
 
 type FakeGroupingProviderCalls = {
   listGroups: number;

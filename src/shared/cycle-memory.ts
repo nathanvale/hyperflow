@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { decodeStrict } from "../../scripts/strict-text.ts";
 import type { LegacyPathRecord, StoragePath } from "../storage/rules.ts";
 
 export type CycleMemoryPath = string | StoragePath;
@@ -44,8 +45,27 @@ function objectFromJson(text: string): Record<string, unknown> | undefined {
       !Array.isArray(parsed)
       ? Object.fromEntries(Object.entries(parsed))
       : undefined;
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (error instanceof SyntaxError) return undefined;
+    throw error;
+  }
+}
+
+function memoryFrom(bytes: Uint8Array): Record<string, unknown> | undefined {
+  const decoded = decodeStrict(bytes);
+  return decoded.kind === "ok" ? objectFromJson(decoded.text) : undefined;
+}
+
+type MemoryFileRead =
+  | { readonly kind: "read"; readonly bytes: Uint8Array }
+  | { readonly kind: "missing" }
+  | { readonly kind: "unreadable" };
+
+async function memoryFileRead(file: string): Promise<MemoryFileRead> {
+  try {
+    return { kind: "read", bytes: await readFile(file) };
+  } catch (error) {
+    return isMissingError(error) ? { kind: "missing" } : { kind: "unreadable" };
   }
 }
 
@@ -55,21 +75,16 @@ export async function readSlotMemory(
   onLegacy?: LegacyPathRecord,
 ): Promise<Record<string, unknown> | undefined> {
   const currentFile = fileOf(currentFolderOf(location), slot);
-  try {
-    return objectFromJson(await readFile(currentFile, "utf8"));
-  } catch (error) {
-    if (!isMissingError(error)) return undefined;
-  }
+  const current = await memoryFileRead(currentFile);
+  if (current.kind === "read") return memoryFrom(current.bytes);
+  if (current.kind === "unreadable") return undefined;
   const legacyFolder = legacyFolderOf(location);
   if (legacyFolder === undefined) return undefined;
   const legacyFile = fileOf(legacyFolder, slot);
-  try {
-    const text = await readFile(legacyFile, "utf8");
-    onLegacy?.(currentFile, legacyFile);
-    return objectFromJson(text);
-  } catch {
-    return undefined;
-  }
+  const legacy = await memoryFileRead(legacyFile);
+  if (legacy.kind !== "read") return undefined;
+  onLegacy?.(currentFile, legacyFile);
+  return memoryFrom(legacy.bytes);
 }
 
 export async function readCycleMemory(

@@ -1,6 +1,5 @@
 import { chromeGroupingProviderName } from "../../src/grouping-provider/rules.ts";
-import { chromeWindowsRead } from "../../src/window-system/chrome-controller.ts";
-import type { ChromeStep } from "../../src/window-system/chrome-controller.ts";
+import { chromeController } from "../../src/window-system/chrome-controller.ts";
 import { chromeGroupingProvider } from "../../src/window-system/chrome-grouping-provider.ts";
 import {
   addWindow,
@@ -14,6 +13,7 @@ import {
 } from "./fake-window-snapshot.ts";
 export { appOf, chrome, fakeWorld, okProgramOutcome };
 import type {
+  ChromeStep,
   FakeApp,
   FakeWindow,
   FakeWindowSpec,
@@ -338,7 +338,10 @@ export function fakeWindowSystem(world: FakeWorld): WindowSystem {
   };
   const chromeControl = {
     showing: () => Promise.resolve(chromeShowing(world)),
-    readWindows: () => Promise.resolve(chromeWindowsRead(chromeReading(world))),
+    readWindows: () =>
+      chromeController(() =>
+        Promise.resolve(okProgramOutcome(JSON.stringify(chromeReading(world)))),
+      ).readWindows(),
     raiseWindow: (id: string, title: string) =>
       Promise.resolve(focusChromeWindow(world, id, title, false)),
     restoreWindow: (id: string, title: string) =>

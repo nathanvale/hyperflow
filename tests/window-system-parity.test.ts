@@ -17,7 +17,7 @@ const capturing = process.env.HYPERFLOW_CAPTURE === "1";
 setDefaultTimeout(120_000);
 
 test.skipIf(capturing)(
-  "every parity case has a window snapshot captured on a Mac",
+  "every parity case has a window snapshot captured on a Mac [skip: HYPERFLOW_CAPTURE=1 is capturing snapshots]",
   () => {
     expect(
       parityCases
@@ -41,7 +41,7 @@ function snapshotWithoutSource(snapshot: unknown): unknown {
 
 for (const parity of parityCases)
   test.skipIf(capturing)(
-    `the fake window system answers ${parity.name} as the Mac did`,
+    `the fake window system answers ${parity.name} as the Mac did [skip: HYPERFLOW_CAPTURE=1 is capturing snapshots]`,
     async () => {
       expect(await parity.run(fakeParityWindows())).toEqual(
         snapshotWithoutSource(snapshots[parity.name]),
@@ -49,22 +49,25 @@ for (const parity of parityCases)
     },
   );
 
-describe.skipIf(!onTheMac)("the real window system on this Mac", () => {
-  for (const parity of parityCases)
-    test(`answers ${parity.name} as the fake does`, async () => {
-      const real = await realParityWindows();
-      try {
-        const seen = await parity.run(real);
-        if (capturing) {
-          snapshots[parity.name] = seen;
-          writeFileSync(
-            snapshotsFile,
-            `${JSON.stringify(snapshots, null, 2)}\n`,
-          );
+describe.skipIf(!onTheMac)(
+  "the real window system on this Mac [skip: needs HYPERFLOW_REAL_WINDOWS=1 on a Mac]",
+  () => {
+    for (const parity of parityCases)
+      test(`answers ${parity.name} as the fake does`, async () => {
+        const real = await realParityWindows();
+        try {
+          const seen = await parity.run(real);
+          if (capturing) {
+            snapshots[parity.name] = seen;
+            writeFileSync(
+              snapshotsFile,
+              `${JSON.stringify(snapshots, null, 2)}\n`,
+            );
+          }
+          expect(seen).toEqual(await parity.run(fakeParityWindows()));
+        } finally {
+          await real.cleanUp();
         }
-        expect(seen).toEqual(await parity.run(fakeParityWindows()));
-      } finally {
-        await real.cleanUp();
-      }
-    });
-});
+      });
+  },
+);

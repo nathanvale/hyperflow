@@ -1,13 +1,24 @@
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { basename, join } from "node:path";
 import { get_encoding } from "tiktoken";
+import {
+  gitEnvironment,
+  gitHardening,
+  stagedEnvironment,
+} from "./git-environment.ts";
 import { recordedHitsFile as namesRecordedHitsFile } from "./glossary.ts";
+import {
+  type EntryRefusal,
+  refusalDocsUrl,
+  refusalOf,
+  runEntry,
+} from "./refusal-entry.ts";
+import { strictUtf8Decoder as decoder } from "./strict-text.ts";
 
 export const fileSizeLimit = 5_000;
 const limit = fileSizeLimit;
 const check = "check:file-size";
 const gitTimeout = 4_000;
-const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 export const fileSizeRecordedHitsFile = "recorded-hits/file-size.json";
 const recordedHitsFile = fileSizeRecordedHitsFile;
@@ -93,11 +104,13 @@ function git(
   root: string,
   args: readonly string[],
   stdin?: Uint8Array,
-  env: Readonly<Record<string, string | undefined>> = process.env,
+  env: Readonly<Record<string, string | undefined>> = gitEnvironment(
+    process.env,
+  ),
 ): Uint8Array {
   const result = Bun.spawnSync(["git", ...args], {
     cwd: root,
-    env: { ...env, GIT_OPTIONAL_LOCKS: "0", GIT_NO_LAZY_FETCH: "1" },
+    env: { ...env, ...gitHardening },
     stdin: stdin ?? "ignore",
     stdout: "pipe",
     stderr: "pipe",
@@ -106,6 +119,10 @@ function git(
   });
   if (result.exitedDueToTimeout)
     throw new Error(`git ${args.join(" ")} timed out after ${gitTimeout} ms.`);
+  if (typeof result.signalCode === "string")
+    throw new Error(
+      `git ${args.join(" ")} terminated by signal ${result.signalCode}.`,
+    );
   if (result.exitCode !== 0)
     throw new Error(
       `git ${args.join(" ")} failed: ${result.stderr.toString().trim()}`,
@@ -149,20 +166,26 @@ function workingFiles(root: string): Files {
   );
 }
 
-function stagedEntries(root: string): Map<string, string | undefined> {
-  const fields = gitFields(
+function stagedEntries(
+  root: string,
+  env: Readonly<Record<string, string | undefined>>,
+): Map<string, string | undefined> {
+  const fields = gitFieldsWithEnv(
     root,
-    "diff",
-    "--cached",
-    "--raw",
-    "--no-abbrev",
-    "--no-renames",
-    "--no-ext-diff",
-    "--no-textconv",
-    "--no-relative",
-    "--ita-invisible-in-index",
-    "-z",
-    "--",
+    [
+      "diff",
+      "--cached",
+      "--raw",
+      "--no-abbrev",
+      "--no-renames",
+      "--no-ext-diff",
+      "--no-textconv",
+      "--no-relative",
+      "--ita-invisible-in-index",
+      "-z",
+      "--",
+    ],
+    env,
   );
   const entries = new Map<string, string | undefined>();
   for (let index = 0; index < fields.length; index += 2) {
@@ -230,15 +253,23 @@ function stagedBlobs(
 }
 
 function stagedScanInputs(root: string) {
-  const entries = stagedEntries(root);
+  const env = stagedEnvironment(root, process.env);
+  const entries = stagedEntries(root, env);
   const policy = decoder
-    .decode(git(root, ["rev-parse", "--verify", `:${recordedHitsFile}`]))
+    .decode(
+      git(
+        root,
+        ["rev-parse", "--verify", `:${recordedHitsFile}`],
+        undefined,
+        env,
+      ),
+    )
     .trim();
   const objects = new Set(
     [...entries.values()].filter((object) => object !== undefined),
   );
   objects.add(policy);
-  const blobs = stagedBlobs(root, [...objects]);
+  const blobs = stagedBlobs(root, [...objects], env);
   const files: Files = new Map(
     [...entries].map(([path, object]) => [
       path,
@@ -339,13 +370,12 @@ function scan(files: Files, recordedHits: RecordedHits, staged: boolean) {
   };
 }
 
-function formatCheckError(error: unknown): string {
-  const reason = error instanceof Error ? error.message : String(error);
-  const repair = reason.includes("Repair:")
-    ? ""
-    : " Repair: resolve the Git or filesystem error and run the gate again.";
-  return `${check}: ${reason}${repair}\n`;
-}
+const fileSizeRefusal: EntryRefusal = {
+  check,
+  repair: "resolve the Git or filesystem error and run the gate again.",
+  docs: refusalDocsUrl({ page: "check-file-size" }),
+  exitCode: 2,
+};
 
 export function runFileSizeCheck(args: readonly string[], root: string) {
   const [option, ...rest] = args;
@@ -369,7 +399,11 @@ export function runFileSizeCheck(args: readonly string[], root: string) {
     }
     return scan(files, recordedHits, staged);
   } catch (error) {
-    return { stdout: "", stderr: formatCheckError(error), code: 2 };
+    return {
+      stdout: "",
+      stderr: `${refusalOf(error, fileSizeRefusal)}\n`,
+      code: 2,
+    };
   }
 }
 
@@ -402,6 +436,15 @@ function commitBlobEntries(
   return entries;
 }
 
+export function fileTokenCount(bytes: Uint8Array): number | undefined {
+  const encoding = get_encoding("o200k_base");
+  try {
+    return tokenCount(() => bytes, encoding);
+  } finally {
+    encoding.free();
+  }
+}
+
 export function fileTokensAtCommit(
   root: string,
   commit: string,
@@ -425,8 +468,9 @@ export function fileSizeHitsAtCommit(
   env?: Readonly<Record<string, string | undefined>>,
 ): Map<string, number> {
   const tree = realpathSync(root);
-  const entries = commitBlobEntries(tree, commit, undefined, env);
-  const blobs = stagedBlobs(tree, [...new Set(entries.values())], env);
+  const cleanEnv = gitEnvironment(env ?? process.env);
+  const entries = commitBlobEntries(tree, commit, undefined, cleanEnv);
+  const blobs = stagedBlobs(tree, [...new Set(entries.values())], cleanEnv);
   const oversized = new Map<string, number>();
   const encoding = get_encoding("o200k_base");
   try {
@@ -440,12 +484,13 @@ export function fileSizeHitsAtCommit(
   return oversized;
 }
 
-if (import.meta.main) {
-  const { stdout, stderr, code } = runFileSizeCheck(
-    process.argv.slice(2),
-    join(import.meta.dir, ".."),
-  );
-  process.stdout.write(stdout);
-  process.stderr.write(stderr);
-  process.exitCode = code;
-}
+if (import.meta.main)
+  await runEntry(fileSizeRefusal, () => {
+    const { stdout, stderr, code } = runFileSizeCheck(
+      process.argv.slice(2),
+      join(import.meta.dir, ".."),
+    );
+    process.stdout.write(stdout);
+    process.stderr.write(stderr);
+    return code;
+  });

@@ -28,10 +28,8 @@ import {
 } from "./repository-glossary.ts";
 import { ownershipFile } from "./glossary-ownership.ts";
 import {
-  keptByRenames,
   newPathItems,
   parseNameStatus,
-  type PathItem,
   type RenamePair,
 } from "./name-moves.ts";
 import {
@@ -40,36 +38,24 @@ import {
   type NameWords,
   plainWordsFile,
   readNameWords,
-  segmentWords,
   splitWords,
   unknownDeclarationProblems,
   unknownPathProblems,
 } from "./plain-words.ts";
 import {
+  basePathWords,
+  droppedContentFiles,
   publicSurfaceFile,
+  readEarlierSurface,
   readPublicSurface,
   repositoryNamePaths,
+  repositoryPathItems,
   surfaceTexts,
 } from "./public-surface.ts";
 import { treeTexts } from "./staged-texts.ts";
 import { matchesSurface, type PublicSurface } from "./surface-match.ts";
 
 const codeFile = /\.(?:[cm]?ts|tsx|[cm]?js|jsx)$/;
-
-function repositoryPathItems(
-  root: string,
-  staged: boolean,
-  items: readonly PathItem[],
-): PathItem[] {
-  const paths = new Set(
-    repositoryNamePaths(
-      root,
-      staged,
-      items.map(({ path }) => path),
-    ),
-  );
-  return items.filter(({ path }) => paths.has(path));
-}
 
 function gitCommand(root: string, command: readonly string[]): Buffer {
   const result = gitInNamesCheck(root, command);
@@ -149,26 +135,6 @@ function committedNames(
   return new Set(namesOnPaths(committedFiles(root, revisions)));
 }
 
-function committedPathWords(
-  root: string,
-  revisions: string | readonly string[],
-): string[] {
-  const files = committedFiles(root, revisions);
-  const dirs = new Set<string>();
-  const words: string[] = [];
-  for (const file of files) {
-    const parts = file.split("/");
-    for (let end = 1; end < parts.length; end += 1) {
-      const dir = parts.slice(0, end).join("/");
-      if (dirs.has(dir)) continue;
-      dirs.add(dir);
-      words.push(...segmentWords(dir, false));
-    }
-    words.push(...segmentWords(file, true));
-  }
-  return words;
-}
-
 function gitMoves(root: string, parents: readonly string[]): RenamePair[] {
   const renames: RenamePair[] = [];
   for (const parent of parents) {
@@ -228,7 +194,7 @@ async function revisionDeclarations(
   }
   const hasSurface = committedFileExists(root, revision, publicSurfaceFile);
   if (!hasSurface && !existsSync(join(root, publicSurfaceFile))) return [];
-  const surface = readPublicSurface(
+  const surface = readEarlierSurface(
     hasSurface
       ? gitOrThrow(root, ["show", `${revision}:${publicSurfaceFile}`])
       : readFileSync(join(root, publicSurfaceFile), "utf8"),
@@ -281,9 +247,10 @@ function withBaseWords(
   base: string | readonly string[],
   declarations: readonly PublicDeclaration[],
   blocked: ReadonlySet<string>,
+  staged = false,
 ): NameWords {
   const baseWords = [
-    ...committedPathWords(root, base),
+    ...basePathWords(root, staged, base, committedFiles(root, base)),
     ...declarations.flatMap(({ name }) => splitWords(name)),
   ].filter((word) => !matchesWord(blocked, word));
   return {
@@ -483,7 +450,7 @@ function mergeParents(root: string): string[] {
 export async function givenNameWordProblems(
   tree: string,
   names: readonly string[],
-  keptPaths: ReadonlySet<string> = new Set(),
+  moves: readonly RenamePair[] = [],
 ): Promise<string[]> {
   const parents = mergeParents(tree);
   const loaded = readWorkingNameWords(tree);
@@ -500,15 +467,20 @@ export async function givenNameWordProblems(
   }
   const committed = committedNames(tree, parents);
   const renames = gitMoves(tree, parents);
-  const kept = new Set([...keptPaths, ...keptByRenames(renames)]);
-  const items: PathItem[] = repositoryNamePaths(tree, false, names)
-    .filter((name) => !committed.has(name) && !kept.has(name))
-    .map((name) => ({
-      path: name,
-      isFile:
-        !names.some((other) => other.startsWith(`${name}/`)) &&
-        !isDirectoryAt(tree, name),
-    }));
+  const items = repositoryPathItems(
+    tree,
+    false,
+    names
+      .filter((name) => !committed.has(name))
+      .map((name) => ({
+        path: name,
+        isFile:
+          !names.some((other) => other.startsWith(`${name}/`)) &&
+          !isDirectoryAt(tree, name),
+      })),
+    parents,
+    [...moves, ...renames],
+  );
   const existingFiles = names.filter((path) => isFileAt(tree, path));
   let cachedDecls: Promise<PublicDeclaration[]> | undefined;
   const loadEarlierDecls = () => {
@@ -607,13 +579,19 @@ export async function stagedNameWordProblems(root: string): Promise<string[]> {
   const glossary = readStagedGlossary(root);
   const blocked = blockedBaseWords(baseWords.avoidTerms, glossaryText);
   const { added, renames } = stagedChanges(root, parents);
-  const { unkeptNew } = newPathItems(
-    added,
-    renames,
-    committedNames(root, parents),
-  );
+  const allNew = [
+    ...newPathItems(added, renames, committedNames(root, parents)),
+    ...newPathItems(droppedContentFiles(root, true, parents), [], new Set()),
+  ];
   const earlierDecls = await baseDeclarations(root, parents);
-  const words = withBaseWords(baseWords, root, parents, earlierDecls, blocked);
+  const words = withBaseWords(
+    baseWords,
+    root,
+    parents,
+    earlierDecls,
+    blocked,
+    true,
+  );
   const declarations = await newDeclarationsSince(
     root,
     parents,
@@ -629,7 +607,7 @@ export async function stagedNameWordProblems(root: string): Promise<string[]> {
     ...unknownPathProblems(
       words,
       glossary,
-      repositoryPathItems(root, true, unkeptNew),
+      repositoryPathItems(root, true, allNew, parents, renames),
     ),
     ...(await newDeclarationGlossaryProblems(declarations, glossary, recorded)),
     ...unknownDeclarationProblems(words, glossary, declarations),
@@ -662,11 +640,14 @@ export async function againstNameWordProblems(
     "--exclude-standard",
     "-z",
   ]);
-  const { allNew, unkeptNew } = newPathItems(
-    [...added, ...untracked],
-    renames,
-    committedNames(root, base),
-  );
+  const allNew = [
+    ...newPathItems(
+      [...added, ...untracked],
+      renames,
+      committedNames(root, base),
+    ),
+    ...newPathItems(droppedContentFiles(root, false, base), [], new Set()),
+  ];
   const recorded = readRecordedHits(
     readFileSync(join(root, recordedHitsFile), "utf8"),
   );
@@ -686,20 +667,17 @@ export async function againstNameWordProblems(
     renames,
     earlierDecls,
   );
+  const newPaths = allNew.map(({ path }) => path);
   return [
     ...newNameProblems(
-      repositoryNamePaths(
-        root,
-        false,
-        allNew.map(({ path }) => path),
-      ),
+      repositoryNamePaths(root, false, newPaths, base),
       loaded.glossary,
       recorded,
     ),
     ...unknownPathProblems(
       words,
       loaded.glossary,
-      repositoryPathItems(root, false, unkeptNew),
+      repositoryPathItems(root, false, allNew, base, renames),
     ),
     ...(await newDeclarationGlossaryProblems(
       declarations,

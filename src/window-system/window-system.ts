@@ -13,8 +13,7 @@ import type {
   PressSnapshotInput,
   PressSnapshotResult,
 } from "./press-snapshot.ts";
-import { runProgramWith } from "./program-runner.ts";
-import type { Clock, ProgramSetup, StartProgram } from "./program-runner.ts";
+import type { StartProgram } from "./program-runner.ts";
 import { chromeGroupingProviderName } from "../grouping-provider/rules.ts";
 import type { GroupingProvider } from "../grouping-provider/rules.ts";
 import type { PressRecord } from "../shared/press-record.ts";
@@ -53,12 +52,4 @@ export function realWindowSystem(run: ProgramRun): WindowSystem {
       [chromeGroupingProviderName, chromeGroupingProvider(chrome)],
     ]),
   };
-}
-
-export function realPressWindowSystem(
-  programs: () => ProgramSetup,
-  clock?: Clock,
-): PressWindowSystem {
-  return (start, stopped, record) =>
-    realWindowSystem(runProgramWith(start, programs(), stopped, record, clock));
 }

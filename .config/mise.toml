@@ -1,0 +1,3 @@
+[tools]
+xcodegen = "2.49.0"
+xcbeautify = "3.2.1"

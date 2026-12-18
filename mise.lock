@@ -2,58 +2,35 @@
 
 lockfile_version = 4
 
-[[tools.xcbeautify]]
-version = "3.2.1"
-backend = "aqua:cpisciotta/xcbeautify"
-specifiers = ["3.2.1"]
-unsupported_platforms = [
-    "linux-arm64",
-    "linux-arm64-musl",
-    "windows-x64",
-]
+[[tools.bun]]
+version = "1.4.5"
+backend = "core:bun"
+specifiers = ["1.4.5"]
 
-[tools.xcbeautify."platforms.linux-x64"]
-checksum = "sha256:5302e480b01910fcda9071fcc5a64f0a7fce904965834a1e9ed065bc9638bfe9"
-checksum_source = "mise-versions"
-url = "https://github.com/cpisciotta/xcbeautify/releases/download/3.2.1/xcbeautify-3.2.1-x86_64-unknown-linux-gnu.tar.xz"
-url_api = "https://api.github.com/repos/cpisciotta/xcbeautify/releases/assets/388373840"
+[tools.bun."platforms.linux-arm64"]
+checksum = "sha256:18656a3bf0ea5641f5796ae4213b75255579a70a0fded2f337933785568cdf84"
+url = "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-aarch64.zip"
 
-[tools.xcbeautify."platforms.linux-x64-musl"]
-checksum = "sha256:5302e480b01910fcda9071fcc5a64f0a7fce904965834a1e9ed065bc9638bfe9"
-checksum_source = "mise-versions"
-url = "https://github.com/cpisciotta/xcbeautify/releases/download/3.2.1/xcbeautify-3.2.1-x86_64-unknown-linux-gnu.tar.xz"
-url_api = "https://api.github.com/repos/cpisciotta/xcbeautify/releases/assets/388373840"
+[tools.bun."platforms.linux-arm64-musl"]
+checksum = "sha256:d655765d3a0c0fdf707e27c7aa1a4f2c84f1bbc1f759db7e6e3d3c5be414396c"
+url = "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-aarch64-musl.zip"
 
-[tools.xcbeautify."platforms.macos-arm64"]
-checksum = "sha256:ed32972e41bc3aa19588f8b0f4a0209ef70c663ad60bbf4ad84a2de73355d637"
-url = "https://github.com/cpisciotta/xcbeautify/releases/download/3.2.1/xcbeautify-3.2.1-arm64-apple-macosx.zip"
-url_api = "https://api.github.com/repos/cpisciotta/xcbeautify/releases/assets/388376615"
+[tools.bun."platforms.linux-x64"]
+checksum = "sha256:94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb"
+url = "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64.zip"
 
-[tools.xcbeautify."platforms.macos-x64"]
-checksum = "sha256:ba65e8efc2ebe8c6f13393aaeb88a0ff849278d9480ee1496affaa3db781ac6e"
-checksum_source = "mise-versions"
-url = "https://github.com/cpisciotta/xcbeautify/releases/download/3.2.1/xcbeautify-3.2.1-x86_64-apple-macosx.zip"
-url_api = "https://api.github.com/repos/cpisciotta/xcbeautify/releases/assets/388376611"
+[tools.bun."platforms.linux-x64-baseline"]
+checksum = "sha256:dcb23a18a1c2fff12d57bcef696dbbb42eb67fde29f43816ecb595459a24c463"
+url = "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64-baseline.zip"
 
-[[tools.xcodegen]]
-version = "2.49.0"
-backend = "aqua:yonaskolb/XcodeGen"
-specifiers = ["2.49.0"]
-unsupported_platforms = [
-    "linux-arm64",
-    "linux-arm64-musl",
-    "linux-x64",
-    "linux-x64-musl",
-    "windows-x64",
-]
+[tools.bun."platforms.linux-x64-musl"]
+checksum = "sha256:9b6bdba1fa0914b6adfe48e4438212e2c106d9199b77ba642a9b8a3968a49a59"
+url = "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64-musl.zip"
 
-[tools.xcodegen."platforms.macos-arm64"]
-checksum = "sha256:ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53"
-url = "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip"
-url_api = "https://api.github.com/repos/yonaskolb/XcodeGen/releases/assets/793459189"
+[tools.bun."platforms.linux-x64-musl-baseline"]
+checksum = "sha256:96fb94108eed872ff623ed39007d6b5699a83a5d0086fcfba84921c18145e3e6"
+url = "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64-musl-baseline.zip"
 
-[tools.xcodegen."platforms.macos-x64"]
-checksum = "sha256:ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53"
-checksum_source = "mise-versions"
-url = "https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip"
-url_api = "https://api.github.com/repos/yonaskolb/XcodeGen/releases/assets/793459189"
+[tools.bun."platforms.macos-arm64"]
+checksum = "sha256:b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10"
+url = "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-darwin-aarch64.zip"

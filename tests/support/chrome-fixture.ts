@@ -98,9 +98,7 @@ if (script.includes("hyperflow-chrome-snapshot")) {
     state.vanish = null;
     writeFileSync(stateFile, JSON.stringify(state));
     process.stdout.write(JSON.stringify({ done: false }));
-    process.exit(0);
-  }
-  if (at < 0) process.stdout.write(JSON.stringify({ done: false }));
+  } else if (at < 0) process.stdout.write(JSON.stringify({ done: false }));
   else {
     const [moved = ""] = state.titles.splice(at, 1);
     state.titles.unshift(moved);

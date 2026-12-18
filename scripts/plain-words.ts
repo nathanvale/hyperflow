@@ -8,6 +8,7 @@ import {
 } from "./glossary.ts";
 import { listedEntries } from "./glossary-ownership.ts";
 import type { PathItem } from "./name-moves.ts";
+import { splitWords } from "./surface-match.ts";
 
 export const plainWordsFile = "names-plain-words.json";
 
@@ -29,18 +30,12 @@ export type NameWords = {
 };
 
 const patchPrefix = "tests/planted-faults/patches/";
+const faultRecordPrefix = "tests/planted-faults/fault-records/";
+const adrPrefix = "docs/adr/";
 const leadingDatePrefix = /^(\d{4})-(\d{2})-(\d{2})-(?=[^.])/;
 const glossaryNote = /\([^()]*\)/g;
 
-export function splitWords(text: string): string[] {
-  return text
-    .normalize("NFC")
-    .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2")
-    .replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, "$1 $2")
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((word) => word !== "");
-}
+export { splitWords };
 
 function isCalendarDate(year: number, month: number, day: number): boolean {
   if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) return false;
@@ -61,11 +56,23 @@ function stripDatePrefix(segment: string): string {
   return segment.slice(match[0].length);
 }
 
+function stripAdrPrefix(segment: string): string {
+  const withoutDate = stripDatePrefix(segment);
+  if (withoutDate !== segment) return withoutDate;
+  const withoutNumber = segment.replace(/^\d{4}-/, "");
+  return withoutNumber === segment ? segment : stripDatePrefix(withoutNumber);
+}
+
 function stripFilePrefix(path: string, segment: string): string {
-  if (path.startsWith(patchPrefix) && segment.endsWith(".patch")) {
+  if (
+    (path.startsWith(patchPrefix) && segment.endsWith(".patch")) ||
+    (path.startsWith(faultRecordPrefix) && segment.endsWith(".json"))
+  ) {
     const withoutCommit = segment.replace(/^[0-9a-f]{7,40}-/, "");
     if (withoutCommit !== segment) return withoutCommit;
   }
+  if (path.startsWith(adrPrefix) && segment.endsWith(".md"))
+    return stripAdrPrefix(segment);
   return stripDatePrefix(segment);
 }
 
@@ -78,27 +85,29 @@ export function segmentWords(path: string, isFile: boolean): string[] {
   return splitWords(dot > 0 ? trimmed.slice(0, dot) : trimmed);
 }
 
+const sibilantEnd = /(?:s|x|z|ch|sh)$/;
+const sibilantPlural = /(?:s|x|z|ch|sh)es$/;
+
+function wordForms(word: string): string[] {
+  const forms = [word, `${word}s`];
+  if (sibilantEnd.test(word)) forms.push(`${word}es`);
+  if (word.endsWith("s") && word.length > 1) forms.push(word.slice(0, -1));
+  if (sibilantPlural.test(word) && word.length > 2)
+    forms.push(word.slice(0, -2));
+  return forms;
+}
+
 export function matchesWord(words: ReadonlySet<string>, word: string): boolean {
-  return (
-    words.has(word) ||
-    words.has(`${word}s`) ||
-    (word.endsWith("s") && word.length > 1 && words.has(word.slice(0, -1)))
-  );
+  return wordForms(word).some((form) => words.has(form));
 }
 
 function coveredWord(covered: ReadonlySet<string>, word: string): boolean {
-  return (
-    matchesWord(covered, word) ||
-    (word.endsWith("es") && word.length > 2 && covered.has(word.slice(0, -2)))
-  );
+  return matchesWord(covered, word);
 }
 
 function allowed({ known, plain }: NameWords, word: string): boolean {
   return (
-    matchesWord(known, word) ||
-    plain.has(word) ||
-    plain.has(`${word}s`) ||
-    (word.endsWith("s") && word.length > 1 && plain.has(word.slice(0, -1)))
+    matchesWord(known, word) || wordForms(word).some((form) => plain.has(form))
   );
 }
 
@@ -256,12 +265,10 @@ function avoidTermsFor(
   avoidTerms: ReadonlyMap<string, readonly string[]>,
   word: string,
 ): readonly string[] {
-  const exact = avoidTerms.get(word);
-  if (exact !== undefined) return exact;
-  const plural = avoidTerms.get(`${word}s`);
-  if (plural !== undefined) return plural;
-  if (word.endsWith("s") && word.length > 1)
-    return avoidTerms.get(word.slice(0, -1)) ?? [];
+  for (const form of wordForms(word)) {
+    const terms = avoidTerms.get(form);
+    if (terms !== undefined) return terms;
+  }
   return [];
 }
 
@@ -297,6 +304,10 @@ function isPlantedFaultPatch(path: string, isFile: boolean): boolean {
   return isFile && path.startsWith(patchPrefix) && path.endsWith(".patch");
 }
 
+function isPlantedFaultRecord(path: string, isFile: boolean): boolean {
+  return isFile && path.startsWith(faultRecordPrefix) && path.endsWith(".json");
+}
+
 function isExportedDeclaration({ declaration }: PublicDeclaration): boolean {
   return !declaration.includes(".");
 }
@@ -315,12 +326,12 @@ export function unknownPathProblems(
       ),
   );
   return items.flatMap(({ path, isFile }) =>
-    isPlantedFaultPatch(path, isFile)
+    isPlantedFaultPatch(path, isFile) || isPlantedFaultRecord(path, isFile)
       ? []
       : unknownWordsOf(
           words,
           coveredByGlossaryRule(path, glossary),
-          segmentWords(path, isFile),
+          segmentWords(path, isFile).filter((word) => !/^[0-9]+$/.test(word)),
         ).map(
           (word) =>
             `${path} uses "${word}", ${unknownReason(words, word)}. ${unknownWordRepair(words, word, path)}`,

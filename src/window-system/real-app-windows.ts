@@ -64,7 +64,7 @@ type RealAppWindows = {
   readonly accessibility: () => Promise<AccessibilityPermission>;
 };
 
-export type SystemWindow = {
+type SystemWindow = {
   readonly kCGWindowNumber: number;
   readonly kCGWindowOwnerPID: number;
   readonly kCGWindowLayer: number;
@@ -76,7 +76,7 @@ export type SystemWindow = {
   };
 };
 
-export function windowNumberAt(
+function windowNumberAt(
   listed: readonly SystemWindow[],
   pid: number,
   frames: readonly (readonly number[] | null)[],
@@ -326,8 +326,9 @@ function json(text: string): unknown {
   try {
     const parsed: unknown = JSON.parse(text);
     return parsed;
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (error instanceof SyntaxError) return undefined;
+    throw error;
   }
 }
 

@@ -146,7 +146,7 @@ type ChromeWindowsRead =
     }
   | { readonly readable: false; readonly reason: string };
 
-export type ChromeStep =
+type ChromeStep =
   | {
       readonly observed: boolean;
       readonly done: true;
@@ -180,8 +180,9 @@ function parsed(outcome: ProgramOutcome): unknown {
   try {
     const value: unknown = JSON.parse(outcome.stdout.trim());
     return value;
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (error instanceof SyntaxError) return undefined;
+    throw error;
   }
 }
 
@@ -253,7 +254,7 @@ export function chromeWindowsFromResult(
   });
 }
 
-export function chromeWindowsRead(value: unknown): ChromeWindowsRead {
+function chromeWindowsRead(value: unknown): ChromeWindowsRead {
   const version = field(value, "version");
   return {
     readable: true,

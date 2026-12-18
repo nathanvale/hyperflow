@@ -58,7 +58,7 @@ test("slot stats excludes records older than 30 days when day-file deletion fail
   chmodSync(usageFolder, 0o500);
   try {
     const result = await fixture.run(["slot", "stats"]);
-    expect(result.exitCode).toBe(0);
+    expect(result.exitCode, result.message).toBe(0);
     expect(result.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(existsSync(expiredDayFile)).toBe(true);
     expect(result.data).toMatchObject({
@@ -97,7 +97,7 @@ test("slot stats excludes records older than 30 days when day-file deletion fail
       "--after",
       "2026-12-01T00:00:00.000Z",
     ]);
-    expect(compared.exitCode).toBe(0);
+    expect(compared.exitCode, compared.message).toBe(0);
     expect(compared.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(compared.data).toMatchObject({
       mode: "compare",
@@ -167,7 +167,7 @@ test("slot stats clamps --since older than 30 days to the retention window while
       "--since",
       "2026-01-01",
     ]);
-    expect(clamped.exitCode).toBe(0);
+    expect(clamped.exitCode, clamped.message).toBe(0);
     expect(clamped.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(clamped.data).toMatchObject({
       mode: "stats",
@@ -184,7 +184,7 @@ test("slot stats clamps --since older than 30 days to the retention window while
       "--since",
       "2026-12-02",
     ]);
-    expect(narrowed.exitCode).toBe(0);
+    expect(narrowed.exitCode, narrowed.message).toBe(0);
     expect(narrowed.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(narrowed.data).toMatchObject({
       mode: "stats",
@@ -228,7 +228,7 @@ test("slot stats succeeds when an expired day file is both undeletable and unrea
   chmodSync(usageFolder, 0o500);
   try {
     const result = await fixture.run(["slot", "stats"]);
-    expect(result.exitCode).toBe(0);
+    expect(result.exitCode, result.message).toBe(0);
     expect(result.causeCode).toBe("SUCCESS_UNCHANGED");
     expect(existsSync(expiredDayFile)).toBe(true);
     expect(result.data).toMatchObject({

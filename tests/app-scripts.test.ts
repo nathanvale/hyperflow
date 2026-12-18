@@ -52,7 +52,7 @@ describe("app/build-app.sh", () => {
       HOME: process.env.HOME,
       HYPERFLOW_SIGNING_IDENTITY: "",
     });
-    expect(built.exitCode).not.toBe(0);
+    expect(built.exitCode, built.output).not.toBe(0);
     expect(built.output).toContain("HYPERFLOW_SIGNING_IDENTITY is empty");
     expect(existsSync(marker)).toBe(false);
   });
@@ -63,7 +63,7 @@ describe("app/build-app.sh", () => {
       PATH: path,
       HOME: process.env.HOME,
     });
-    expect(built.exitCode).not.toBe(0);
+    expect(built.exitCode, built.output).not.toBe(0);
     expect(existsSync(marker)).toBe(true);
   });
 });
@@ -125,7 +125,7 @@ describe("app/check-app-sources.sh", () => {
       `func planted() {\n  ${line}\n}\n`,
     );
     const checked = await gate(copy);
-    expect(checked.exitCode).toBe(1);
+    expect(checked.exitCode, checked.output).toBe(1);
     expect(checked.output).toContain("Planted.swift");
     expect(checked.output).toContain(
       "Repair: move each call to the folder named above, or remove it.",
@@ -151,7 +151,7 @@ describe("app/check-app-sources.sh", () => {
     chmodSync(hidden, 0o000);
     const checked = await gate(copy);
     chmodSync(hidden, 0o600);
-    expect(checked.exitCode).toBe(2);
+    expect(checked.exitCode, checked.output).toBe(2);
     expect(checked.output).toContain("grep failed with status 2");
     expect(checked.output).toContain(
       "Repair: make every file under app/Sources and app/AppShell readable, then run bun run check:swift again.",

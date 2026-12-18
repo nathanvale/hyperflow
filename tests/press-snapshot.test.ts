@@ -6,10 +6,7 @@ import { runInProcess } from "agent-cli-kernel";
 import type { ProgramRequest, ProgramResult } from "agent-cli-kernel";
 import { programsAddon } from "agent-cli-kernel/addons/programs";
 import { hyperflowCli } from "../src/commands.ts";
-import {
-  pressSnapshotFrom,
-  readPressSnapshot,
-} from "../src/window-system/press-snapshot.ts";
+import { readPressSnapshot } from "../src/window-system/press-snapshot.ts";
 import { runProgramWith } from "../src/window-system/program-runner.ts";
 import { realWindowSystem } from "../src/window-system/window-system.ts";
 import {
@@ -73,18 +70,18 @@ test("runProgramWith ignores stderr truncation when stdout is complete", async (
     'head -c 70000 /dev/zero | tr "\\0" x >&2; printf \'{"ok":true}\'',
   ]);
   await attached.settle();
-  expect(outcome.exitCode).toBe(0);
+  expect(outcome.exitCode, `${outcome.stderr}${outcome.stdout}`).toBe(0);
   expect(outcome.observed).toBe(true);
   expect(outcome.stdout).toBe('{"ok":true}');
   expect(outcome.truncated).toBe(false);
   expect(problemWith(outcome)).toBeUndefined();
 });
 
-test("pressSnapshotFrom rejects malformed Chrome window entries instead of dropping them", () => {
+test("readPressSnapshot rejects malformed Chrome window entries instead of dropping them", () => {
   const baseFront = { name: "Finder", modifiers: [] };
   expect(
-    pressSnapshotFrom(
-      {
+    readPressSnapshot(
+      JSON.stringify({
         frontmost: baseFront,
         chrome: {
           running: true,
@@ -92,13 +89,13 @@ test("pressSnapshotFrom rejects malformed Chrome window entries instead of dropp
             { id: 123, title: "Inbox", minimised: false, bounds: [0, 0, 8, 8] },
           ],
         },
-      },
+      }),
       { includeChrome: true },
     ).ok,
   ).toBe(false);
   expect(
-    pressSnapshotFrom(
-      {
+    readPressSnapshot(
+      JSON.stringify({
         frontmost: baseFront,
         chrome: {
           running: true,
@@ -106,13 +103,13 @@ test("pressSnapshotFrom rejects malformed Chrome window entries instead of dropp
             { id: "", title: "Inbox", minimised: false, bounds: [0, 0, 8, 8] },
           ],
         },
-      },
+      }),
       { includeChrome: true },
     ).ok,
   ).toBe(false);
   expect(
-    pressSnapshotFrom(
-      {
+    readPressSnapshot(
+      JSON.stringify({
         frontmost: baseFront,
         chrome: {
           running: true,
@@ -120,13 +117,13 @@ test("pressSnapshotFrom rejects malformed Chrome window entries instead of dropp
             { id: "1", title: 99, minimised: false, bounds: [0, 0, 8, 8] },
           ],
         },
-      },
+      }),
       { includeChrome: true },
     ).ok,
   ).toBe(false);
   expect(
-    pressSnapshotFrom(
-      {
+    readPressSnapshot(
+      JSON.stringify({
         frontmost: baseFront,
         chrome: {
           running: true,
@@ -134,13 +131,13 @@ test("pressSnapshotFrom rejects malformed Chrome window entries instead of dropp
             { id: "1", title: "Inbox", minimised: "no", bounds: [0, 0, 8, 8] },
           ],
         },
-      },
+      }),
       { includeChrome: true },
     ).ok,
   ).toBe(false);
   expect(
-    pressSnapshotFrom(
-      {
+    readPressSnapshot(
+      JSON.stringify({
         frontmost: baseFront,
         chrome: {
           running: true,
@@ -148,7 +145,7 @@ test("pressSnapshotFrom rejects malformed Chrome window entries instead of dropp
             { id: "1", title: "Inbox", minimised: false, bounds: [0, 0] },
           ],
         },
-      },
+      }),
       { includeChrome: true },
     ).ok,
   ).toBe(false);
@@ -249,14 +246,14 @@ test("snapshot parse failures are returned as values at the trust boundary and t
     reason: "Press snapshot is not valid JSON.",
   });
   expect(
-    pressSnapshotFrom(
-      { frontmost: { name: "", modifiers: [] } },
+    readPressSnapshot(
+      JSON.stringify({ frontmost: { name: "", modifiers: [] } }),
       { includeChrome: false },
     ),
   ).toEqual({ ok: false, reason: "Press snapshot named no frontmost app." });
   expect(
-    pressSnapshotFrom(
-      { frontmost: { name: "Finder", modifiers: [] } },
+    readPressSnapshot(
+      JSON.stringify({ frontmost: { name: "Finder", modifiers: [] } }),
       { includeChrome: true },
     ),
   ).toEqual({
@@ -264,17 +261,19 @@ test("snapshot parse failures are returned as values at the trust boundary and t
     reason: "Press snapshot is missing Chrome running state.",
   });
   expect(
-    pressSnapshotFrom(
-      {
+    readPressSnapshot(
+      JSON.stringify({
         frontmost: { name: "Finder", modifiers: [] },
         chrome: { running: true },
-      },
+      }),
       { includeChrome: true },
     ),
   ).toEqual({ ok: false, reason: "Press snapshot is missing Chrome windows." });
   expect(
-    pressSnapshotFrom(
-      { frontmost: { name: "Finder", number: "", modifiers: [] } },
+    readPressSnapshot(
+      JSON.stringify({
+        frontmost: { name: "Finder", number: "", modifiers: [] },
+      }),
       { includeChrome: false },
     ),
   ).toEqual({ ok: false, reason: "Invalid window number." });
@@ -326,10 +325,15 @@ test("brand constructors reject invalid milliseconds and window numbers", () => 
   });
 });
 
-test("property: arbitrary unknown snapshot payloads never throw and valid snapshots round-trip", () => {
+const snapshotText = fc.oneof(
+  fc.string(),
+  fc.jsonValue().map((value) => JSON.stringify(value)),
+);
+
+test("property: arbitrary snapshot text never throws and valid snapshots round-trip", () => {
   fc.assert(
-    fc.property(fc.anything(), fc.boolean(), (raw, includeChrome) => {
-      const parsed = pressSnapshotFrom(raw, { includeChrome });
+    fc.property(snapshotText, fc.boolean(), (text, includeChrome) => {
+      const parsed = readPressSnapshot(text, { includeChrome });
       expect(typeof parsed.ok).toBe("boolean");
       if (!parsed.ok) expect(parsed.reason.length).toBeGreaterThan(0);
     }),

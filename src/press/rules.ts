@@ -145,8 +145,10 @@ export function readPressUsageLine(line: string): ReadResult<PressUsage> {
   let raw: unknown;
   try {
     raw = JSON.parse(line);
-  } catch {
-    return { ok: false, reason: "Line is not valid JSON." };
+  } catch (error) {
+    if (error instanceof SyntaxError)
+      return { ok: false, reason: "Line is not valid JSON." };
+    throw error;
   }
   const time = fieldOf(raw, "time");
   const slot = fieldOf(raw, "slot");
@@ -342,10 +344,6 @@ function statsFromAnnotated(annotated: readonly AnnotatedPress[]): PeriodStats {
     bySlot: groupBuckets(annotated, (press) => press.slot),
     byKind: groupBuckets(annotated, (press) => press.kind),
   };
-}
-
-export function slotStatsFrom(records: readonly PressUsage[]): PeriodStats {
-  return statsFromAnnotated(annotatePresses(records));
 }
 
 function nullableDelta(

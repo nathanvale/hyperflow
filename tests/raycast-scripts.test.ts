@@ -165,7 +165,8 @@ describe("the slot Raycast script with macOS nc and plutil", () => {
     "names the config folder it resolved in its press request with %s (needs macOS nc)",
     async (_name, settings, config) => {
       const before = place.requests().length;
-      expect((await press(place, settings)).exitCode).toBe(0);
+      const pressed = await press(place, settings);
+      expect(pressed.exitCode, pressed.stdout).toBe(0);
       expect(place.requests().slice(before)).toEqual([pressRequest(config)]);
     },
   );

@@ -1,7 +1,14 @@
-import { createReadStream } from "node:fs";
-import { appendFile, chmod, mkdir, readdir, rm, stat } from "node:fs/promises";
+import {
+  appendFile,
+  chmod,
+  mkdir,
+  readFile,
+  readdir,
+  rm,
+  stat,
+} from "node:fs/promises";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
+import { decodeStrict } from "../../scripts/strict-text.ts";
 import type { FocusStep } from "../slot/rules.ts";
 import type { Milliseconds, ReadResult } from "../window-system/rules.ts";
 import {
@@ -83,38 +90,44 @@ async function pruneExpiredDayFiles(
   }
 }
 
+async function readDayText(path: string): Promise<ReadResult<string>> {
+  let bytes: Uint8Array;
+  try {
+    bytes = await readFile(path);
+  } catch (error) {
+    if (isMissingError(error)) return { ok: true, value: "" };
+    return {
+      ok: false,
+      reason: `Could not read press usage file ${path}: ${errorMessage(error)}`,
+    };
+  }
+  const decoded = decodeStrict(bytes);
+  if (decoded.kind === "not-utf8")
+    return {
+      ok: false,
+      reason: `Press usage file ${path} is not valid UTF-8 text; delete it, then run this command again.`,
+    };
+  return { ok: true, value: decoded.text };
+}
+
 async function readDayFile(
   path: string,
   records: PressUsage[],
   cutoff?: EpochMilliseconds,
 ): Promise<ReadResult<null>> {
-  const stream = createReadStream(path, { encoding: "utf8" });
-  const lines = createInterface({
-    input: stream,
-    crlfDelay: Number.POSITIVE_INFINITY,
-  });
-  try {
-    for await (const line of lines) {
-      if (line.length === 0) continue;
-      const parsed = readPressUsageLine(line);
-      if (
-        parsed.ok &&
-        (cutoff === undefined ||
-          parsed.value.timeMilliseconds.value >= cutoff.value)
-      )
-        records.push(parsed.value);
-    }
-    return { ok: true, value: null };
-  } catch (error) {
-    if (isMissingError(error)) return { ok: true, value: null };
-    return {
-      ok: false,
-      reason: `Could not read press usage file ${path}: ${errorMessage(error)}`,
-    };
-  } finally {
-    lines.close();
-    stream.destroy();
+  const read = await readDayText(path);
+  if (!read.ok) return read;
+  for (const line of read.value.split(/\r\n|\r|\n/u)) {
+    if (line.length === 0) continue;
+    const parsed = readPressUsageLine(line);
+    if (
+      parsed.ok &&
+      (cutoff === undefined ||
+        parsed.value.timeMilliseconds.value >= cutoff.value)
+    )
+      records.push(parsed.value);
   }
+  return { ok: true, value: null };
 }
 
 type PressUsageInput = {

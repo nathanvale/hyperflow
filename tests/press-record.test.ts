@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeSlotFixture } from "./support/slot-fixture.ts";
 import type { SlotFixture } from "./support/slot-fixture.ts";
@@ -16,13 +16,12 @@ function fixtureWith(options: Parameters<typeof makeSlotFixture>[0]) {
   return fixture;
 }
 
+function recordsFolder(fixture: SlotFixture) {
+  return join(fixture.stateHome, "my-agent-dojo", "hyperflow", "diagnostics");
+}
+
 function recordFiles(fixture: SlotFixture) {
-  const folder = join(
-    fixture.stateHome,
-    "my-agent-dojo",
-    "hyperflow",
-    "diagnostics",
-  );
+  const folder = recordsFolder(fixture);
   return readdirSync(folder)
     .filter((name) => name.endsWith(".jsonl"))
     .map((name) => join(folder, name));
@@ -340,4 +339,88 @@ test("a reopen that brings back only a dialog is not counted as a window", async
   );
   expect(text).toContain('"windowAppeared":false');
   expect(text).toContain('"windowSubrole":"AXDialog"');
+});
+
+const utf8 = (text: string) => new TextEncoder().encode(text);
+
+function startLine(slot: string): string {
+  return `${JSON.stringify({
+    time: "2026-12-03T00:00:00.000Z",
+    event: "press.start",
+    facts: { command: "hyperflow.slot-focus", slot },
+  })}\n`;
+}
+
+function seedRecord(fixture: SlotFixture, name: string, bytes: Uint8Array) {
+  const folder = recordsFolder(fixture);
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const path = join(folder, name);
+  writeFileSync(path, bytes);
+  return path;
+}
+
+test("slot presses refuses a press record that is not valid UTF-8 and names it", async () => {
+  const fixture = fixtureWith({ slots: { "3": ["Google Chrome"] } });
+  const path = seedRecord(fixture, "run-1.jsonl", utf8(startLine("3")));
+  const valid = await fixture.run(["slot", "presses"]);
+  seedRecord(
+    fixture,
+    "run-1.jsonl",
+    new Uint8Array([...utf8(startLine("3")), 0x7b, 0xff, 0x7d, 0x0a]),
+  );
+  const failed = await fixture.run(["slot", "presses"]);
+  expect({ valid: valid.data, ...failed }).toMatchObject({
+    valid: { presses: [{ slot: "3" }] },
+    exitCode: 3,
+    causeCode: "DOMAIN_HYPERFLOW_PRESS_RECORDS_UNREADABLE",
+    message: `Press record ${path} is not valid UTF-8 text; delete it, then run this command again.`,
+  });
+});
+
+test("slot presses refuses a press record it cannot read and names it", async () => {
+  const fixture = fixtureWith({ slots: { "3": ["Google Chrome"] } });
+  seedRecord(fixture, "run-1.jsonl", utf8(startLine("3")));
+  const unreadable = join(recordsFolder(fixture), "run-2.jsonl");
+  mkdirSync(unreadable);
+  const failed = await fixture.run(["slot", "presses"]);
+  expect(failed).toMatchObject({
+    exitCode: 3,
+    causeCode: "DOMAIN_HYPERFLOW_PRESS_RECORDS_UNREADABLE",
+  });
+  expect(failed.message).toStartWith(
+    `Could not read press record ${unreadable}: `,
+  );
+});
+
+test("slot presses lists a record longer than its read limit even when the limit splits a character", async () => {
+  const fixture = fixtureWith({ slots: { "3": ["Google Chrome"] } });
+  const start = utf8(startLine("3"));
+  const fillerOpen = utf8('{"event":"filler","facts":"');
+  const before = 1_000_000 - start.length - fillerOpen.length - 1;
+  const filler = new Uint8Array([
+    ...fillerOpen,
+    ...new Uint8Array(before).fill(0x61),
+    ...utf8("é"),
+    ...utf8('"}\n'),
+  ]);
+  seedRecord(fixture, "run-1.jsonl", new Uint8Array([...start, ...filler]));
+  expect(await fixture.run(["slot", "presses"])).toMatchObject({
+    exitCode: 0,
+    data: { presses: [{ slot: "3" }] },
+  });
+});
+
+test("slot presses refuses a press records folder it cannot read and names it", async () => {
+  const fixture = fixtureWith({ slots: { "3": ["Google Chrome"] } });
+  const folder = recordsFolder(fixture);
+  mkdirSync(join(folder, ".."), { recursive: true });
+  writeFileSync(folder, "not a folder");
+  const failed = await fixture.run(["slot", "presses"]);
+  expect(failed).toMatchObject({
+    exitCode: 3,
+    causeCode: "DOMAIN_HYPERFLOW_PRESS_RECORDS_UNREADABLE",
+  });
+  expect(failed.message).toStartWith(
+    `Could not read press records folder ${folder}: `,
+  );
 });

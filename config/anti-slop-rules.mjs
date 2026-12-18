@@ -1,4 +1,10 @@
-import { isReassigned } from "./anti-slop-bindings.mjs";
+import {
+  importedName,
+  replacesBunModule,
+  isReassigned,
+  resolveVariable,
+  fixedPropertyName,
+} from "./anti-slop-bindings.mjs";
 import { withRuleDocs } from "./rule-docs.mjs";
 import {
   noUnknownTypeAliases,
@@ -39,7 +45,7 @@ const constAt = (path) => `[${path}typeAnnotation.typeName.name="const"]`;
 const assertionAt = (path) =>
   `[${path}type=/^(?:TSAsExpression|TSTypeAssertion)$/]`;
 const chainedMessage =
-  "This assertion chain discards type evidence. Keep the original precise type, or parse untrusted input at its boundary before narrowing it.";
+  "This assertion chain discards type evidence. Repair: keep the original precise type, or parse untrusted input at its boundary before narrowing it.";
 const chainLevels = [
   "",
   "expression.",
@@ -77,25 +83,6 @@ const noChainedTypeAssertions = {
 
 const moduleMockMethods = new Set(["doMock", "mock", "unstable_mockModule"]);
 
-function resolveVariable(sourceCode, identifier) {
-  for (
-    let scope = sourceCode.getScope(identifier);
-    scope;
-    scope = scope.upper
-  ) {
-    const variable = scope.set.get(identifier.name);
-    if (variable !== undefined) return variable;
-  }
-  return null;
-}
-
-function importedName(node) {
-  if (node.type !== "ImportSpecifier") return null;
-  return node.imported.type === "Identifier"
-    ? node.imported.name
-    : node.imported.value;
-}
-
 function isTestFrameworkObject(sourceCode, expression) {
   if (expression.type !== "Identifier") return false;
   const named = expression.name === "vi" || expression.name === "jest";
@@ -119,23 +106,12 @@ function isTestFrameworkImport(definition) {
   );
 }
 
-function staticPropertyName(member) {
-  const { property } = member;
-  if (!member.computed)
-    return property.type === "Identifier" ? property.name : null;
-  if (property.type === "Literal" && typeof property.value === "string")
-    return property.value;
-  return property.type === "TemplateLiteral" &&
-    property.expressions.length === 0
-    ? property.quasis[0].value.cooked
-    : null;
-}
-
 function moduleMockCall(sourceCode, callee) {
+  if (callee.type !== "MemberExpression") return false;
+  if (replacesBunModule(sourceCode, callee)) return true;
   return (
-    callee.type === "MemberExpression" &&
     isTestFrameworkObject(sourceCode, callee.object) &&
-    moduleMockMethods.has(staticPropertyName(callee))
+    moduleMockMethods.has(fixedPropertyName(callee))
   );
 }
 
@@ -145,11 +121,11 @@ const noModuleMocking = {
     schema: [],
     docs: {
       description:
-        "Disallow Vitest and Jest module mocking; tests must replace dependencies through real interfaces.",
+        "Disallow Vitest, Jest and bun:test module mocking; tests must replace dependencies through real interfaces.",
     },
     messages: {
       moduleMock:
-        "Replace module mocking with dependency injection through a real interface, service layer, or faithful test implementation.",
+        "Module mocking hides real contract breaks. Repair: Replace module mocking with dependency injection through a real interface, service layer, or faithful test implementation.",
     },
   },
   create(context) {
@@ -187,7 +163,7 @@ function resolveArrayBinding(sourceCode, node) {
 function arrayMethodTarget(node) {
   const member = unwrapArrayExpression(node);
   if (member.type !== "MemberExpression") return null;
-  const name = staticPropertyName(member);
+  const name = fixedPropertyName(member);
   return name === null ? null : { name, object: member.object };
 }
 
@@ -360,7 +336,7 @@ const noReduceAccumulatorCopy = {
     },
     messages: {
       accumulatorCopy:
-        "Do not copy the reducer accumulator on every iteration; growing copies can cause quadratic work. Mutate a fresh, locally owned accumulator and return it, or use an iterator pipeline/flatMap.",
+        "Do not copy the reducer accumulator on every iteration; growing copies can cause quadratic work. Repair: mutate a fresh, locally owned accumulator and return it, or use an iterator pipeline/flatMap.",
     },
   },
   create(context) {
@@ -429,7 +405,7 @@ function reduceMember(node) {
   let callee = innerExpression(node.callee);
   if (callee.type === "ChainExpression") callee = callee.expression;
   if (callee.type !== "MemberExpression") return null;
-  const name = staticPropertyName(callee);
+  const name = fixedPropertyName(callee);
   return name === "reduce" || name === "reduceRight" ? callee : null;
 }
 
@@ -545,11 +521,11 @@ const noAccumulatingSpread = {
         "Prevents using object or array spreads on accumulators in `Array.prototype.reduce()` and in loops.",
     },
     messages: {
-      reduceArray: `${reduceSummary} It looks like you're spreading an \`Array\`. Consider using the \`Array.push\` or \`Array.concat\` methods to mutate the accumulator instead. ${accumulatingNote}`,
-      reduceObject: `${reduceSummary} It looks like you're spreading an \`Object\`. Consider using the \`Object.assign\` or assignment operators to mutate the accumulator instead. ${accumulatingNote}`,
-      reduceUnknown: `${reduceSummary} Consider using \`Object.assign()\` or \`Array.prototype.push()\` to mutate the accumulator instead. ${accumulatingNote}`,
-      loopArray: `${loopSummary} Consider using \`Array.prototype.push()\` to mutate the accumulator instead. ${accumulatingNote}`,
-      loopObject: `${loopSummary} Consider using \`Object.assign()\` to mutate the accumulator instead. ${accumulatingNote}`,
+      reduceArray: `${reduceSummary} It looks like you're spreading an \`Array\`. ${accumulatingNote} Repair: mutate the accumulator with \`Array.push\` or \`Array.concat\` instead.`,
+      reduceObject: `${reduceSummary} It looks like you're spreading an \`Object\`. ${accumulatingNote} Repair: mutate the accumulator with \`Object.assign\` or assignment operators instead.`,
+      reduceUnknown: `${reduceSummary} ${accumulatingNote} Repair: mutate the accumulator with \`Object.assign()\` or \`Array.prototype.push()\` instead.`,
+      loopArray: `${loopSummary} ${accumulatingNote} Repair: mutate the accumulator with \`Array.prototype.push()\` instead.`,
+      loopObject: `${loopSummary} ${accumulatingNote} Repair: mutate the accumulator with \`Object.assign()\` instead.`,
     },
   },
   create(context) {

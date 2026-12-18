@@ -15,10 +15,11 @@ import { readStorage } from "./commands/storage.ts";
 import type { SlotMapFolders } from "./slot/slot-map-file.ts";
 import { storagePathsFrom } from "./storage/rules.ts";
 import type { StorageSettingOutcome } from "./storage/rules.ts";
+import { runProgramWith } from "./window-system/program-runner.ts";
 import type { ProgramSetup } from "./window-system/program-runner.ts";
 import { millisecondsFrom } from "./window-system/rules.ts";
 import type { Clock } from "./window-system/rules.ts";
-import { realPressWindowSystem } from "./window-system/window-system.ts";
+import { realWindowSystem } from "./window-system/window-system.ts";
 import type { PressWindowSystem } from "./window-system/window-system.ts";
 
 const defaultRaycastScripts = resolve(import.meta.dir, "../raycast");
@@ -66,7 +67,10 @@ export function hyperflowCli(
       timeoutMilliseconds: timeout.value,
     };
   };
-  const windowSystem = windowSystemFor ?? realPressWindowSystem(programs);
+  const windowSystem: PressWindowSystem =
+    windowSystemFor ??
+    ((start, stopped, record) =>
+      realWindowSystem(runProgramWith(start, programs(), stopped, record)));
   const diagnosticsEnvironment = {
     ...folders.environment,
     XDG_STATE_HOME: storage.stateHome,

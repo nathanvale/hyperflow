@@ -158,7 +158,7 @@ test.each([
       });
       for (const route of allCommandRoutes) {
         const ran = invoke(env, root, ...route, "--json");
-        expect(ran.exitCode).toBe(3);
+        expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
         const body = envelopeOf(ran);
         expect(body.result.causeCode).toBe("DOMAIN_HYPERFLOW_STORAGE_INVALID");
         expect(body.message).toContain(variable);
@@ -178,7 +178,7 @@ test("setup refuses a required storage path that is a regular file and names the
     writeFileSync(blockingFile, "not a directory");
 
     const ran = invoke(env, root, "setup", "--json");
-    expect(ran.exitCode).toBe(3);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
     const body = envelopeOf(ran);
     expect(body.result.causeCode).toBe("DOMAIN_HYPERFLOW_SETUP_UNAVAILABLE");
     expect(body.result.outcome).toBe("refused");
@@ -201,7 +201,7 @@ test("setup refuses an unwritable state folder with DOMAIN_HYPERFLOW_SETUP_UNAVA
     chmodSync(stateDir, 0o500);
     try {
       const ran = invoke(env, root, "setup", "--json");
-      expect(ran.exitCode).toBe(3);
+      expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
       const body = envelopeOf(ran);
       expect(body.result.causeCode).toBe("DOMAIN_HYPERFLOW_SETUP_UNAVAILABLE");
       expect(body.result.outcome).toBe("refused");
@@ -219,7 +219,7 @@ test("setup fails with DOMAIN_HYPERFLOW_SETUP_UNCONFIRMED when the starter slot 
     chmodSync(configDir, 0o500);
     try {
       const ran = invoke(env, root, "setup", "--json");
-      expect(ran.exitCode).toBe(3);
+      expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
       const body = envelopeOf(ran);
       expect(body.result.causeCode).toBe("DOMAIN_HYPERFLOW_SETUP_UNCONFIRMED");
       expect(body.result.outcome).toBe("failed");
@@ -415,7 +415,7 @@ test("setup refuses with DOMAIN_HYPERFLOW_SETUP_HELD when another setup transact
     await entered;
     try {
       const ran = await invokeAsync(env, root, "setup", "--json");
-      expect(ran.exitCode).toBe(3);
+      expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
       const body = envelopeOf(ran);
       expect(body.result.causeCode).toBe("DOMAIN_HYPERFLOW_SETUP_HELD");
       expect(body.result.outcome).toBe("refused");

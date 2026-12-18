@@ -198,7 +198,7 @@ test("fresh setup run creates 0700 folders, valid starter slot map, Raycast guid
   await inFolder((root) => {
     const { hyperflowConfig, hyperflowState, xdgConfig, env } = setupEnv(root);
     const ran = invoke(env, root, "setup", "--json");
-    expect(ran.exitCode).toBe(0);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(0);
     expect(ran.stderr).toBe("");
 
     const body = envelopeOf(ran);
@@ -212,15 +212,9 @@ test("fresh setup run creates 0700 folders, valid starter slot map, Raycast guid
     expect(stepNamed(steps, "raycast")?.scriptsFolder).toBe(repoRaycast);
     const raycastSteps = stepNamed(steps, "raycast")?.steps;
     expect(Array.isArray(raycastSteps)).toBe(true);
-    expect(
-      Array.isArray(raycastSteps) &&
-        raycastSteps.some(
-          (line) =>
-            typeof line === "string" &&
-            line.toLowerCase().includes("skip") &&
-            line.toLowerCase().includes("already bound"),
-        ),
-    ).toBe(true);
+    expect(raycastSteps).toContainEqual(
+      expect.stringMatching(/^(?=.*skip)(?=.*already bound)/iu),
+    );
     expect(String(stepNamed(steps, "slot-map")?.chromeGrouping)).toContain(
       '"grouping": "chrome-profiles"',
     );
@@ -289,7 +283,10 @@ test("fresh setup run creates 0700 folders, valid starter slot map, Raycast guid
     expect(body.result.data?.folders).toEqual(expectedFolders);
 
     const storageShow = invoke(env, root, "storage", "show", "--json");
-    expect(storageShow.exitCode).toBe(0);
+    expect(
+      storageShow.exitCode,
+      `${storageShow.stderr}${storageShow.stdout}`,
+    ).toBe(0);
     expect(envelopeOf(storageShow).result.data?.folders).toEqual(
       expectedFolders,
     );
@@ -300,7 +297,7 @@ test("second setup run changes nothing in file contents or modes", async () => {
   await inFolder((root) => {
     const { hyperflowConfig, hyperflowState, env } = setupEnv(root);
     const first = invoke(env, root, "setup", "--json");
-    expect(first.exitCode).toBe(0);
+    expect(first.exitCode, `${first.stderr}${first.stdout}`).toBe(0);
 
     const configDir = join(hyperflowConfig, "nathanvale", "hyperflow");
     const stateDir = join(hyperflowState, "nathanvale", "hyperflow");
@@ -318,7 +315,7 @@ test("second setup run changes nothing in file contents or modes", async () => {
     ].map(modeOf);
 
     const second = invoke(env, root, "setup", "--json");
-    expect(second.exitCode).toBe(0);
+    expect(second.exitCode, `${second.stderr}${second.stdout}`).toBe(0);
     const body = envelopeOf(second);
     expect(body.result.causeCode).toBe("SUCCESS_COMPLETED");
     const steps = stepsFrom(body.result.data);
@@ -343,7 +340,7 @@ test("setup keeps an existing slot map at the new path unchanged", async () => {
     chmodSync(slotMapFile, 0o640);
 
     const ran = invoke(env, root, "setup", "--json");
-    expect(ran.exitCode).toBe(0);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(0);
     const steps = stepsFrom(envelopeOf(ran).result.data);
     expect(stepNamed(steps, "slot-map")?.status).toBe("kept");
     expect(stepNamed(steps, "slot-map")?.path).toBe(slotMapFile);
@@ -362,7 +359,7 @@ test("setup keeps an existing slot map at the legacy path and writes none at the
     writeFileSync(legacyFile, existing);
 
     const ran = invoke(env, root, "setup", "--json");
-    expect(ran.exitCode).toBe(0);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(0);
     const steps = stepsFrom(envelopeOf(ran).result.data);
     expect(stepNamed(steps, "slot-map")?.status).toBe("kept");
     expect(stepNamed(steps, "slot-map")?.path).toBe(legacyFile);
@@ -393,7 +390,7 @@ test.each([
         `${JSON.stringify({ workspaces: { "3": chromeSlot } }, null, 2)}\n`,
       );
       const ran = invoke(env, root, "setup", "--json");
-      expect(ran.exitCode).toBe(0);
+      expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(0);
       const steps = stepsFrom(envelopeOf(ran).result.data);
       expect(stepNamed(steps, "slot-map")?.chromeGrouping).toBeUndefined();
     });
@@ -410,7 +407,7 @@ test("setup shows the Chrome grouping hint when an existing Chrome slot has neit
       `${JSON.stringify({ workspaces: { "3": { apps: ["Google Chrome"] } } }, null, 2)}\n`,
     );
     const ran = invoke(env, root, "setup", "--json");
-    expect(ran.exitCode).toBe(0);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(0);
     const steps = stepsFrom(envelopeOf(ran).result.data);
     expect(String(stepNamed(steps, "slot-map")?.chromeGrouping)).toContain(
       '"grouping": "chrome-profiles"',
@@ -444,7 +441,7 @@ test("permission check reports both granted and missing Accessibility through th
       )(["setup"]);
       expect(ran.kind).toBe("envelope");
       if (ran.kind !== "envelope") continue;
-      expect(ran.envelope.result.exitCode).toBe(0);
+      expect(ran.envelope.result.exitCode, ran.envelope.message).toBe(0);
       const step = stepNamed(
         stepsFrom(asRecord(ran.envelope.result.data)),
         "accessibility",

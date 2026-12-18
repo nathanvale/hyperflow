@@ -23,7 +23,7 @@ function invoke(
   };
 }
 
-function withHome(slotMap: string, body: (home: string) => void) {
+function withHome(slotMap: string | Uint8Array, body: (home: string) => void) {
   const home = testFolder("hyperflow-cli-");
   try {
     mkdirSync(join(home, ".config", "nathanvale", "hyperflow"), {
@@ -46,7 +46,7 @@ const oneSlot = JSON.stringify({
 test("slot list reads the slot map from the default config folder under HOME", () => {
   withHome(oneSlot, (home) => {
     const ran = invoke(home, ["slot", "list", "--json"]);
-    expect(ran.exitCode).toBe(0);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(0);
     expect(ran.stderr).toBe("");
     expect(JSON.parse(ran.stdout)).toMatchObject({
       result: { data: { slots: [{ slot: "3", apps: ["Google Chrome"] }] } },
@@ -57,7 +57,7 @@ test("slot list reads the slot map from the default config folder under HOME", (
 test("an unknown slot exits 3 with one line on stderr", () => {
   withHome(oneSlot, (home) => {
     const ran = invoke(home, ["slot", "focus", "Z"]);
-    expect(ran.exitCode).toBe(3);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
     expect(ran.stdout).toMatch(/^Diagnostics: .*\n$/);
     expect(ran.stderr).toContain("DOMAIN_HYPERFLOW_UNKNOWN_SLOT");
     expect(ran.stderr).toContain(
@@ -66,10 +66,26 @@ test("an unknown slot exits 3 with one line on stderr", () => {
   });
 });
 
+test("a slot map that is not valid UTF-8 exits 3, names the file and how to fix it", () => {
+  const notUtf8 = new Uint8Array([
+    ...new TextEncoder().encode('{"workspaces":{"3":{"apps":["Chrome'),
+    0xff,
+    ...new TextEncoder().encode('"]}}}'),
+  ]);
+  withHome(notUtf8, (home) => {
+    const ran = invoke(home, ["slot", "list"]);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
+    expect(ran.stderr).toContain("DOMAIN_HYPERFLOW_CONFIG_UNUSABLE");
+    expect(ran.stderr).toContain(
+      `${join(home, ".config", "nathanvale", "hyperflow", "workspaces.json")} is not valid UTF-8 text; save it as UTF-8`,
+    );
+  });
+});
+
 test("a broken slot map exits 3 and names the file", () => {
   withHome("{", (home) => {
     const ran = invoke(home, ["slot", "list"]);
-    expect(ran.exitCode).toBe(3);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
     expect(ran.stderr).toContain("DOMAIN_HYPERFLOW_CONFIG_UNUSABLE");
   });
 });
@@ -77,7 +93,7 @@ test("a broken slot map exits 3 and names the file", () => {
 test("help lists the slot commands", () => {
   withHome(oneSlot, (home) => {
     const ran = invoke(home, ["--help"]);
-    expect(ran.exitCode).toBe(0);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(0);
     expect(ran.stdout).toContain("hyperflow.slot-focus");
   });
 });
@@ -104,14 +120,14 @@ test("slot stats real process reaches SUCCESS_UNCHANGED in human and --json mode
     );
 
     const human = invoke(home, ["slot", "stats"]);
-    expect(human.exitCode).toBe(0);
+    expect(human.exitCode, `${human.stderr}${human.stdout}`).toBe(0);
     expect(human.stderr).toBe("");
     expect(human.stdout).toStartWith(
       "2 presses, median 100 ms, p90 120 ms, 0 non-success.\n",
     );
 
     const json = invoke(home, ["slot", "stats", "--json"]);
-    expect(json.exitCode).toBe(0);
+    expect(json.exitCode, `${json.stderr}${json.stdout}`).toBe(0);
     expect(json.stderr).toBe("");
     expect(JSON.parse(json.stdout)).toMatchObject({
       result: {
@@ -134,7 +150,7 @@ test("slot stats real process reaches SUCCESS_UNCHANGED in human and --json mode
 test("slot stats real process reaches DOMAIN_HYPERFLOW_STATS_WINDOW_INVALID", () => {
   withHome(oneSlot, (home) => {
     const ran = invoke(home, ["slot", "stats", "--since", "not-a-date"]);
-    expect(ran.exitCode).toBe(3);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
     expect(ran.stderr).toContain("DOMAIN_HYPERFLOW_STATS_WINDOW_INVALID");
   });
 });
@@ -144,7 +160,7 @@ test("slot stats real process reaches DOMAIN_HYPERFLOW_STORAGE_INVALID", () => {
     const ran = invoke(home, ["slot", "stats"], {
       HYPERFLOW_STATE_HOME: "relative/state",
     });
-    expect(ran.exitCode).toBe(3);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
     expect(ran.stderr).toContain("DOMAIN_HYPERFLOW_STORAGE_INVALID");
   });
 });
@@ -170,7 +186,7 @@ test("slot stats real process reaches DOMAIN_HYPERFLOW_PRESS_USAGE_UNREADABLE", 
     chmodSync(dayFile, 0o000);
     try {
       const ran = invoke(home, ["slot", "stats"]);
-      expect(ran.exitCode).toBe(3);
+      expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
       expect(ran.stderr).toContain("DOMAIN_HYPERFLOW_PRESS_USAGE_UNREADABLE");
     } finally {
       chmodSync(dayFile, 0o600);

@@ -125,58 +125,61 @@ function scriptWithFallbackMark(storage: Storage): string {
   return script;
 }
 
-describe.skipIf(!onTheMac)("HyperFlow.app on this Mac", () => {
-  test("skeleton: launched by Launch Services it answers hello and accessibility as Developer ID, and a Raycast script press brings a one-app slot forward", async () => {
-    const storage = storageWithSlot(textEdit);
-    let pid: number | undefined;
-    try {
-      const hello = await launch(storage);
-      pid = typeof hello.pid === "number" ? hello.pid : undefined;
-      expect(hello).toMatchObject({
-        v: 1,
-        ok: true,
-        state: storage.stateFolder,
-      });
-      expect(statSync(storage.stateFolder).mode & 0o777).toBe(0o700);
-      expect(statSync(storage.socket).mode & 0o777).toBe(0o600);
-      expect(
-        await askAppSocket(storage.socket, { request: "accessibility" }),
-      ).toMatchObject({ ok: true, accessibility: "granted", test: true });
-      const requirement = await output([
-        tool("codesign"),
-        "-d",
-        "-r-",
-        appPath,
-      ]);
-      const designated = requirement.stdout + requirement.stderr;
-      expect(designated).toContain(developerIdLeaf);
-      expect(designated).not.toContain("cdhash");
-
-      const desk = await realParityWindows();
+describe.skipIf(!onTheMac)(
+  "HyperFlow.app on this Mac [skip: needs HYPERFLOW_REAL_WINDOWS=1 on a Mac]",
+  () => {
+    test("skeleton: launched by Launch Services it answers hello and accessibility as Developer ID, and a Raycast script press brings a one-app slot forward", async () => {
+      const storage = storageWithSlot(textEdit);
+      let pid: number | undefined;
       try {
-        await desk.open(textEdit, "w1");
-        await desk.switchAway();
-        const press = await output(
-          [tool("sh"), scriptWithFallbackMark(storage)],
-          {
-            ...process.env,
-            HYPERFLOW_CONFIG_HOME: storage.configHome,
-            HYPERFLOW_STATE_HOME: storage.root,
-          },
-        );
-        expect(press).toEqual({
-          stdout: `${pressLine("1", [{ kind: "activate", app: textEdit }], "Terminal", undefined, undefined, new Map())}\n`,
-          stderr: "",
-          exitCode: 0,
+        const hello = await launch(storage);
+        pid = typeof hello.pid === "number" ? hello.pid : undefined;
+        expect(hello).toMatchObject({
+          v: 1,
+          ok: true,
+          state: storage.stateFolder,
         });
-        const front = await desk.system.frontmost();
-        expect(front.readable && front.name).toBe(textEdit);
+        expect(statSync(storage.stateFolder).mode & 0o777).toBe(0o700);
+        expect(statSync(storage.socket).mode & 0o777).toBe(0o600);
+        expect(
+          await askAppSocket(storage.socket, { request: "accessibility" }),
+        ).toMatchObject({ ok: true, accessibility: "granted", test: true });
+        const requirement = await output([
+          tool("codesign"),
+          "-d",
+          "-r-",
+          appPath,
+        ]);
+        const designated = requirement.stdout + requirement.stderr;
+        expect(designated).toContain(developerIdLeaf);
+        expect(designated).not.toContain("cdhash");
+
+        const desk = await realParityWindows();
+        try {
+          await desk.open(textEdit, "w1");
+          await desk.switchAway();
+          const press = await output(
+            [tool("sh"), scriptWithFallbackMark(storage)],
+            {
+              ...process.env,
+              HYPERFLOW_CONFIG_HOME: storage.configHome,
+              HYPERFLOW_STATE_HOME: storage.root,
+            },
+          );
+          expect(press).toEqual({
+            stdout: `${pressLine("1", [{ kind: "activate", app: textEdit }], "Terminal", undefined, undefined, new Map())}\n`,
+            stderr: "",
+            exitCode: 0,
+          });
+          const front = await desk.system.frontmost();
+          expect(front.readable && front.name).toBe(textEdit);
+        } finally {
+          await desk.cleanUp();
+        }
       } finally {
-        await desk.cleanUp();
+        if (pid !== undefined) process.kill(pid, "SIGTERM");
+        rmSync(storage.root, { recursive: true, force: true });
       }
-    } finally {
-      if (pid !== undefined) process.kill(pid, "SIGTERM");
-      rmSync(storage.root, { recursive: true, force: true });
-    }
-  });
-});
+    });
+  },
+);

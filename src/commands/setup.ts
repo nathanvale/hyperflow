@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { changing, station } from "agent-cli-kernel";
+import { decodeStrict } from "../../scripts/strict-text.ts";
 import type { stateAddon } from "agent-cli-kernel/addons/state";
 import {
   causes,
@@ -248,8 +249,11 @@ async function confirmSetupChanges(
   const folderStates = await Promise.all(requiredFolders.map(folderState));
   if (folderStates.some((state) => state !== "directory")) return false;
   if (starterPath === undefined) return true;
-  return readFile(starterPath, "utf8").then(
-    (content) => content === starterSlotMap,
+  return readFile(starterPath).then(
+    (bytes) => {
+      const decoded = decodeStrict(bytes);
+      return decoded.kind === "ok" && decoded.text === starterSlotMap;
+    },
     () => false,
   );
 }

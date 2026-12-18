@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { decodeStrict } from "./strict-text.ts";
 
 type ModelValues = Record<string, string>;
 type Step = { readonly to: string; readonly action: string };
@@ -33,11 +34,18 @@ function graphFromTlc(java: string, jar: string): string {
       ],
       { timeout: 300_000 },
     );
-    if (ran.exitCode !== 0)
+    if (ran.exitCode !== 0) {
+      const stdout = decodeStrict(ran.stdout);
       throw new Error(
-        `TLC exited ${String(ran.exitCode)}: ${ran.stdout.toString()}`,
+        `TLC exited ${String(ran.exitCode)}: ${stdout.kind === "ok" ? stdout.text : "its output is not valid UTF-8 text."}`,
       );
-    return readFileSync(graph, "utf8");
+    }
+    const dot = decodeStrict(readFileSync(graph));
+    if (dot.kind === "not-utf8")
+      throw new Error(
+        "TLC wrote a state graph that is not valid UTF-8 text; check the TLC version and its -dump output, then rerun bun run model-paths.",
+      );
+    return dot.text;
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

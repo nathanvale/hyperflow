@@ -244,8 +244,10 @@ export function slotMapFromText(
   let document: unknown;
   try {
     document = JSON.parse(text);
-  } catch {
-    return invalidSlot("", "The file is not valid JSON.");
+  } catch (error) {
+    if (error instanceof SyntaxError)
+      return invalidSlot("", "The file is not valid JSON.");
+    throw error;
   }
   const workspaceEntries = recordEntries(field(document, "workspaces"));
   if (workspaceEntries === undefined)

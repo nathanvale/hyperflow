@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, normalize } from "node:path";
-import { storagePaths } from "../src/storage/rules.ts";
+import { readStorageSetting } from "../src/storage/rules.ts";
 import { makeFakePrograms, makeSlotFixture } from "./support/slot-fixture.ts";
 import { testFolder } from "./support/test-folder.ts";
 
@@ -117,13 +117,14 @@ test("property: absolute XDG variables resolve under nathanvale/hyperflow and re
       fc.oneof(absolutePath, relativeOrEmptyPath, fc.constant(undefined)),
       fc.oneof(absolutePath, relativeOrEmptyPath, fc.constant(undefined)),
       (home, rawConfig, rawState) => {
-        const resolved = storagePaths({
+        const setting = readStorageSetting({
           HOME: home,
           ...(rawConfig === undefined ? {} : { XDG_CONFIG_HOME: rawConfig }),
           ...(rawState === undefined ? {} : { XDG_STATE_HOME: rawState }),
         });
-        expect(resolved).toBeDefined();
-        if (resolved === undefined) return;
+        expect(setting.ok).toBe(true);
+        if (!setting.ok) return;
+        const resolved = setting.paths;
         const configBase =
           rawConfig !== undefined && rawConfig.startsWith("/")
             ? normalize(rawConfig)
@@ -222,7 +223,7 @@ function expectData(
   ran: ReturnType<typeof invoke>,
   data: Record<string, unknown>,
 ) {
-  expect(ran.exitCode).toBe(0);
+  expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(0);
   expect(JSON.parse(ran.stdout)).toMatchObject({ result: { data } });
 }
 
@@ -243,7 +244,7 @@ function expectConfigUnusable(
   ran: ReturnType<typeof invoke>,
   fragments: readonly string[],
 ) {
-  expect(ran.exitCode).toBe(3);
+  expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(3);
   const body: unknown = JSON.parse(ran.stdout);
   expect(body).toMatchObject({
     result: { causeCode: "DOMAIN_HYPERFLOW_CONFIG_UNUSABLE" },
@@ -319,7 +320,7 @@ test("cycle memory reads from the old path with a diagnostic and writes only to 
     const oldContent = JSON.stringify({ window: "title:deadbeef", at: 1 });
     writeFileSync(oldMemory, oldContent);
     const ran = invoke(env, root, "slot", "focus", "4", "--json");
-    expect(ran.exitCode).toBe(0);
+    expect(ran.exitCode, `${ran.stderr}${ran.stdout}`).toBe(0);
     expect(readFileSync(oldMemory, "utf8")).toBe(oldContent);
     expect(existsSync(newMemory)).toBe(true);
     expect(modeOf(stateHome)).toBe(0o755);
@@ -368,7 +369,8 @@ test("profile cycle state falls back to the old path with a diagnostic and write
       windowProfiles: { "1001": "Personal", "1002": "Work" },
     });
     writeFileSync(oldFile, oldContent);
-    expect((await fixture.run(["slot", "focus", "3"])).exitCode).toBe(0);
+    const focused = await fixture.run(["slot", "focus", "3"]);
+    expect(focused.exitCode, focused.message).toBe(0);
     expect(readFileSync(oldFile, "utf8")).toBe(oldContent);
     expect(existsSync(newFile)).toBe(true);
     expect(modeOf(newDir)).toBe(0o700);
