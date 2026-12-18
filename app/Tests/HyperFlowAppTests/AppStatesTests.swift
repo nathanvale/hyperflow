@@ -1,5 +1,7 @@
 import Foundation
+import ApplicationServices
 import HyperFlowApp
+import NativeWindowSystem
 import Testing
 
 let rerun = "rerun: swift test --package-path app --filter AppStates"
@@ -267,6 +269,31 @@ struct AppStatesTests {
     #expect(
       record.events == [.activated, .presented(.allowAgainInSettings)],
       "the refused press offers its repair; \(rerun)")
+  }
+
+  @Test(
+    "AppLaunch wiring: only a disabled Accessibility API reads as trusted-but-blind",
+    arguments: [
+      (AXError?.some(.apiDisabled), "trusted-but-blind"),
+      (AXError?.some(.success), "granted"),
+      (AXError?.some(.cannotComplete), "granted"),
+      (AXError?.some(.invalidUIElement), "granted"),
+      (AXError?.some(.noValue), "granted"),
+      (AXError?.some(.failure), "granted"),
+      (AXError?.none, "granted"),
+    ])
+  func launchWiringWindowRead(read: AXError?, expected: String) async throws {
+    let root = try temporaryFolder()
+    defer { try? FileManager.default.removeItem(atPath: root) }
+    let answers = AppLaunch.requests(
+      folders: testFolders(config: root, state: root), testMode: false,
+      windowSystem: QuietWindowSystem(), trusted: { true },
+      readsWindows: { @Sendable @concurrent () async in windowsReadable(after: read) },
+      alert: AlertRecord().alert())
+    let answer = fields(await answers.answer(to: #"{"v":1,"request":"accessibility"}"#))
+    #expect(
+      answer["accessibility"] as? String == expected,
+      "window read \(read.map { String($0.rawValue) } ?? "with no frontmost app"); \(rerun)")
   }
 
   @Test(
