@@ -136,7 +136,7 @@ let loginItemRows: [LoginItemRow] = [
     registers: 1, settingsOpened: 0),
   LoginItemRow(
     start: .notRegistered, afterRegister: .requiresApproval, refusal: nil,
-    expected: .needsApproval, registers: 1, settingsOpened: 1),
+    expected: .requiresApproval, registers: 1, settingsOpened: 1),
   LoginItemRow(
     start: .notRegistered, afterRegister: .enabled, refusal: "Operation not permitted",
     expected: .failed(reason: "Operation not permitted"), registers: 1, settingsOpened: 0),
@@ -144,7 +144,7 @@ let loginItemRows: [LoginItemRow] = [
     start: .enabled, afterRegister: .enabled, refusal: nil, expected: .enabled, registers: 0,
     settingsOpened: 0),
   LoginItemRow(
-    start: .requiresApproval, afterRegister: .enabled, refusal: nil, expected: .needsApproval,
+    start: .requiresApproval, afterRegister: .enabled, refusal: nil, expected: .requiresApproval,
     registers: 0, settingsOpened: 1),
   LoginItemRow(
     start: .notFound, afterRegister: .enabled, refusal: nil, expected: .notFound, registers: 0,
@@ -249,6 +249,55 @@ struct AppStatesTests {
         .activated, .presented(.reopen),
         .activated, .presented(.allowAgainInSettings),
       ], "\(rerun)")
+  }
+
+  @Test("AppLaunch wiring: trusted while the window read fails answers trusted-but-blind")
+  func launchWiringReportsBlind() async throws {
+    let root = try temporaryFolder()
+    defer { try? FileManager.default.removeItem(atPath: root) }
+    let record = AlertRecord()
+    let answers = AppLaunch.requests(
+      folders: testFolders(config: root, state: root), testMode: false,
+      windowSystem: QuietWindowSystem(), trusted: { true },
+      readsWindows: { @Sendable @concurrent () async in false }, alert: record.alert())
+    let answer = fields(await answers.answer(to: #"{"v":1,"request":"accessibility"}"#))
+    #expect(answer["accessibility"] as? String == "trusted-but-blind", "\(rerun)")
+    let press = fields(await answers.answer(to: pressRequest(config: root)))
+    #expect(press["error"] as? String == "permission-missing", "\(rerun)")
+    #expect(
+      record.events == [.activated, .presented(.allowAgainInSettings)],
+      "the refused press offers its repair; \(rerun)")
+  }
+
+  @Test(
+    "AppLaunch wiring: app test mode changes no login item and shows no alert",
+    arguments: [true, false])
+  func launchWiringTestMode(testMode: Bool) async throws {
+    let root = try temporaryFolder()
+    defer { try? FileManager.default.removeItem(atPath: root) }
+    let record = AlertRecord()
+    let alert = record.alert()
+    let answers = AppLaunch.requests(
+      folders: testFolders(config: root, state: root), testMode: testMode,
+      windowSystem: QuietWindowSystem(), trusted: { false },
+      readsWindows: { @Sendable @concurrent () async in true }, alert: alert)
+    let loginItem = FakeLoginItem(.notRegistered)
+    let outcome = await AppLaunch.begin(
+      testMode: testMode, answers: answers, loginItem: loginItem, alert: alert)
+    let press = fields(await answers.answer(to: pressRequest(config: root)))
+    #expect(press["error"] as? String == "permission-missing", "\(rerun)")
+    if testMode {
+      #expect(outcome == nil, "\(rerun)")
+      #expect(loginItem.registers == 0, "no login item change in test mode; \(rerun)")
+      #expect(loginItem.settingsOpened == 0, "\(rerun)")
+      #expect(record.events.isEmpty, "no alert in test mode; \(rerun)")
+    } else {
+      #expect(outcome == .enabled, "\(rerun)")
+      #expect(loginItem.registers == 1, "\(rerun)")
+      #expect(
+        record.events == [.activated, .presented(.allowInSettings)],
+        "outside test mode the launch offers the repair once; \(rerun)")
+    }
   }
 
   @Test("the login item registers only from not registered", arguments: loginItemRows)

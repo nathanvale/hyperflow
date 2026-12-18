@@ -9,7 +9,7 @@ nonisolated public enum LoginItemStatus: Sendable, Equatable {
 
 nonisolated public enum LoginItemOutcome: Sendable, Equatable {
   case enabled
-  case needsApproval
+  case requiresApproval
   case notFound
   case failed(reason: String)
 }
@@ -21,6 +21,13 @@ public protocol LoginItemService {
 }
 
 public func startAtLogin(_ service: any LoginItemService) -> LoginItemOutcome {
+  if service.status == .notRegistered {
+    do {
+      try service.register()
+    } catch {
+      return .failed(reason: String(describing: error))
+    }
+  }
   switch service.status {
   case .enabled:
     return .enabled
@@ -28,24 +35,9 @@ public func startAtLogin(_ service: any LoginItemService) -> LoginItemOutcome {
     return .notFound
   case .requiresApproval:
     service.openLoginItemsSettings()
-    return .needsApproval
+    return .requiresApproval
   case .notRegistered:
-    do {
-      try service.register()
-    } catch {
-      return .failed(reason: String(describing: error))
-    }
-    switch service.status {
-    case .enabled:
-      return .enabled
-    case .notFound:
-      return .notFound
-    case .requiresApproval:
-      service.openLoginItemsSettings()
-      return .needsApproval
-    case .notRegistered:
-      return .failed(reason: "macOS still reports HyperFlow as not registered after register()")
-    }
+    return .failed(reason: "macOS still reports HyperFlow as not registered after register()")
   }
 }
 
@@ -75,7 +67,7 @@ nonisolated public func loginItemMessage(for outcome: LoginItemOutcome) -> Strin
   switch outcome {
   case .enabled:
     nil
-  case .needsApproval:
+  case .requiresApproval:
     """
     HyperFlow will not start at login until you allow it.
     Repair: turn on HyperFlow in System Settings > General > Login Items & Extensions, which HyperFlow opened.

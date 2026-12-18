@@ -17,7 +17,7 @@ public final class PermissionAlert {
   public static func onScreen() -> PermissionAlert {
     PermissionAlert(
       activate: { NSApplication.shared.activate() },
-      present: presentOnScreen)
+      present: { repair in Task { presentOnScreen(repair) } })
   }
 
   public func offer(_ state: AccessibilityState) {
