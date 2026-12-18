@@ -36,7 +36,10 @@ describe.skipIf(!onMac)("bun run app:verify, the command", () => {
   function copyCheckout(
     name: string,
     fakeMise: string,
-    fakeXcodebuild?: { readonly entitlements: readonly string[] },
+    fakeXcodebuild?: {
+      readonly entitlements: readonly string[];
+      readonly signatureRead?: string;
+    },
   ) {
     const copy = join(root, name);
     mkdirSync(join(copy, "scripts"), { recursive: true });
@@ -73,16 +76,27 @@ describe.skipIf(!onMac)("bun run app:verify, the command", () => {
         `#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -derivedDataPath ] && derived=$2; shift; done\napp="$derived/Build/Products/Release/HyperFlow.app"\nmkdir -p "$app/Contents/MacOS"\ncp "${trueProgram}" "$app/Contents/MacOS/HyperFlow"\ncp "${join(copy, "Info.plist")}" "$app/Contents/Info.plist"\n`,
       );
       chmodSync(join(copy, "bin", "xcodebuild"), 0o700);
+      if (fakeXcodebuild.signatureRead !== undefined) {
+        writeFileSync(
+          join(copy, "bin", "codesign"),
+          `#!/bin/sh\nif [ "$1" = -dvvv ]; then\n${fakeXcodebuild.signatureRead}\nfi\nexec "${Bun.which("codesign")}" "$@"\n`,
+        );
+        chmodSync(join(copy, "bin", "codesign"), 0o700);
+      }
     }
     return {
       copy,
-      start: (argv: readonly string[]) =>
+      start: (
+        argv: readonly string[],
+        env: Readonly<Record<string, string>> = {},
+      ) =>
         Bun.spawn(
           [process.execPath, join(copy, "scripts", "app-verify.ts"), ...argv],
           {
             env: {
               ...process.env,
               PATH: `${join(copy, "bin")}:${process.env.PATH ?? ""}`,
+              ...env,
             },
             stdout: "pipe",
             stderr: "pipe",
@@ -239,6 +253,79 @@ describe.skipIf(!onMac)("bun run app:verify, the command", () => {
         if (buildPid !== undefined && alive(buildPid))
           process.kill(buildPid, "SIGKILL");
       }
+    },
+    commandTestLimitMilliseconds,
+  );
+
+  test(
+    "an interrupt while reading the signature is reported as an interrupt, exits 130 and stops the read's whole process group",
+    async () => {
+      const pidFile = join(root, "read-interrupted", "read.pid");
+      mkdirSync(dirname(pidFile), { recursive: true });
+      const { copy, start } = copyCheckout("read-interrupted", passingMise, {
+        entitlements: [appleEvents],
+        signatureRead: `echo $$ > "${pidFile}.part" && mv "${pidFile}.part" "${pidFile}"\nexec sleep 30`,
+      });
+      const child = start(["--build-only"]);
+      let readPid: number | undefined;
+      try {
+        readPid = Number(
+          (await appeared(pidFile, buildStartLimitMilliseconds)).trim(),
+        );
+        child.kill("SIGINT");
+        expect(await finished(child)).toEqual({
+          stdout: "",
+          stderr: `app:verify was interrupted by SIGINT while reading ${join(copy, "app", "build", "first", "HyperFlow.app")}, so it stopped the reads and checked nothing. Repair: run bun run app:verify again and let it finish.\n`,
+          exitCode: 130,
+        });
+        expect(alive(readPid)).toBe(false);
+      } finally {
+        child.kill("SIGKILL");
+        if (readPid !== undefined && alive(readPid))
+          process.kill(readPid, "SIGKILL");
+      }
+    },
+    commandTestLimitMilliseconds,
+  );
+
+  test(
+    "a scratch folder that cannot be made stops the command with exit 2, naming the cause and a repair",
+    async () => {
+      const { start } = copyCheckout("no-scratch", passingMise, {
+        entitlements: [appleEvents],
+      });
+      const missing = join(root, "no-scratch", "missing-temporary-folder");
+      const result = await finished(
+        start(["--build-only"], { TMPDIR: missing }),
+      );
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toStartWith(
+        `app:verify could not create its scratch folder in ${missing}: ENOENT`,
+      );
+      expect(result.stderr).toEndWith(
+        `. Repair: make ${missing} a writable folder, then run bun run app:verify again.\n`,
+      );
+      expect(result.exitCode).toBe(2);
+    },
+    commandTestLimitMilliseconds,
+  );
+
+  test(
+    "a build log that cannot be written stops the command with exit 2, naming the cause and a repair",
+    async () => {
+      const { copy, start } = copyCheckout("no-log", "exit 1");
+      const build = join(copy, "app", "build");
+      writeFileSync(build, "a file where the build folder belongs\n");
+      const folder = join(build, "first");
+      const result = await finished(start(["--build-only"]));
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toStartWith(
+        `app:verify could not write the build log ${join(folder, "build.log")}: ENOTDIR`,
+      );
+      expect(result.stderr).toEndWith(
+        `. Repair: make ${folder} a writable folder, then run bun run app:verify again.\n`,
+      );
+      expect(result.exitCode).toBe(2);
     },
     commandTestLimitMilliseconds,
   );

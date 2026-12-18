@@ -8,7 +8,7 @@ import {
 import { constants, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type BuildReading, findingsFor } from "./app-verify-rules.ts";
-import { type Finished, startChild } from "./process-runner.ts";
+import { type Child, type Finished, startChild } from "./process-runner.ts";
 
 const appFolder = join(import.meta.dir, "..", "app");
 const readLimitMilliseconds = 60_000;
@@ -28,44 +28,87 @@ const stopSignals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 type StopSignal = (typeof stopSignals)[number];
 
-type Ran = { readonly finished: Finished } & (
-  | { readonly interrupted: false }
-  | { readonly interrupted: true; readonly signal: StopSignal }
-);
-
-async function ran(
+export type Run = (
   argv: readonly string[],
   limitMilliseconds: number,
-): Promise<Ran> {
-  const child = startChild(argv, { limitMilliseconds });
-  const received: StopSignal[] = [];
+) => Promise<Finished>;
+
+const runUnwatched: Run = (argv, limitMilliseconds) =>
+  startChild(argv, { limitMilliseconds }).finished;
+
+type Staged<T> =
+  | { readonly interrupted: false; readonly value: T }
+  | { readonly interrupted: true; readonly signal: StopSignal };
+
+async function underStops<T>(
+  work: (run: Run) => Promise<T>,
+): Promise<Staged<T>> {
+  const live = new Set<Child>();
+  let received: StopSignal | undefined;
+  const receivedSignal = () => received;
+  const refuseOnceStopped = () => {
+    const signal = receivedSignal();
+    if (signal !== undefined)
+      throw new Error(`app:verify was interrupted by ${signal}`);
+  };
+  const run: Run = async (argv, limitMilliseconds) => {
+    refuseOnceStopped();
+    const child = startChild(argv, { limitMilliseconds });
+    live.add(child);
+    try {
+      const finished = await child.finished;
+      refuseOnceStopped();
+      return finished;
+    } finally {
+      live.delete(child);
+    }
+  };
   const stops = stopSignals.map(
     (signal) =>
       [
         signal,
         () => {
-          received.push(signal);
-          child.stop();
+          received ??= signal;
+          for (const child of live) child.stop();
         },
       ] as const,
   );
   for (const [signal, stop] of stops) process.on(signal, stop);
   try {
-    const finished = await child.finished;
-    const [signal] = received;
+    const value = await work(run);
+    const signal = receivedSignal();
     return signal === undefined
-      ? { finished, interrupted: false }
-      : { finished, interrupted: true, signal };
+      ? { interrupted: false, value }
+      : { interrupted: true, signal };
+  } catch (error) {
+    const signal = receivedSignal();
+    if (signal === undefined) throw error;
+    return { interrupted: true, signal };
   } finally {
+    await Promise.allSettled([...live].map((child) => child.finished));
     for (const [signal, stop] of stops) process.off(signal, stop);
   }
 }
 
-async function program(
-  argv: readonly string[],
-  limitMilliseconds: number,
-): Promise<Finished> {
-  return (await ran(argv, limitMilliseconds)).finished;
+class CommandFailure extends Error {}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function attempt<T>(what: string, repair: string, work: () => T): T {
+  try {
+    return work();
+  } catch (error) {
+    throw new CommandFailure(
+      `app:verify could not ${what}: ${messageOf(error)}. Repair: ${repair}`,
+      { cause: error },
+    );
+  }
+}
+
+function writableFolder(folder: string): string {
+  return `make ${folder} a writable folder, ${again}`;
 }
 
 function ending(finished: Finished): string {
@@ -97,15 +140,21 @@ function parsedJson(
 async function readEntitlements(
   app: string,
   scratch: string,
+  run: Run,
 ): Promise<{ ok: true; value: unknown } | { ok: false; reason: string }> {
-  const file = join(mkdtempSync(join(scratch, "build-")), "entitlements.plist");
-  const written = await program(
+  const folder = attempt(
+    `create a folder in its scratch folder ${scratch}`,
+    writableFolder(scratch),
+    () => mkdtempSync(join(scratch, "build-")),
+  );
+  const file = join(folder, "entitlements.plist");
+  const written = await run(
     ["codesign", "-d", "--entitlements", file, "--xml", app],
     readLimitMilliseconds,
   );
   if (!answered(written)) return { ok: false, reason: refusal(written) };
   if (!existsSync(file)) return { ok: true, value: {} };
-  const converted = await program(
+  const converted = await run(
     ["plutil", "-convert", "json", "-o", "-", file],
     readLimitMilliseconds,
   );
@@ -116,8 +165,11 @@ async function readEntitlements(
     : { ok: false, reason: "plutil printed text that is not JSON" };
 }
 
-async function readUsage(app: string): Promise<BuildReading["usage"]> {
-  const extracted = await program(
+async function readUsage(
+  app: string,
+  run: Run,
+): Promise<BuildReading["usage"]> {
+  const extracted = await run(
     [
       "plutil",
       "-extract",
@@ -136,8 +188,12 @@ async function readUsage(app: string): Promise<BuildReading["usage"]> {
     : { read: false, reason: refusal(extracted) };
 }
 
-async function readBuild(app: string, scratch: string): Promise<Read> {
-  const signature = await program(
+async function readBuild(
+  app: string,
+  scratch: string,
+  run: Run,
+): Promise<Read> {
+  const signature = await run(
     ["codesign", "-dvvv", app],
     readLimitMilliseconds,
   );
@@ -147,10 +203,10 @@ async function readBuild(app: string, scratch: string): Promise<Read> {
       finding: `${app}: codesign could not read the signature: ${refusal(signature)}. Repair: delete ${dirname(app)}, ${again}`,
     };
   const [strict, requirement, entitlements, usageRead] = await Promise.all([
-    program(["codesign", "--verify", "--strict", app], readLimitMilliseconds),
-    program(["codesign", "-d", "-r-", app], readLimitMilliseconds),
-    readEntitlements(app, scratch),
-    readUsage(app),
+    run(["codesign", "--verify", "--strict", app], readLimitMilliseconds),
+    run(["codesign", "-d", "-r-", app], readLimitMilliseconds),
+    readEntitlements(app, scratch, run),
+    readUsage(app, run),
   ]);
   if (!answered(requirement))
     return {
@@ -177,18 +233,25 @@ async function readBuild(app: string, scratch: string): Promise<Read> {
   };
 }
 
-export async function verifyBuilds(apps: Apps): Promise<readonly string[]> {
-  const scratch = mkdtempSync(join(tmpdir(), "hyperflow-app-verify-"));
+export async function verifyBuilds(
+  apps: Apps,
+  run: Run = runUnwatched,
+): Promise<readonly string[]> {
+  const scratch = attempt(
+    `create its scratch folder in ${tmpdir()}`,
+    writableFolder(tmpdir()),
+    () => mkdtempSync(join(tmpdir(), "hyperflow-app-verify-")),
+  );
   try {
     if (apps.scope === "build-only") {
-      const only = await readBuild(apps.only, scratch);
+      const only = await readBuild(apps.only, scratch, run);
       return only.ok
         ? findingsFor({ scope: "build-only", only: only.reading })
         : [only.finding];
     }
     const [first, second] = await Promise.all([
-      readBuild(apps.first, scratch),
-      readBuild(apps.second, scratch),
+      readBuild(apps.first, scratch, run),
+      readBuild(apps.second, scratch, run),
     ]);
     if (first.ok && second.ok)
       return findingsFor({
@@ -208,16 +271,20 @@ type Build =
   | { readonly kind: "interrupted"; readonly signal: StopSignal };
 
 async function buildInto(folder: string): Promise<Build> {
-  const run = await ran(
-    ["sh", join(appFolder, "build-app.sh"), folder],
-    buildLimitMilliseconds,
+  const staged = await underStops((run) =>
+    run(
+      ["sh", join(appFolder, "build-app.sh"), folder],
+      buildLimitMilliseconds,
+    ),
   );
-  if (run.interrupted) return { kind: "interrupted", signal: run.signal };
-  const built = run.finished;
+  if (staged.interrupted) return { kind: "interrupted", signal: staged.signal };
+  const built = staged.value;
   if (answered(built)) return { kind: "built" };
-  mkdirSync(folder, { recursive: true });
   const log = join(folder, "build.log");
-  writeFileSync(log, built.stdout + built.stderr);
+  attempt(`write the build log ${log}`, writableFolder(folder), () => {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(log, built.stdout + built.stderr);
+  });
   const cause = built.timedOut
     ? `did not finish within ${buildLimitMilliseconds / 60_000} minutes`
     : built.signalCode === null
@@ -255,6 +322,28 @@ async function main(argv: readonly string[]): Promise<number> {
     );
     return 2;
   }
+  try {
+    return await checked(scope);
+  } catch (error) {
+    writeLine(
+      process.stderr,
+      error instanceof CommandFailure
+        ? error.message
+        : `app:verify stopped on an error it did not expect: ${messageOf(error)}. Repair: fix the cause that message names, ${again}`,
+    );
+    return 2;
+  }
+}
+
+function interruptedLine(
+  signal: StopSignal,
+  during: string,
+  stopped: string,
+): string {
+  return `app:verify was interrupted by ${signal} while ${during}, so it stopped ${stopped} and checked nothing. Repair: run bun run app:verify again and let it finish.`;
+}
+
+async function checked(scope: Apps["scope"]): Promise<number> {
   const first = join(appFolder, "build", "first");
   const second = join(appFolder, "build", "second");
   for (const folder of scope === "full" ? [first, second] : [first]) {
@@ -268,7 +357,7 @@ async function main(argv: readonly string[]): Promise<number> {
       case "interrupted":
         writeLine(
           process.stderr,
-          `app:verify was interrupted by ${build.signal} while building ${folder}, so it stopped the build and checked nothing. Repair: run bun run app:verify again and let it finish.`,
+          interruptedLine(build.signal, `building ${folder}`, "the build"),
         );
         return 128 + constants.signals[build.signal];
       default: {
@@ -278,11 +367,21 @@ async function main(argv: readonly string[]): Promise<number> {
     }
   }
   const app = (folder: string) => join(folder, "HyperFlow.app");
-  const findings = await verifyBuilds(
+  const apps: Apps =
     scope === "full"
       ? { scope, first: app(first), second: app(second) }
-      : { scope, only: app(first) },
-  );
+      : { scope, only: app(first) };
+  const staged = await underStops((run) => verifyBuilds(apps, run));
+  if (staged.interrupted) {
+    const reading =
+      apps.scope === "full" ? `${apps.first} and ${apps.second}` : apps.only;
+    writeLine(
+      process.stderr,
+      interruptedLine(staged.signal, `reading ${reading}`, "the reads"),
+    );
+    return 128 + constants.signals[staged.signal];
+  }
+  const findings = staged.value;
   for (const finding of findings) writeLine(process.stderr, finding);
   if (findings.length > 0) {
     writeLine(
