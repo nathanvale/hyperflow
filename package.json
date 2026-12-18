@@ -39,6 +39,7 @@
     "check:file-size": "bun --no-install scripts/check-file-size.ts",
     "check:names": "bun run scripts/check-names.ts",
     "check:swift": "bun run --cwd app check",
+    "app:verify": "bun --no-env-file scripts/app-verify.ts",
     "repo-settings": "bun scripts/repo-settings.ts",
     "prepare": "git config core.hooksPath .githooks || true",
     "quality:fallow:gate": "bun --no-install scripts/check-fallow-gate.ts",

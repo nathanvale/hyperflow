@@ -33,29 +33,23 @@ func ask(_ path: String, _ line: String) -> String? {
   defer { close(client) }
   var address = sockaddr_un()
   address.sun_family = sa_family_t(AF_UNIX)
-  let bytes = Array(path.utf8)
-  withUnsafeMutableBytes(of: &address.sun_path) { raw in
-    unsafe raw.copyBytes(from: bytes.prefix(raw.count - 1))
-  }
-  let connected = withUnsafePointer(to: &address) { pointer in
-    unsafe pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-      unsafe connect(client, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
-    }
-  }
+  let bytes = Array(path.utf8.prefix(MemoryLayout.size(ofValue: address.sun_path) - 1))
+  unsafe memcpy(&address.sun_path, bytes, bytes.count)
+  let connected = unsafe connectClient(client, to: &address)
   guard connected == 0 else { return nil }
   let request = Array((line + "\n").utf8)
-  _ = request.withUnsafeBytes { raw -> Int in
-    guard let base = raw.baseAddress else { return -1 }
-    return unsafe write(client, base, raw.count)
-  }
+  _ = unsafe write(client, request, request.count)
   var answer = [UInt8](repeating: 0, count: 4096)
-  let count = answer.withUnsafeMutableBytes { raw -> Int in
-    guard let base = raw.baseAddress else { return -1 }
-    return unsafe read(client, base, raw.count)
-  }
+  let count = unsafe read(client, &answer, answer.count)
   guard count > 0 else { return nil }
   return String(decoding: answer[0..<count], as: UTF8.self)
     .trimmingCharacters(in: .newlines)
+}
+
+func connectClient(_ client: Int32, to address: UnsafePointer<sockaddr_un>) -> Int32 {
+  unsafe address.withMemoryRebound(to: sockaddr.self, capacity: 1) { rebound in
+    unsafe connect(client, rebound, socklen_t(MemoryLayout<sockaddr_un>.size))
+  }
 }
 
 func pressRequest(slot: String = "1", config: String) -> String {
