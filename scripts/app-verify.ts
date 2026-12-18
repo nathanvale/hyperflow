@@ -5,7 +5,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { constants, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type BuildReading, findingsFor } from "./app-verify-rules.ts";
 import { type Finished, startChild } from "./process-runner.ts";
@@ -26,18 +26,46 @@ type Read =
 
 const stopSignals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
+type StopSignal = (typeof stopSignals)[number];
+
+type Ran = { readonly finished: Finished } & (
+  | { readonly interrupted: false }
+  | { readonly interrupted: true; readonly signal: StopSignal }
+);
+
+async function ran(
+  argv: readonly string[],
+  limitMilliseconds: number,
+): Promise<Ran> {
+  const child = startChild(argv, { limitMilliseconds });
+  const received: StopSignal[] = [];
+  const stops = stopSignals.map(
+    (signal) =>
+      [
+        signal,
+        () => {
+          received.push(signal);
+          child.stop();
+        },
+      ] as const,
+  );
+  for (const [signal, stop] of stops) process.on(signal, stop);
+  try {
+    const finished = await child.finished;
+    const [signal] = received;
+    return signal === undefined
+      ? { finished, interrupted: false }
+      : { finished, interrupted: true, signal };
+  } finally {
+    for (const [signal, stop] of stops) process.off(signal, stop);
+  }
+}
+
 async function program(
   argv: readonly string[],
   limitMilliseconds: number,
 ): Promise<Finished> {
-  const child = startChild(argv, { limitMilliseconds });
-  const stop = () => child.stop();
-  for (const signal of stopSignals) process.on(signal, stop);
-  try {
-    return await child.finished;
-  } finally {
-    for (const signal of stopSignals) process.off(signal, stop);
-  }
+  return (await ran(argv, limitMilliseconds)).finished;
 }
 
 function ending(finished: Finished): string {
@@ -174,16 +202,19 @@ export async function verifyBuilds(apps: Apps): Promise<readonly string[]> {
   }
 }
 
-async function buildInto(
-  folder: string,
-): Promise<
-  { readonly built: true } | { readonly built: false; readonly finding: string }
-> {
-  const built = await program(
+type Build =
+  | { readonly kind: "built" }
+  | { readonly kind: "failed"; readonly finding: string }
+  | { readonly kind: "interrupted"; readonly signal: StopSignal };
+
+async function buildInto(folder: string): Promise<Build> {
+  const run = await ran(
     ["sh", join(appFolder, "build-app.sh"), folder],
     buildLimitMilliseconds,
   );
-  if (answered(built)) return { built: true };
+  if (run.interrupted) return { kind: "interrupted", signal: run.signal };
+  const built = run.finished;
+  if (answered(built)) return { kind: "built" };
   mkdirSync(folder, { recursive: true });
   const log = join(folder, "build.log");
   writeFileSync(log, built.stdout + built.stderr);
@@ -193,7 +224,7 @@ async function buildInto(
       ? `failed with exit ${built.exitCode}`
       : `stopped by ${built.signalCode}`;
   return {
-    built: false,
+    kind: "failed",
     finding: `app/build-app.sh ${cause} for ${folder}; its output is in ${log}. Repair: fix the build error that log names, ${again}`,
   };
 }
@@ -228,9 +259,22 @@ async function main(argv: readonly string[]): Promise<number> {
   const second = join(appFolder, "build", "second");
   for (const folder of scope === "full" ? [first, second] : [first]) {
     const build = await buildInto(folder);
-    if (!build.built) {
-      writeLine(process.stderr, build.finding);
-      return 2;
+    switch (build.kind) {
+      case "built":
+        continue;
+      case "failed":
+        writeLine(process.stderr, build.finding);
+        return 2;
+      case "interrupted":
+        writeLine(
+          process.stderr,
+          `app:verify was interrupted by ${build.signal} while building ${folder}, so it stopped the build and checked nothing. Repair: run bun run app:verify again and let it finish.`,
+        );
+        return 128 + constants.signals[build.signal];
+      default: {
+        const unhandled: never = build;
+        return unhandled;
+      }
     }
   }
   const app = (folder: string) => join(folder, "HyperFlow.app");

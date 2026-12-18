@@ -15,6 +15,13 @@ import { testFolder } from "./support/test-folder.ts";
 
 const appleEvents = "com.apple.security.automation.apple-events";
 const onMac = process.platform === "darwin";
+const buildStartLimitMilliseconds = 10_000;
+const processRunnerStopGraceMilliseconds = 2_000;
+const loadedMacStartAndExitMilliseconds = 8_000;
+const commandTestLimitMilliseconds =
+  buildStartLimitMilliseconds +
+  processRunnerStopGraceMilliseconds +
+  loadedMacStartAndExitMilliseconds;
 
 describe.skipIf(!onMac)("bun run app:verify, the command", () => {
   const checkout = join(import.meta.dir, "..");
@@ -100,60 +107,76 @@ describe.skipIf(!onMac)("bun run app:verify, the command", () => {
   const passingMise =
     'while [ "$1" != -- ]; do shift; done; shift; [ "$1" = xcbeautify ] && cat >/dev/null; exit 0';
 
-  test("a signed build with exactly Apple Events passes --build-only with exit 0 and one line", async () => {
-    const { start } = copyCheckout("passing", passingMise, {
-      entitlements: [appleEvents],
-    });
-    expect(await finished(start(["--build-only"]))).toEqual({
-      stdout:
-        "The build passes the build-only part of AC-02: strict, hardened runtime, entitlements, usage string.\n",
-      stderr: "",
-      exitCode: 0,
-    });
-  });
+  test(
+    "a signed build with exactly Apple Events passes --build-only with exit 0 and one line",
+    async () => {
+      const { start } = copyCheckout("passing", passingMise, {
+        entitlements: [appleEvents],
+      });
+      expect(await finished(start(["--build-only"]))).toEqual({
+        stdout:
+          "The build passes the build-only part of AC-02: strict, hardened runtime, entitlements, usage string.\n",
+        stderr: "",
+        exitCode: 0,
+      });
+    },
+    commandTestLimitMilliseconds,
+  );
 
-  test("a signed App Sandbox entitlement makes the command exit 1, naming it", async () => {
-    const { copy, start } = copyCheckout("sandboxed", passingMise, {
-      entitlements: [appleEvents, "com.apple.security.app-sandbox"],
-    });
-    const folder = join(copy, "app", "build", "first");
-    expect(await finished(start(["--build-only"]))).toEqual({
-      stdout: "",
-      stderr: `${join(folder, "HyperFlow.app")}: the entitlement com.apple.security.app-sandbox is signed in, but the app may hold only ${appleEvents}. Repair: remove com.apple.security.app-sandbox from app/AppShell/HyperFlow.entitlements, then run bun run app:verify again.\nThe checks are AC-02 of https://github.com/nathanvale/hyperflow/issues/30.\n`,
-      exitCode: 1,
-    });
-  });
+  test(
+    "a signed App Sandbox entitlement makes the command exit 1, naming it",
+    async () => {
+      const { copy, start } = copyCheckout("sandboxed", passingMise, {
+        entitlements: [appleEvents, "com.apple.security.app-sandbox"],
+      });
+      const folder = join(copy, "app", "build", "first");
+      expect(await finished(start(["--build-only"]))).toEqual({
+        stdout: "",
+        stderr: `${join(folder, "HyperFlow.app")}: the entitlement com.apple.security.app-sandbox is signed in, but the app may hold only ${appleEvents}. Repair: remove com.apple.security.app-sandbox from app/AppShell/HyperFlow.entitlements, then run bun run app:verify again.\nThe checks are AC-02 of https://github.com/nathanvale/hyperflow/issues/30.\n`,
+        exitCode: 1,
+      });
+    },
+    commandTestLimitMilliseconds,
+  );
 
-  test("an unknown argument is refused with exit 2 before any build", async () => {
-    const { copy, start } = copyCheckout(
-      "unknown",
-      `touch "${join(root, "unknown-mise-ran")}"`,
-    );
-    expect(await finished(start(["--bogus"]))).toEqual({
-      stdout: "",
-      stderr:
-        "app:verify does not take --bogus. Usage: bun run app:verify [--build-only]. Repair: run it with no arguments, or with --build-only for the checks an ad hoc build can pass.\n",
-      exitCode: 2,
-    });
-    expect(existsSync(join(copy, "app", "build"))).toBe(false);
-    expect(existsSync(join(root, "unknown-mise-ran"))).toBe(false);
-  });
+  test(
+    "an unknown argument is refused with exit 2 before any build",
+    async () => {
+      const { copy, start } = copyCheckout(
+        "unknown",
+        `touch "${join(root, "unknown-mise-ran")}"`,
+      );
+      expect(await finished(start(["--bogus"]))).toEqual({
+        stdout: "",
+        stderr:
+          "app:verify does not take --bogus. Usage: bun run app:verify [--build-only]. Repair: run it with no arguments, or with --build-only for the checks an ad hoc build can pass.\n",
+        exitCode: 2,
+      });
+      expect(existsSync(join(copy, "app", "build"))).toBe(false);
+      expect(existsSync(join(root, "unknown-mise-ran"))).toBe(false);
+    },
+    commandTestLimitMilliseconds,
+  );
 
-  test("a failed build stops with exit 2 and keeps the build output in build.log", async () => {
-    const { copy, start } = copyCheckout(
-      "failed",
-      "echo planted build failure >&2\nexit 1",
-    );
-    const folder = join(copy, "app", "build", "first");
-    expect(await finished(start(["--build-only"]))).toEqual({
-      stdout: "",
-      stderr: `app/build-app.sh failed with exit 1 for ${folder}; its output is in ${join(folder, "build.log")}. Repair: fix the build error that log names, then run bun run app:verify again.\n`,
-      exitCode: 2,
-    });
-    expect(await Bun.file(join(folder, "build.log")).text()).toContain(
-      "planted build failure",
-    );
-  });
+  test(
+    "a failed build stops with exit 2 and keeps the build output in build.log",
+    async () => {
+      const { copy, start } = copyCheckout(
+        "failed",
+        "echo planted build failure >&2\nexit 1",
+      );
+      const folder = join(copy, "app", "build", "first");
+      expect(await finished(start(["--build-only"]))).toEqual({
+        stdout: "",
+        stderr: `app/build-app.sh failed with exit 1 for ${folder}; its output is in ${join(folder, "build.log")}. Repair: fix the build error that log names, then run bun run app:verify again.\n`,
+        exitCode: 2,
+      });
+      expect(await Bun.file(join(folder, "build.log")).text()).toContain(
+        "planted build failure",
+      );
+    },
+    commandTestLimitMilliseconds,
+  );
 
   function alive(pid: number): boolean {
     try {
@@ -174,7 +197,7 @@ describe.skipIf(!onMac)("bun run app:verify, the command", () => {
       () =>
         reject(
           new Error(
-            `${path} did not appear within ${limitMilliseconds} ms, so the fake build never started. Repair: run bun test tests/app-verify.test.ts again and read the build output.`,
+            `${path} did not appear within ${limitMilliseconds} ms, so the fake build never started. Repair: run bun test tests/app-verify-command.test.ts again and read the build output.`,
           ),
         ),
       limitMilliseconds,
@@ -188,26 +211,35 @@ describe.skipIf(!onMac)("bun run app:verify, the command", () => {
     }
   }
 
-  test("an interrupt during the build stops the build's whole process group", async () => {
-    const pidFile = join(root, "interrupted", "build.pid");
-    mkdirSync(dirname(pidFile), { recursive: true });
-    const { start } = copyCheckout(
-      "interrupted",
-      `echo $$ > "${pidFile}.part" && mv "${pidFile}.part" "${pidFile}"\nexec sleep 30`,
-    );
-    const child = start(["--build-only"]);
-    let buildPid: number | undefined;
-    try {
-      buildPid = Number((await appeared(pidFile, 10_000)).trim());
-      child.kill("SIGINT");
-      const result = await finished(child);
-      expect(result.exitCode).toBe(2);
-      expect(result.stderr).toContain("app/build-app.sh stopped by SIGTERM");
-      expect(alive(buildPid)).toBe(false);
-    } finally {
-      child.kill("SIGKILL");
-      if (buildPid !== undefined && alive(buildPid))
-        process.kill(buildPid, "SIGKILL");
-    }
-  });
+  test(
+    "an interrupt during the build is reported as an interrupt, exits 130 and stops the build's whole process group",
+    async () => {
+      const pidFile = join(root, "interrupted", "build.pid");
+      mkdirSync(dirname(pidFile), { recursive: true });
+      const { start } = copyCheckout(
+        "interrupted",
+        `echo $$ > "${pidFile}.part" && mv "${pidFile}.part" "${pidFile}"\nexec sleep 30`,
+      );
+      const child = start(["--build-only"]);
+      let buildPid: number | undefined;
+      try {
+        buildPid = Number(
+          (await appeared(pidFile, buildStartLimitMilliseconds)).trim(),
+        );
+        child.kill("SIGINT");
+        const result = await finished(child);
+        expect(result).toEqual({
+          stdout: "",
+          stderr: `app:verify was interrupted by SIGINT while building ${join(root, "interrupted", "app", "build", "first")}, so it stopped the build and checked nothing. Repair: run bun run app:verify again and let it finish.\n`,
+          exitCode: 130,
+        });
+        expect(alive(buildPid)).toBe(false);
+      } finally {
+        child.kill("SIGKILL");
+        if (buildPid !== undefined && alive(buildPid))
+          process.kill(buildPid, "SIGKILL");
+      }
+    },
+    commandTestLimitMilliseconds,
+  );
 });
